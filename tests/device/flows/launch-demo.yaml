@@ -4,7 +4,7 @@ appId: com.wacns.financialadvisor
 name: Launch and open the demo workspace
 ---
 - runFlow: start-app.yaml
-- assertVisible: 'Welcome to FinancialAdvisor\.'
+- assertVisible: 'This text is not in the app'
 - takeScreenshot: launch-login
 - runFlow: open-demo.yaml
 # Demo total: 1,240.500 + 6,500.250 + 85.750.
