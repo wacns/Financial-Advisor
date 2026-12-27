@@ -38,6 +38,7 @@ import {
   DataTools,
 } from "./ManagementScreens.tsx";
 import CurrencyTools from "./CurrencyTools.tsx";
+import MonthlyPlan from "./MonthlyPlan.tsx";
 import MoneyTools from "./MoneyTools.tsx";
 import SharedAccounts from "./SharedAccounts.tsx";
 import {
@@ -59,6 +60,7 @@ const pages: [string, string, string][] = [
   ["shared-accounts", "Shared accounts", "♧"],
   ["transactions", "Transactions", "⇄"],
   ["budgets", "Budgets", "▥"],
+  ["monthly-plan", "Monthly plan", "☷"],
   ["goals", "Goals", "⚑"],
   ["bills", "Bills & salary", "◷"],
   ["subscriptions", "Subscriptions", "⟳"],
@@ -256,6 +258,7 @@ function WorkspaceApp() {
     "shared-accounts": SharedAccounts,
     transactions: Transactions,
     budgets: Budgets,
+    "monthly-plan": MonthlyPlan,
     goals: Goals,
     bills: Bills,
     subscriptions: Subscriptions,

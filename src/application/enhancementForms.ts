@@ -1,9 +1,15 @@
 import { accountColors, accountIcons } from "../domain/organizing.ts";
 import { commitmentStats, paymentDraft } from "../domain/commitments.ts";
 import { categoryPaths } from "../domain/commands.ts";
-import { bahrainDate } from "../locale.ts";
+import {
+  isPlanMonth,
+  planLineAmount,
+  planPeople,
+  planStart,
+} from "../domain/monthly-plan.ts";
+import { bahrainDate, formatDate } from "../locale.ts";
 import { must } from "../guards.ts";
-import type { Account, CurrencyCode, Workspace } from "../domain/types.ts";
+import type { Account, CurrencyCode, PlanLineKind, Workspace } from "../domain/types.ts";
 /** A choice in a select field: a plain value, or a value with its own label. */
 export type FieldOption = string | { value: string; label: string };
 /** One input in an entry form. */
@@ -84,6 +90,14 @@ export function contactFields(s: Workspace): FormField[] {
     f("Receipt attachment (optional)", "receipt", "", "file"),
   ];
 }
+export const planKindLabels: Record<PlanLineKind, string> = {
+  income: "Income",
+  deduction: "Deduction from income",
+  card: "Paid by card",
+  cash: "Paid in cash or by transfer",
+};
+export const planMonthLabel = (month: string): string =>
+  formatDate(`${month}-01`, { month: "short", year: "numeric" });
 export function enhancementForm(
   kind: string,
   id: string | null | undefined,
@@ -93,8 +107,9 @@ export function enhancementForm(
   let fields: FormField[] = [],
     title = "",
     values: object = {},
-    note = "";
-  const submitLabel = "Save";
+    note = "",
+    submitLabel = "Save",
+    reportingCurrency: string = s.settings.base;
   const accounts = s.accounts.map((a) => ({
     value: a.id,
     label: `${a.name} · ${a.currency}`,
@@ -254,6 +269,111 @@ export function enhancementForm(
       f("Payment note (optional)", "note"),
     ];
     note = `Occurrence ${stats.index + 1}, due ${stats.due}. Mark paid only updates this tracker, without changing balances or creating an expense. Use it for payments already recorded elsewhere.`;
+  } else if (
+    [
+      "planLine",
+      "planAmount",
+      "endPlanLine",
+      "deletePlanLine",
+      "planBill",
+      "planSettings",
+    ].includes(kind)
+  ) {
+    // Plans are always in BHD, whichever currency reports use.
+    reportingCurrency = "BHD";
+    const month = isPlanMonth(context.month)
+        ? context.month
+        : bahrainDate().slice(0, 7),
+      row = s.planLines.find((line) => line.id === id);
+    if (id && !row) throw Error("This planned line no longer exists.");
+    if (kind === "planLine") {
+      title = row ? "Edit planned line" : "New planned line";
+      fields = [
+        f("Line name", "name"),
+        select(
+          "Kind of line",
+          "kind",
+          Object.entries(planKindLabels).map(([value, label]) => ({
+            value,
+            label,
+          })),
+          s.planLines.length ? "card" : "income",
+        ),
+        select("Category", "category", categoryPaths(s), "Other"),
+        ...(row
+          ? []
+          : [
+              n("Monthly amount (BHD)", "amount"),
+              f("First month", "month", month, "month"),
+              f("Last month (optional)", "until", "", "month"),
+            ]),
+        f("Note (optional)", "note"),
+      ];
+      if (row)
+        values = {
+          name: row.name,
+          kind: row.kind,
+          category: row.category,
+          note: row.note ?? "",
+        };
+      note = row
+        ? "Changes here apply to every month of this line. Use Change amount for a new price."
+        : "Plan something paid partly by card and partly in cash as two lines. For a single month, use the same first and last month.";
+    } else if (kind === "planBill") {
+      title = `Card bill: ${planMonthLabel(month)}`;
+      fields = [
+        n(
+          "Actual card bill (BHD)",
+          "actualBill",
+          s.planMonths.find((saved) => saved.month === month)?.actualBill,
+        ),
+      ];
+      note =
+        "Enter the total of all your card statements for this month. Leave it blank until they arrive, and enter 0 if there is nothing to pay.";
+    } else if (kind === "planSettings") {
+      title = "Plan settings";
+      fields = [
+        f("Plan start month", "startMonth", planStart(s) ?? month, "month"),
+        n("Number of people", "people", planPeople(s)),
+      ];
+      note =
+        "The start month has no earlier card charges, so enter its card bill yourself. What is left over is divided equally between the people.";
+    } else {
+      const line = must(row, "planned line");
+      if (kind === "planAmount") {
+        title = `Change amount: ${line.name}`;
+        fields = [
+          f("Month to change", "month", month, "month"),
+          n("Planned amount (BHD)", "amount", planLineAmount(line, month)),
+          select("Applies to", "scope", [
+            { value: "onward", label: "From this month on" },
+            { value: "once", label: "This month only" },
+            ...(line.overrides.length
+              ? [
+                  {
+                    value: "regular",
+                    label: "Go back to the regular amount",
+                  },
+                ]
+              : []),
+          ]),
+        ];
+        note =
+          "Earlier months keep their amounts. A change you already planned for a later month still applies from that month.";
+      } else if (kind === "endPlanLine") {
+        title = `End line: ${line.name}`;
+        fields = [
+          f("Last month included", "until", line.until ?? month, "month"),
+        ];
+        note =
+          "The line stops after this month and earlier months stay as they are. Leave it blank to keep the line going.";
+      } else {
+        title = `Delete line: ${line.name}`;
+        submitLabel = "Delete";
+        note =
+          "This removes the line from every month, including past ones. To keep earlier months, end the line instead.";
+      }
+    }
   } else return null;
   return {
     kind,
@@ -263,7 +383,7 @@ export function enhancementForm(
     submitLabel,
     note,
     accounts: s.accounts,
-    reportingCurrency: s.settings.base,
+    reportingCurrency,
     values: {
       ...Object.fromEntries(
         fields.map((field) => [field.name, String(field.value ?? "")]),
