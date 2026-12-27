@@ -140,3 +140,13 @@ Production deployment `063ccdf` is ready and its Vercel and Supabase Preview che
 [Release run 39396412697](https://github.com/wacns/Financial-Advisor/actions/runs/39396412697) passed every verification, platform build and publication job. [Public v1.7.1](https://github.com/wacns/financial-advisor-releases/releases/tag/v1.7.1) has the exact tag as its display name, 20 assets and all eight installer formats. All 18 entries in the two checksum lists match GitHub upload digests. Every installer/blockmap matches its private original, all eight anonymous download checks returned HTTP 200, and all three desktop feed files report 1.7.1. The source repository remains private.
 
 The two generated history entries and real comparison `v1.7.0...v1.7.1` match the verified base `cb4e94e` and immutable installer build head `3fe9023`. The later `063ccdf` migration-filename/attribution correction changes no application runtime code. Successful compilation and public downloads do not establish physical-device installation, signing or actual update delivery. No ChatGPT subscription inference or real paid provider request was tested.
+
+## 1.7.2 release (2026-12-27)
+
+[Device checks run 52174928871](https://github.com/wacns/Financial-Advisor/actions/runs/52174928871) passed on the released commit `8bfe920`: five Android flows on an emulator (entry, settings, lock, receipt, launch) and four iPhone flows on a simulator (launch-demo, entry-lifecycle, settings, receipt). They use demo mode, so they don't sign in. All 35 browser tests, lint, type checks and the unpackaged desktop smoke test on Electron 45 passed before the release.
+
+Two failures were known and don't block it: the unit test `ios-inputs.test.ts` fails only on Windows (path separators), and one of the two `test:oauth` tests fails because its mock doesn't answer the `financial-assistant` call.
+
+[Release run 52174942342](https://github.com/wacns/Financial-Advisor/actions/runs/52174942342) passed every build and publication job on its third attempt; on the first two, GitHub had no free Mac. [Public v1.7.2](https://github.com/wacns/financial-advisor-releases/releases/tag/v1.7.2) has 20 assets. All 18 entries in the two checksum lists match GitHub's upload digests, every asset can be downloaded anonymously with the expected size, and all three desktop feed files report 1.7.2. The release notes hold 25 history entries and the comparison `v1.7.1...v1.7.2`.
+
+Google sign-in was confirmed on a physical iPhone with a test build of the same fix, not with the released IPA. Not tried on a real device: the packaged desktop apps on Electron 45 and their update, Google sign-in on Android and desktop, and creating an account by email on a phone.
