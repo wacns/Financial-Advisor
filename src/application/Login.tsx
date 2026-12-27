@@ -25,6 +25,9 @@ export default function Login({ workspace }: { workspace: WorkspaceController })
     };
   }, []);
   const wide = useWindowDimensions().width > 800;
+  // Side by side, the halves share the width. Stacked, flex: 1 would split the height evenly on the
+  // web, and the taller form would slide under the panel, so each keeps the height of its content.
+  const half = wide ? { flex: 1 } : { flexGrow: 1 };
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
@@ -45,7 +48,7 @@ export default function Login({ workspace }: { workspace: WorkspaceController })
       <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
         <View
           style={{
-            flex: 1,
+            ...half,
             backgroundColor: colors.ink,
             padding: wide ? 64 : 30,
             justifyContent: "space-between",
@@ -87,7 +90,7 @@ export default function Login({ workspace }: { workspace: WorkspaceController })
         </View>
         <View
           style={{
-            flex: 1,
+            ...half,
             justifyContent: "center",
             alignItems: "center",
             padding: wide ? 60 : 22,
