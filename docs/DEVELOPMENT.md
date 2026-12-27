@@ -7,7 +7,7 @@ FinancialAdvisor uses React 19, React Native 0.88, Expo SDK 58 and React Native 
 | Module | Responsibility |
 | --- | --- |
 | `src/main.tsx` | React DOM web entry |
-| `native-entry.ts` | Expo entry, native URL and UUID polyfills |
+| `native-entry.ts` | Expo entry, native URL and crypto polyfills |
 | `src/application/App.tsx` | Shared responsive shell, navigation and modal state |
 | `src/application/useWorkspace.ts` | Verified sign-in, workspace loading/saving and device lifecycle |
 | `src/application/workspace.ts` | Shared immutable entry commands and CSV formatting |
