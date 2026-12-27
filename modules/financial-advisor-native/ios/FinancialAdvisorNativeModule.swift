@@ -1,6 +1,12 @@
 import ExpoModulesCore
 import Vision
 import Foundation
+import UIKit
+
+// LiveContainer sets one of these for the app it is running (LP_ in its multitask mode).
+private func isInsideLiveContainer() -> Bool {
+  return getenv("LC_HOME_PATH") != nil || getenv("LP_HOME_PATH") != nil
+}
 
 public class FinancialAdvisorNativeModule: Module {
   private let speech = FinancialAdvisorSpeechCapture()
@@ -24,5 +30,20 @@ public class FinancialAdvisorNativeModule: Module {
     OnDestroy { DispatchQueue.main.async { self.speech.cancel() } }
     AsyncFunction("updateWidgets") { (_: String) in }
     AsyncFunction("requestWidget") { return false }
+    Constant("insideLiveContainer") { isInsideLiveContainer() }
+    // LiveContainer cannot install an app while that app is running inside it, so the app has to
+    // close once the install page is open. Outside LiveContainer this does nothing.
+    AsyncFunction("openAndClose") { (address: String, promise: Promise) in
+      guard isInsideLiveContainer(), let url = URL(string: address), url.scheme == "https" else {
+        promise.resolve(false)
+        return
+      }
+      DispatchQueue.main.async {
+        UIApplication.shared.open(url, options: [:]) { opened in
+          promise.resolve(opened)
+          if opened { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) } }
+        }
+      }
+    }
   }
 }

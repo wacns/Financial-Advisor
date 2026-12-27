@@ -77,6 +77,10 @@ export interface FinancialAdvisorNative {
   stopSpeech(): Promise<void>;
   updateWidgets(json: string): Promise<void>;
   requestWidget(): Promise<boolean>;
+  /** iOS only: true while the app runs inside LiveContainer. */
+  insideLiveContainer?: boolean;
+  /** iOS only: opens an https page in the browser, then closes the app. */
+  openAndClose?(url: string): Promise<boolean>;
 }
 
 export interface Speech {
