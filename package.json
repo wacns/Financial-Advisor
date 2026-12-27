@@ -75,6 +75,8 @@
   "main": "native-entry.ts",
   "overrides": {
     "@grpc/grpc-js": "1.14.6",
+    "node-gyp": "13.2.0",
+    "tar": "8.2.2",
     "xcode": {
       "uuid": "11.1.1"
     },
