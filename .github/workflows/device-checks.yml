@@ -136,13 +136,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      # APP_INPUTS: everything the APK is built from.
+      # APP_INPUTS: everything the APK is built from, and whether that is with Firebase.
       - name: Look for an APK built from these app files
         id: apk
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/apk
-          key: android-apk-${{ env.CACHE_VERSION }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json') }}
+          key: android-apk-${{ env.CACHE_VERSION }}-firebase-${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json') }}
           lookup-only: true
       - name: Look for the emulator snapshot
         id: avd
@@ -388,13 +388,13 @@ jobs:
         id: xcode
         # "Xcode 26.2" and "Build version 17C52" become "26.2-17C52".
         run: echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
-      # APP_INPUTS plus the Xcode version: everything the simulator app is built from.
+      # APP_INPUTS plus the Xcode version and Firebase: everything the simulator app is built from.
       - name: Look for an app built from these app files
         id: app
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: build/ios-app
-          key: ios-app-adhoc-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json', 'scripts/verify-ios-inputs.ts') }}
+          key: ios-app-adhoc-${{ env.CACHE_VERSION }}-firebase-${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json', 'scripts/verify-ios-inputs.ts') }}
           lookup-only: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         if: steps.app.outputs.cache-hit != 'true'
