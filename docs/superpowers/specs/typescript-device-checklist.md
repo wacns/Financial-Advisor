@@ -41,6 +41,12 @@ in demo mode:
   The app blocks screen capture, so screenshots are black and are not uploaded; the flows
   check on-screen text instead.
 
+Content that has passed isn't tested again. A run that passes leaves a marker for 3 days, named
+by Git's hash of the whole project and by platform. A later run with exactly the same content,
+such as the merge of an up-to-date pull request, links to that run instead of repeating the
+flows. If `main` moved in between, the merged content is new and runs in full. To force a new
+run, bump `CACHE_VERSION` in the workflow.
+
 An emulator can't check these, so they still need a real phone, or the owner's decision
 that the emulator results are enough:
 

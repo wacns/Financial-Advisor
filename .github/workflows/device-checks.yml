@@ -8,6 +8,10 @@
 # side by side on their own emulator or simulator, then a summary job with one table.
 #
 # Keeping time and Actions minutes low:
+# - The same content is not tested twice. Git's hash of the whole project names what passed,
+#   one marker per platform, so a merge with exactly the content its pull request tested
+#   takes that result. Anything else is tested in full, such as a merge after main has moved.
+#   Markers of forks don't count, and they expire after 3 days because runner images change.
 # - Runs on pull requests to main (Dependabot's included: Vercel only builds the website,
 #   so this is where native updates get checked) and on pushes to main, only when app,
 #   native or test files change.
@@ -21,7 +25,8 @@
 # - v1.7.1 runs only for the flows that failed, so a passing run is a single pass.
 # - Results are kept 3 days, without the screenshots (the app blocks screen capture, so
 #   they are black; the screen hierarchy is what helps).
-# Bump CACHE_VERSION to force fresh builds, for example after changing a build step.
+# Bump CACHE_VERSION to force fresh builds and tests, for example after changing a build step
+# or adding a secret or variable that the app is built with: neither is part of the hash.
 name: Device checks
 run-name: Device checks — ${{ github.ref_name }}
 on:
@@ -58,6 +63,7 @@ on:
       - '.github/workflows/device-checks.yml'
 permissions:
   contents: read
+  actions: read # to look for a run that passed
 concurrency:
   group: device-checks-${{ github.ref }}
   cancel-in-progress: true
@@ -74,9 +80,50 @@ env:
   APP_UPDATE_CHANNEL: preview
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 jobs:
+  # Decides what to run: "test", "passed" (this exact content passed before) or, for iOS,
+  # "not-asked". Without an answer from GitHub, the tests run.
+  known:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.look.outputs.tree }}
+      android: ${{ steps.look.outputs.android }}
+      ios: ${{ steps.look.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      # Only runs of this repository's own branches count: a fork could upload any marker.
+      - name: Look whether this content has passed
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IOS_ASKED: >-
+            ${{ contains(github.event.head_commit.message, '[ios]') ||
+            contains(github.event.pull_request.title, '[ios]') ||
+            contains(github.event.pull_request.labels.*.name, 'ios') }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          look() {
+            local run
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=device-checks-passed-$1-$CACHE_VERSION-$tree" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty') || run=
+            if [[ -n $run ]]; then
+              echo "$1=passed" >> "$GITHUB_OUTPUT"
+              echo "This exact content already passed on $1 in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$1=test" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          look android
+          if [[ $IOS_ASKED == true ]]; then look ios; else echo "ios=not-asked" >> "$GITHUB_OUTPUT"; fi
+
   # Builds the APK unless a build of these exact app files is cached, and makes sure the
-  # emulator snapshot exists, so every test job starts from both.
+  # emulator snapshot exists, so every test job starts from both. On main it runs even when the
+  # content passed: only main's caches reach pull requests, and without a warm Gradle cache
+  # their build takes 10 minutes or more instead of 3.
   android-build:
+    needs: known
+    if: needs.known.outputs.android == 'test' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -186,7 +233,8 @@ jobs:
           key: ${{ steps.avd.outputs.cache-primary-key }}
 
   android-test:
-    needs: android-build
+    needs: [known, android-build]
+    if: needs.known.outputs.android == 'test'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -271,10 +319,12 @@ jobs:
             !device-results/**/*.png
           retention-days: 3
       # A flow that fails on this branch but passes on v1.7.1 is a regression. One that fails
-      # on both is a problem with the flow or the emulator, reported as a warning.
+      # on both is a problem with the flow or the emulator, reported as a warning. A flow that
+      # never ran fails too, so that it can't count as passed.
       - name: Compare with v1.7.1
         if: always()
         shell: bash
+        env: { FLOWS: '${{ matrix.flows }}' }
         run: |
           status=0
           while IFS=$'\t' read -r flow result; do
@@ -284,14 +334,15 @@ jobs:
             elif [ "$result" = fail ]; then echo "::warning::$flow fails on this branch and on v1.7.1 ($old); check the flow"; status=1
             fi
           done < device-results/android-branch/results.tsv
+          for flow in $FLOWS; do
+            grep -q "^$flow"$'\t' device-results/android-branch/results.tsv || { echo "::error::$flow did not run"; status=1; }
+          done
           exit $status
 
   # Builds the simulator app unless a build of these exact app files is cached.
   ios-build:
-    if: >-
-      contains(github.event.head_commit.message, '[ios]') ||
-      contains(github.event.pull_request.title, '[ios]') ||
-      contains(github.event.pull_request.labels.*.name, 'ios')
+    needs: known
+    if: needs.known.outputs.ios == 'test'
     runs-on: macos-15
     timeout-minutes: 60
     outputs:
@@ -449,17 +500,19 @@ jobs:
             device-results/
             !device-results/**/*.png
           retention-days: 3
-      - name: Fail if the flow failed
+      - name: Fail unless the flow passed
         if: always()
+        env: { FLOW: '${{ matrix.flow }}' }
         run: |
-          if grep -q $'\tfail$' device-results/ios-branch/results.tsv 2>/dev/null; then
-            grep $'\tfail$' device-results/ios-branch/results.tsv | cut -f1 | sed 's/^/::error::fails on iOS: /'
+          if ! grep -q "^$FLOW"$'\tpass$' device-results/ios-branch/results.tsv 2>/dev/null; then
+            echo "::error::$FLOW did not pass on iOS"
             exit 1
           fi
 
-  # One pass/fail table for the whole checklist, from every test job's results.
+  # One pass/fail table for the whole checklist, from every test job's results, and the one
+  # result that covers them all. It says so itself, as a skipped job would count as passed.
   summary:
-    needs: [android-test, ios-test]
+    needs: [known, android-build, android-test, ios-build, ios-test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -467,6 +520,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false, sparse-checkout: tests/device }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.android-test.result != 'skipped' || needs.ios-test.result != 'skipped'
         with: { pattern: 'device-results-*', path: all-results }
       - name: Write the summary
         run: |
@@ -477,3 +531,46 @@ jobs:
           if [ -f merged/ios-branch/results.tsv ]; then
             bash tests/device/summary.sh "iOS simulator (no v1.7.1 comparison, since the release IPA is built for devices)" "This branch=merged/ios-branch" >> "$GITHUB_STEP_SUMMARY"
           fi
+      # Remember what passed. Only a platform whose flows all ran and passed in this run gets a
+      # marker. overwrite: a rerun of failed jobs uploads it again.
+      - name: Name the content that was tested
+        env: { TREE: '${{ needs.known.outputs.tree }}' }
+        run: echo "$TREE" > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: needs.known.outputs.tree != '' && needs.android-test.result == 'success'
+        with:
+          name: device-checks-passed-android-${{ env.CACHE_VERSION }}-${{ needs.known.outputs.tree }}
+          path: passed.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: needs.known.outputs.tree != '' && needs.ios-test.result == 'success'
+        with:
+          name: device-checks-passed-ios-${{ env.CACHE_VERSION }}-${{ needs.known.outputs.tree }}
+          path: passed.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+      - name: Every platform passed, now or before
+        if: always()
+        env:
+          KNOWN: ${{ needs.known.result }}
+          ANDROID: ${{ needs.known.outputs.android }}
+          ANDROID_BUILD: ${{ needs.android-build.result }}
+          ANDROID_TEST: ${{ needs.android-test.result }}
+          IOS: ${{ needs.known.outputs.ios }}
+          IOS_BUILD: ${{ needs.ios-build.result }}
+          IOS_TEST: ${{ needs.ios-test.result }}
+        run: |
+          ok=true
+          check() { # platform, what was decided, build result, test result
+            case "$2/$3/$4" in
+              test/success/success | passed/success/skipped | passed/skipped/skipped | not-asked/skipped/skipped) echo "$1: $2, build $3, tests $4" ;;
+              *) echo "::error::$1 did not pass: $2, build $3, tests $4"; ok=false ;;
+            esac
+          }
+          [[ $KNOWN == success ]] || { echo "::error::Could not decide what to test: $KNOWN"; ok=false; }
+          check Android "$ANDROID" "$ANDROID_BUILD" "$ANDROID_TEST"
+          check iOS "$IOS" "$IOS_BUILD" "$IOS_TEST"
+          [[ $ok == true ]]
