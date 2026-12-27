@@ -20,6 +20,8 @@ FinancialAdvisor uses React 19, React Native 0.88, Expo SDK 58 and React Native 
 | `src/application/*Screens.tsx` | Shared financial and planning screens |
 | `src/application/Field.web.tsx` / `.native.tsx` | Accessible browser inputs and native inputs/pickers |
 | `src/platform/runtime.web.ts` / `.native.ts` | Platform storage, auth browser, lifecycle, Firebase and exports |
+| `src/domain/drafts.ts`, `src/application/useEntryDraft.ts` | Device-only drafts of unfinished entry forms: matching, expiry, exclusions and autosave |
+| `src/platform/leave.web.ts` / `.native.ts` | Saving a draft when the page or app is left, and the browser's leave prompt |
 | `src/platform/secure-storage.ts` | Chunked Keychain/Keystore-backed Supabase sessions |
 | `src/auth.ts` | Google PKCE and validated callback consumption |
 | `src/finance.ts`, `planning.ts`, `reports.ts`, `locale.ts` | Existing shared finance and Bahrain rules |

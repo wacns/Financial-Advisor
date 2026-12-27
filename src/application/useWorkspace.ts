@@ -17,6 +17,7 @@ import { createNotifications } from "../notifications.ts";
 import { finishNativeAuth } from "../auth.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
 import { aiOptions } from "./assistantClient.ts";
+import { entryDrafts } from "./entryDrafts.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
   Partial<NotificationStatus>;
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
@@ -256,12 +257,14 @@ export function useWorkspace() {
       );
   }
   async function signout() {
+    const drafts = demo ? "demo" : identity.current?.id;
     try {
       if (!demo && client) {
         await notifications.disable();
         const { error } = await client.auth.signOut();
         if (error) throw error;
       }
+      if (drafts) await entryDrafts.clear(drafts).catch(() => {});
       identity.current = null;
       setUser(null);
       stateRef.current = normalizeWorkspace(blankState());

@@ -85,6 +85,14 @@ export interface Speech {
   stopSpeech(): Promise<void>;
 }
 
+export interface Leave {
+  /**
+   * Calls onLeave when the page or app is being left or hidden. In a browser, leaving while
+   * hasUnsaved() is true also shows the browser's own "leave page?" prompt, where it allows one.
+   */
+  subscribeLeave(onLeave: () => void, hasUnsaved: () => boolean): () => void;
+}
+
 export interface Updates {
   updateStatus(): Promise<UpdateStatus>;
   checkUpdate(): Promise<UpdateStatus>;

@@ -12,13 +12,18 @@ import Field from "./Field";
 import FileField from "./FileField.tsx";
 import { Button, Heading, Muted, Label, Row, colors } from "./ui.tsx";
 import { errorMessage } from "../guards.ts";
+import DraftStatus, { DraftOffer } from "./DraftNotices.tsx";
+import { useEntryDraft } from "./useEntryDraft.ts";
 import type { FormSpec } from "./enhancementForms.ts";
 export default function EntryModal({
   form,
+  draftScope,
   onClose,
   onSave,
 }: {
   form: FormSpec;
+  /** Whose drafts this form uses; without it the form is not kept when closed. */
+  draftScope?: string;
   onClose: () => void;
   onSave: (
     kind: string,
@@ -31,16 +36,40 @@ export default function EntryModal({
     [error, setError] = useState<string | undefined>(""),
     [busy, setBusy] = useState(false);
   const insets = useSafeAreaInsets();
+  const draft = useEntryDraft(
+    form,
+    values,
+    // A confirmation has no fields to restore.
+    form.fields.length ? draftScope : undefined,
+  );
+  // An earlier draft is restored or discarded before the form can be filled in.
+  const fields = draft.offer ? [] : form.fields;
   async function submit() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await onSave(form.kind, values, form.id);
+      // The entry is recorded, so a draft that cannot be deleted must not look like a failed save.
+      await draft.finish().catch(() => {});
       onClose();
     } catch (error) {
       setError(errorMessage(error));
       setBusy(false);
+    }
+  }
+  async function close() {
+    if (busy) return;
+    // If the draft could not be saved, stay open and say so instead of losing the entry.
+    if (await draft.flush()) onClose();
+  }
+  async function discard() {
+    setError("");
+    try {
+      await draft.finish();
+      onClose();
+    } catch {
+      setError("The draft could not be discarded. Try again.");
     }
   }
   return (
@@ -48,9 +77,7 @@ export default function EntryModal({
       visible
       transparent
       animationType={motion ? "fade" : "none"}
-      onRequestClose={() => {
-        if (!busy) onClose();
-      }}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -84,7 +111,7 @@ export default function EntryModal({
           >
             <Muted>SMALL STEPS, FORWARD</Muted>
             <Heading>{form.title}</Heading>
-            {form.fields.map((field) => {
+            {fields.map((field) => {
               const props = {
                 ...field,
                 label: field.label.replaceAll(
@@ -104,7 +131,7 @@ export default function EntryModal({
                   ),
                 ),
                 value: values[field.name],
-                disabled: busy,
+                disabled: busy || draft.checking,
                 // FileField passes a file name; the native picker passes an option index here.
                 onChange: (value: string, fileName?: string | number) =>
                   setValues((previous) => ({
@@ -117,20 +144,39 @@ export default function EntryModal({
                 ? React.createElement(FileField, { key: field.name, ...props })
                 : React.createElement(Field, { key: field.name, ...props });
             })}
-            {form.note ? <Muted>{form.note}</Muted> : null}
+            {draft.offer ? (
+              <DraftOffer
+                savedAt={draft.offer.savedAt}
+                onRestore={() => {
+                  const restored = draft.restore();
+                  setValues((previous) => ({ ...previous, ...restored }));
+                }}
+                onDiscard={draft.discardOffer}
+                onClose={onClose}
+              />
+            ) : null}
+            {form.note && !draft.offer ? <Muted>{form.note}</Muted> : null}
+            <DraftStatus draft={draft} />
             {error ? (
               <Label accessibilityRole="alert" style={{ color: colors.danger }}>
                 {error}
               </Label>
             ) : null}
-            <Row style={{ justifyContent: "flex-end" }}>
-              <Button secondary disabled={busy} onPress={onClose}>
-                Cancel
-              </Button>
-              <Button disabled={busy} onPress={submit}>
-                {busy ? "Saving…" : form.submitLabel || "Save"}
-              </Button>
-            </Row>
+            {draft.offer ? null : (
+              <Row style={{ justifyContent: "flex-end" }}>
+                {draft.keeps ? (
+                  <Button secondary disabled={busy} onPress={discard}>
+                    Discard draft
+                  </Button>
+                ) : null}
+                <Button secondary disabled={busy} onPress={close}>
+                  {draft.keeps ? "Close and keep draft" : "Cancel"}
+                </Button>
+                <Button disabled={busy || draft.checking} onPress={submit}>
+                  {busy ? "Saving…" : form.submitLabel || "Save"}
+                </Button>
+              </Row>
+            )}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>

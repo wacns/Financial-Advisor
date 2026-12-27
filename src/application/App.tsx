@@ -15,6 +15,7 @@ import Field from "./Field";
 import PrivacyGate from "../platform/PrivacyGate";
 import Login from "./Login.tsx";
 import EntryModal from "./EntryModal.tsx";
+import { draftScope } from "./entryDrafts.ts";
 import { useWorkspace } from "./useWorkspace.ts";
 import { entryForm } from "./forms.ts";
 import {
@@ -555,6 +556,7 @@ function WorkspaceApp() {
         <EntryModal
           key={`${form.kind}-${form.id || "new"}`}
           form={form}
+          draftScope={draftScope(w)}
           onClose={() => setForm(null)}
           onSave={w.save}
         />

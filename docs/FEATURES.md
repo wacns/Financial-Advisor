@@ -36,6 +36,17 @@ Settings provide English/Arabic, RTL layout, light/dark/system themes, motion, r
 
 Full JSON backups include attachments, settings, templates and every collection. Restore validates and previews counts before explicitly replacing the current workspace. Accepts this app's version-2 format, earlier BHD workspace exports and reference `financial-advisor-backup` version 1 (including nested projects and cycle budgets). Reference integer-thousandth fields and decimal goal/basic-budget values are converted separately. CSV imports accept `date,type,amount` plus optional `category,name,note,time,labels`; our exported `Description` and `Amount (currency)` headers are also accepted. A CSV currency must match the selected account; import into a selected account, skip exact duplicates and validate all rows before saving. CSV imports support income and expenses. JSON backups are unencrypted exports; keep them private. Maximum import: 16 MB; CSV: 5,000 rows.
 
+## Unfinished entries
+
+An entry form keeps a draft while you type. If you close it, move to another page or the app closes, opening the same form again offers **Restore draft** or **Discard draft**. Nothing is recorded until you save, and saving the entry deletes its draft.
+
+- **Where:** drafts stay on the device, separately for each user and for the demo. They are not part of the workspace, its backups or the cloud. The mobile app keeps them in encrypted storage and has them on by default. Browser and desktop storage is not encrypted, so drafts are off there until you choose **Keep drafts on this device** in Settings.
+- **How long:** seven days, and the ten newest drafts. Signing out, leaving the demo or turning drafts off deletes them. A sign-in that expires by itself does not.
+- **What is left out:** attachments, and any field that looks like a password, key or token.
+- **Same form only:** a draft is offered only when the form opens with the same starting values. If the record was changed in the meantime, the draft is not offered, so it cannot undo the newer change.
+- **Leaving the page:** a browser asks before closing or reloading a page with changes that no draft holds. Browsers do not always show this prompt, so it does not replace drafts. The desktop app does not ask.
+- **Not covered yet:** forms for shared accounts are not kept.
+
 ## Native release features
 
 Android Quick Entry widgets show income/expense buttons and up to four template names after opt-in. Balances stay inside the app. Opening a widget verifies its owner and opens a draft; sign-out or disabling clears widget data. iOS home-screen widgets are not provided (the inspected reference exposes Android widgets only).

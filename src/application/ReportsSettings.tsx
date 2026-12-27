@@ -23,6 +23,7 @@ import { CustomReports, ExtendedSettings } from "./ManagementScreens.tsx";
 import { backupText } from "../domain/imports.ts";
 import { recordValue } from "../domain/model.ts";
 import AppUpdates from "./AppUpdates.tsx";
+import DraftSettings from "./DraftSettings.tsx";
 import type { ScreenProps } from "./screenTypes.ts";
 import { errorMessage } from "../guards.ts";
 export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "workspace" | "month" | "open">) {
@@ -144,6 +145,7 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
           </Button>
         </Row>
       </Card>
+      <DraftSettings workspace={w} />
       <Card testID="regional-settings">
         <Heading>At home in Bahrain</Heading>
         <Label>Region: Bahrain</Label>
