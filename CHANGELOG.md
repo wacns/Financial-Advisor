@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add a Monthly plan page for planned income, deductions, card lines and cash lines over one or many months. Each month's planned card charges become the next month's expected card bill.
+- Change a planned amount from one month on or for one month only, end a line after a month, enter the actual card bill, and mark bills and cash lines paid. Plans never create transactions or change account balances.
+- Keep plans inside the existing workspace and its JSON backups. Older workspaces and backups open with an empty plan.
+
 ## 1.7.0 — Organization, commitments and collaboration (2026-10-20)
 
 - Add account appearance/defaults/rewards/excluded totals, payees/payers, colored tags and category appearance.
