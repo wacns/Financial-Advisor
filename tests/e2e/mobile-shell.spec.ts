@@ -25,3 +25,25 @@ test("shared React mobile tabs navigate and notifications explain native availab
     ),
   ).toBe(true);
 });
+
+for (const width of [320, 390, 800]) {
+  test(`the sign-in form is not covered by the welcome panel at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/login");
+    const panel = page
+      .getByText("Made for your financial life in Bahrain · BHD")
+      .locator("..");
+    const form = page.getByText("YOUR NEXT CHAPTER STARTS HERE");
+    await expect(form).toBeVisible();
+    const panelBox = await panel.boundingBox(),
+      formBox = await form.boundingBox();
+    if (!panelBox || !formBox) throw Error("The sign-in screen was not laid out.");
+    expect(formBox.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+    // The last line of the form can be scrolled to.
+    const last = page.getByText("Your space. Your pace. Your financial life.");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+}
