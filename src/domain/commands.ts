@@ -42,6 +42,7 @@ export const categoryPaths = (s: Workspace): string[] =>
         ...(s.budgets || []),
         ...(s.subscriptions || []),
         ...(s.installments || []),
+        ...(s.planLines || []),
         ...(s.templates || []).map((t) => t.record),
       ]
         .map((t) => t.category)
@@ -342,6 +343,7 @@ export function featureCommand(
         "budgets",
         "subscriptions",
         "installments",
+        "planLines",
       ] as const)
         for (const r of s[key]) r.category = replace(r.category);
       for (const style of s.settings.categoryStyles || [])
@@ -373,6 +375,7 @@ export function featureCommand(
         ...s.budgets,
         ...s.subscriptions,
         ...s.installments,
+        ...s.planLines,
         ...s.templates.map((t) => t.record),
       ].some((r) => r.category === id || r.category?.startsWith(`${id} / `)) ||
       s.cycleBudgets.some((b) =>

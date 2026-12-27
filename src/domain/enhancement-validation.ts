@@ -1,4 +1,5 @@
 import { isCivilDate, toFils } from "../locale.ts";
+import { validatePlan } from "./monthly-plan.ts";
 import type { Installment, Subscription, Workspace } from "./types.ts";
 const fail: (message: string) => never = (message) => {
   throw Error(message);
@@ -247,5 +248,6 @@ export function validateEnhancements(s: Workspace): Workspace {
       )
         fail("Invalid commitment transaction link.");
     }
+  validatePlan(s);
   return s;
 }

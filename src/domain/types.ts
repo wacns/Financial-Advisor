@@ -277,6 +277,41 @@ export interface Installment extends CommitmentBase {
   count: number;
 }
 
+export type PlanLineKind = "income" | "deduction" | "card" | "cash";
+
+/** A planned amount in BHD. Plans are forecasts and never post transactions. */
+export interface PlanLine {
+  id: string;
+  name: string;
+  category: string;
+  kind: PlanLineKind;
+  /** Each applies from its month (YYYY-MM) until a later entry replaces it. One per month. */
+  amounts: { from: string; amount: number }[];
+  /** Each applies to that month only. One per month. */
+  overrides: { month: string; amount: number }[];
+  /** Last month included. Absent means ongoing. */
+  until?: string;
+  note?: string;
+}
+
+/** What has been recorded against the plan for one month. */
+export interface PlanMonth {
+  id: string;
+  /** YYYY-MM, unique. */
+  month: string;
+  /** Absent means the statement has not arrived. Zero is a real bill. */
+  actualBill?: number;
+  billPaid: boolean;
+  /** Cash lines only. */
+  paidLineIds: string[];
+}
+
+export interface PlanSettings {
+  startMonth: string;
+  /** How many people share what is left over. */
+  people: number;
+}
+
 export interface Reminders {
   hour: number;
   frequency: "daily" | "weekly";
@@ -316,6 +351,7 @@ export interface Settings {
   widgetsEnabled?: boolean;
   ratesAsOf?: string;
   ratesSource?: string;
+  plan?: PlanSettings;
 }
 
 /** A workspace after normalizeWorkspace: every collection and setting is present. */
@@ -338,6 +374,8 @@ export interface Workspace {
   tags: Tag[];
   subscriptions: Subscription[];
   installments: Installment[];
+  planLines: PlanLine[];
+  planMonths: PlanMonth[];
   settings: Settings;
 }
 
@@ -355,7 +393,9 @@ export type CollectionKey =
   | "payees"
   | "tags"
   | "subscriptions"
-  | "installments";
+  | "installments"
+  | "planLines"
+  | "planMonths";
 
 /** Some fields of T may be missing until normalizeWorkspace fills them in. */
 type Loose<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
@@ -393,5 +433,7 @@ export interface StoredWorkspace {
   tags?: Tag[];
   subscriptions?: Subscription[];
   installments?: Installment[];
+  planLines?: PlanLine[];
+  planMonths?: PlanMonth[];
   settings?: Partial<Settings>;
 }
