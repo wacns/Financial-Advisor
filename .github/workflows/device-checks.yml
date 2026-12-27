@@ -86,13 +86,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      tree: ${{ steps.look.outputs.tree }}
       android: ${{ steps.look.outputs.android }}
+      android-marker: ${{ steps.look.outputs.android-marker }}
       ios: ${{ steps.look.outputs.ios }}
+      ios-marker: ${{ steps.look.outputs.ios-marker }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      # Only runs of this repository's own branches count: a fork could upload any marker.
+      # Only runs of this repository's own branches count: a fork could upload any marker. The
+      # name says whether the app is built with Firebase, as Dependabot's runs don't get the
+      # repository's secrets and would test a different app.
       - name: Look whether this content has passed
         id: look
         env:
@@ -101,12 +104,14 @@ jobs:
             ${{ contains(github.event.head_commit.message, '[ios]') ||
             contains(github.event.pull_request.title, '[ios]') ||
             contains(github.event.pull_request.labels.*.name, 'ios') }}
+          ANDROID_FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+          IOS_FIREBASE: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          look() {
-            local run
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=device-checks-passed-$1-$CACHE_VERSION-$tree" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty') || run=
+          look() { # platform, built with Firebase or not
+            local run marker="device-checks-passed-$1-$CACHE_VERSION-firebase-$2-$tree"
+            echo "$1-marker=$marker" >> "$GITHUB_OUTPUT"
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty') || run=
             if [[ -n $run ]]; then
               echo "$1=passed" >> "$GITHUB_OUTPUT"
               echo "This exact content already passed on $1 in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -114,8 +119,8 @@ jobs:
               echo "$1=test" >> "$GITHUB_OUTPUT"
             fi
           }
-          look android
-          if [[ $IOS_ASKED == true ]]; then look ios; else echo "ios=not-asked" >> "$GITHUB_OUTPUT"; fi
+          look android "$ANDROID_FIREBASE"
+          if [[ $IOS_ASKED == true ]]; then look ios "$IOS_FIREBASE"; else echo "ios=not-asked" >> "$GITHUB_OUTPUT"; fi
 
   # Builds the APK unless a build of these exact app files is cached, and makes sure the
   # emulator snapshot exists, so every test job starts from both. On main it runs even when the
@@ -339,7 +344,29 @@ jobs:
           done
           exit $status
 
-  # Builds the simulator app unless a build of these exact app files is cached.
+  # Remembers the pass as soon as every flow of the platform ran and passed; skipped otherwise.
+  # A job of its own, so that it doesn't wait for the other platform, and rerunning that one
+  # later doesn't renew this pass. overwrite: a rerun uploads it again.
+  android-passed:
+    needs: [known, android-test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      MARKER: ${{ needs.known.outputs.android-marker }}
+    steps:
+      - name: Name the content that passed
+        run: echo "$MARKER" > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ env.MARKER }}
+          path: passed.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  # Builds the simulator app unless a build of these exact app files is cached. Unlike Android's,
+  # it doesn't run on main for content that passed: iOS is rarely asked for, and its caches
+  # would push Android's out of the repository's 10 GB.
   ios-build:
     needs: known
     if: needs.known.outputs.ios == 'test'
@@ -509,6 +536,26 @@ jobs:
             exit 1
           fi
 
+  # Remembers the pass as soon as every flow of the platform ran and passed; skipped otherwise.
+  # A job of its own, so that it doesn't wait for the other platform, and rerunning that one
+  # later doesn't renew this pass. overwrite: a rerun uploads it again.
+  ios-passed:
+    needs: [known, ios-test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      MARKER: ${{ needs.known.outputs.ios-marker }}
+    steps:
+      - name: Name the content that passed
+        run: echo "$MARKER" > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ env.MARKER }}
+          path: passed.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
   # One pass/fail table for the whole checklist, from every test job's results, and the one
   # result that covers them all. It says so itself, as a skipped job would count as passed.
   summary:
@@ -531,27 +578,6 @@ jobs:
           if [ -f merged/ios-branch/results.tsv ]; then
             bash tests/device/summary.sh "iOS simulator (no v1.7.1 comparison, since the release IPA is built for devices)" "This branch=merged/ios-branch" >> "$GITHUB_STEP_SUMMARY"
           fi
-      # Remember what passed. Only a platform whose flows all ran and passed in this run gets a
-      # marker. overwrite: a rerun of failed jobs uploads it again.
-      - name: Name the content that was tested
-        env: { TREE: '${{ needs.known.outputs.tree }}' }
-        run: echo "$TREE" > passed.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: needs.known.outputs.tree != '' && needs.android-test.result == 'success'
-        with:
-          name: device-checks-passed-android-${{ env.CACHE_VERSION }}-${{ needs.known.outputs.tree }}
-          path: passed.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: needs.known.outputs.tree != '' && needs.ios-test.result == 'success'
-        with:
-          name: device-checks-passed-ios-${{ env.CACHE_VERSION }}-${{ needs.known.outputs.tree }}
-          path: passed.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
       - name: Every platform passed, now or before
         if: always()
         env:
