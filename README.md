@@ -10,6 +10,8 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **New in 1.7.1:** separate session-only BYOK and hosted prepaid AI funding, approval-gated ChatGPT identity foundations, version-tag release titles, and the [Budget Tracker feature audit](docs/BUDGET-FEATURE-AUDIT.md). Hosted purchases/pricing and ChatGPT subscription inference remain pending setup; see [AI funding and setup](docs/ASSISTANT.md).
 
+**New in 1.7.2:** working Google sign-in and email sign-up in the phone apps, a sign-in page that fits narrow screens, a Settings crash fix, Electron 45 and updated dependencies. See the [1.7.2 notes](docs/releases/1.7.2.md).
+
 ## Quick start
 
 The repository root is the application root. Use Node.js 24 (`nvm use` reads `.nvmrc`).
