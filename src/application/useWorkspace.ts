@@ -18,6 +18,7 @@ import {
   displayLanguage,
   requireBahrainWorkspace,
 } from "../locale.ts";
+import { databaseError, signInError } from "../service-errors.ts";
 import { say } from "../sentences.ts";
 import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
@@ -173,7 +174,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
             .select("data")
             .eq("user_id", verifiedUser.id)
             .maybeSingle();
-          if (result.error) throw result.error;
+          if (result.error) throw databaseError(result.error);
           if (!active || attempt !== generation.current) return;
           const stored: unknown = result.data?.data;
           const next = stored
@@ -227,7 +228,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
           const { error } = await client
             .from("northline_workspaces")
             .upsert({ user_id: owner, data: next }, { onConflict: "user_id" });
-          if (error) throw error;
+          if (error) throw databaseError(error);
         }
         if (attempt === generation.current) {
           stateRef.current = next;
@@ -270,7 +271,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
           options: { emailRedirectTo: runtime.emailRedirect() },
         })
       : await client.auth.signInWithPassword({ email, password });
-    if (result.error) throw result.error;
+    if (result.error) throw signInError(result.error);
     if (result.data.session) runtime.navigate("app/overview");
     else
       setMessage(
@@ -282,7 +283,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       if (!demo && client) {
         await notifications.disable();
         const { error } = await client.auth.signOut();
-        if (error) throw error;
+        if (error) throw signInError(error);
       }
       identity.current = null;
       setUser(null);

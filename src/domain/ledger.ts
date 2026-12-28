@@ -1,5 +1,6 @@
 import { toFils } from "../locale.ts";
 import { checkedLater } from "../guards.ts";
+import { typedList } from "../sentences.ts";
 import {
   clone,
   amount,
@@ -75,12 +76,7 @@ export function saveTransaction(
     date: date(data.date),
     amount: amount(data.amount, data.type !== "adjustment"),
     currency: accountCurrency(s, data.accountId),
-    labels: Array.isArray(data.labels)
-      ? data.labels
-      : String(data.labels || "")
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean),
+    labels: Array.isArray(data.labels) ? data.labels : typedList(data.labels),
     note: String(data.note || "").slice(0, 500),
   });
   if (data.rewardPoints === "" || (data.rewardPoints == null && !old)) {

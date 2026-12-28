@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useColorScheme } from "react-native";
-import { say } from "../sentences.ts";
+import { recordProblem, say } from "../sentences.ts";
 export const lightColors = {
   ink: "#193b35",
   muted: "#5f6e68",
@@ -1205,6 +1205,38 @@ const ar: Record<string, string> = {
     "إصدار النسخة الاحتياطية المرجعية غير مدعوم.",
   "Invalid backup. Nothing was changed.":
     "النسخة الاحتياطية غير صالحة. لم يتغير شيء.",
+  "Reference transaction account is missing.":
+    "حساب إحدى الحركات غير موجود في النسخة الاحتياطية.",
+  "Transfer destination missing.":
+    "الحساب المستلم لأحد التحويلات غير موجود في النسخة الاحتياطية.",
+  // Checks of a record that say more than the sentence the others share, recordProblem
+  "Invalid workspace settings.": "إعدادات مساحة العمل غير صالحة. لم يتغير شيء.",
+  "Unsupported account currency.": "عملة أحد الحسابات غير مدعومة.",
+  "Invalid budget currency.": "عملة إحدى الميزانيات غير مدعومة.",
+  "Invalid goal currency.": "عملة أحد الأهداف غير مدعومة.",
+  "Invalid project currency.": "عملة أحد المشاريع غير مدعومة.",
+  "Invalid transaction account/type.": "حساب إحدى الحركات أو نوعها غير صحيح.",
+  "Transaction currency must match its account.":
+    "يجب أن تطابق عملة الحركة عملة حسابها.",
+  "Invalid transfer destination.": "الحساب المستلم لأحد التحويلات غير صحيح.",
+  "Invalid repayment principal or debt.":
+    "أصل إحدى دفعات السداد أو الدين المرتبط بها غير صحيح.",
+  "Invalid linked loan installment.":
+    "قسط أحد القروض غير صحيح. راجع حساب القرض وحساب الدفع وعملتهما.",
+  "Project payment refers to a missing project.":
+    "إحدى الدفعات مرتبطة بمشروع غير موجود.",
+  "Invalid project document or link.":
+    "أحد مستندات المشروع غير صالح أو مرتبط بسجل غير موجود.",
+  "Invalid transaction attachment.":
+    "مرفق إحدى الحركات غير صالح. اختر صورة أو ملف PDF.",
+  "Invalid warranty receipt.": "صورة إيصال أحد الضمانات غير صالحة.",
+  "Default account no longer exists.": "الحساب الافتراضي لم يعد موجوداً.",
+  "Transaction contact no longer exists.":
+    "الجهة المرتبطة بأحد السجلات لم تعد موجودة.",
+  "Manual payment must not post a transaction.":
+    "يجب ألا ترتبط الدفعة اليدوية بحركة.",
+  "Installment history must match its exact allocation.":
+    "يجب أن تطابق دفعات الأقساط المسجلة مبالغ الخطة.",
   "This workspace uses another currency. Import it with explicit account currencies before opening it.":
     "تستخدم مساحة العمل هذه عملة أخرى. استوردها مع تحديد عملات الحسابات قبل فتحها.",
   "This workspace uses another currency. Its records have been preserved; currency conversion is required before opening it in FinancialAdvisor.":
@@ -1263,6 +1295,22 @@ const ar: Record<string, string> = {
   "Email not confirmed": "لم يتم تأكيد البريد الإلكتروني",
   "User already registered": "يوجد حساب بهذا البريد الإلكتروني بالفعل",
   "Failed to fetch": "تعذر الاتصال. تحقق من الإنترنت.",
+  "Request rate limit reached":
+    "محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.",
+  "email rate limit exceeded":
+    "تعذر إرسال رسالة التأكيد بسبب كثرة الرسائل. حاول مرة أخرى لاحقاً.",
+  "Password is known to be weak and easy to guess, please choose a different one.":
+    "كلمة المرور ضعيفة أو سهلة التخمين. اختر كلمة أطول تجمع بين أحرف إنجليزية كبيرة وصغيرة وأرقام ورموز.",
+  "Unable to validate email address: invalid format":
+    "البريد الإلكتروني غير صحيح أو غير مقبول. تحقق منه أو استخدم بريداً آخر.",
+  "Signups not allowed for this instance":
+    "إنشاء الحسابات الجديدة غير متاح حالياً.",
+  "Email logins are disabled":
+    "تسجيل الدخول بالبريد الإلكتروني غير متاح حالياً.",
+  "User is banned": "هذا الحساب موقوف.",
+  "Auth session missing!": "انتهت جلستك. سجل الدخول مرة أخرى.",
+  "The request could not be completed. Please try again.":
+    "تعذر إكمال الطلب. حاول مرة أخرى.",
   "Continue with ChatGPT is awaiting OpenAI approval and provider setup.":
     "المتابعة باستخدام ChatGPT في انتظار موافقة OpenAI والإعداد.",
   "Could not open sign-in. Please try again.":
@@ -1309,6 +1357,13 @@ const ar: Record<string, string> = {
   "Revoke an unused invitation first": "ألغ دعوة غير مستخدمة أولاً",
   "Shared account is unavailable": "الحساب المشترك غير متاح",
   "Shared account limit reached": "بلغت الحد الأقصى للحسابات المشتركة",
+  "Invalid labels": "استخدم حتى خمسة وسوم، لا يزيد كل منها على 40 حرفاً.",
+  "Transaction belongs to another account": "هذه الحركة تخص حساباً آخر",
+  "Account request conflicts with an existing account":
+    "يتعارض هذا الطلب مع حساب موجود",
+  "Transaction ID is required": "تعذر إكمال الطلب. حاول مرة أخرى.",
+  "Invalid request": "تعذر إكمال الطلب. حاول مرة أخرى.",
+  "Unknown shared account action": "تعذر إكمال الطلب. حاول مرة أخرى.",
   "An active account editor role is required":
     "يلزم أن تكون محرراً في حساب نشط",
   "Choose editor or viewer": "اختر محرراً أو مشاهداً",
@@ -1552,7 +1607,7 @@ export function translate(value: string, language?: string): string;
 export function translate<T>(value: T, language?: string): T | string;
 export function translate(value: unknown, language = "en"): unknown {
   if (language !== "ar" || typeof value !== "string") return value;
-  const known = ar[value];
+  const known = ar[value] ?? recordProblem(value);
   if (known) return known;
   // A form writes the account's currency in place of BHD.
   const amount = value.match(/^(.+) \(([A-Z]{3})\)$/),

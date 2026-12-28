@@ -1,5 +1,6 @@
 import type { Provider } from "@supabase/supabase-js";
 import { must } from "./guards.ts";
+import { signInError } from "./service-errors.ts";
 // PKCE callbacks return to the app's existing document, so static hosts need no rewrite.
 export const NATIVE_AUTH_REDIRECT = 'com.wacns.financialadvisor://auth/callback';
 export type OAuthRequest = {
@@ -76,7 +77,7 @@ async function startProviderSignIn(
   const {data, error} = await (link
     ? client.auth.linkIdentity(request)
     : client.auth.signInWithOAuth(request));
-  if (error) throw error;
+  if (error) throw signInError(error);
   if (nativeRuntime) {
     if (!data?.url) throw Error('Could not open sign-in. Please try again.');
     await nativeRuntime.open(data.url);

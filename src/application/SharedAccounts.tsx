@@ -36,6 +36,7 @@ import {
   categoryName,
   say,
   storedCategory,
+  typedList,
   unmarked,
 } from "../sentences.ts";
 import { useAppearance } from "./appearance.tsx";
@@ -282,10 +283,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
     try {
       const data = { ...values };
       if (action === "save_transaction") {
-        data.labels = String(values.labels || "")
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean);
+        data.labels = typedList(values.labels);
         // Members can use different languages, so the category is saved the way both know it.
         data.category = storedCategory(String(values.category ?? ""), []);
       }

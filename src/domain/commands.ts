@@ -22,7 +22,7 @@ import {
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
 import { bahrainDate, toFils } from "../locale.ts";
-import { listSeparator, say, storedCategory, unmarked } from "../sentences.ts";
+import { say, storedCategory, typedList, unmarked } from "../sentences.ts";
 import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 const isSalaryMonth = matches(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -53,10 +53,7 @@ export const categoryPaths = (s: Workspace): string[] =>
 const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
-    : String(value || "")
-        .split(listSeparator())
-        .map((x) => storedCategory(x.trim(), categoryPaths(s)))
-        .filter(Boolean);
+    : typedList(value).map((name) => storedCategory(name, categoryPaths(s)));
 const positive = (value: unknown) => amount(value, true);
 /** Fields the settings and management forms submit; each command kind reads its own subset. */
 export type FeatureInput = TransactionInput &

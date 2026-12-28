@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Workspace } from "../../src/domain/types.ts";
 import { partial } from "../support.ts";
+import { demoState } from "../../src/finance.ts";
 const origin = "http://127.0.0.1:5174";
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -188,4 +189,47 @@ test("denied and expired OAuth callbacks display recoverable errors", async ({
   await page.goto("/?code=expired-code");
   await expect(page.locator("#auth-message")).toContainText("expired");
   await expect(page).toHaveURL(`${origin}/#/login`);
+});
+/** The demo, as someone who chose Arabic left it. */
+function arabicDemo() {
+  const state = demoState();
+  return { ...state, settings: { ...state.settings, language: "ar" } };
+}
+test("a refused password sign-in is explained in the language on screen", async ({
+  page,
+}) => {
+  let refusal = {};
+  await page.route("https://northline-test.supabase.co/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    return pathname.endsWith("/token") || pathname.endsWith("/signup")
+      ? route.fulfill({ status: 429, json: refusal })
+      : route.abort();
+  });
+  const message = page.locator("#auth-message"),
+    limited = { code: 429, error_code: "over_request_rate_limit", msg: "Request rate limit reached" };
+  await page.goto("/#/login");
+  await page.getByLabel("Email address").fill("fatima@example.com");
+  await page.getByLabel("Password").fill("not-a-real-password");
+  refusal = limited;
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(message).toHaveText("Request rate limit reached");
+
+  await page.evaluate((state) => localStorage.setItem("northline-bh-demo-v1", state), JSON.stringify(arabicDemo()));
+  await page.goto("/#/demo/overview");
+  await page.getByRole("button", { name: "مغادرة المساحة التجريبية" }).click();
+  await page.getByLabel("البريد الإلكتروني").fill("fatima@example.com");
+  await page.getByLabel("كلمة المرور").fill("not-a-real-password");
+  const signIn = page.getByRole("button", { name: "تسجيل الدخول", exact: true });
+  await signIn.click();
+  await expect(message).toHaveText("محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.");
+  refusal = { code: 429, error_code: "something_new", msg: "Something new" };
+  await signIn.click();
+  await expect(message).toHaveText("تعذر إكمال الطلب. حاول مرة أخرى.");
+  refusal = {
+    code: 429,
+    error_code: "over_email_send_rate_limit",
+    msg: "For security purposes, you can only request this after 57 seconds.",
+  };
+  await page.getByRole("button", { name: "إنشاء حساب", exact: true }).click();
+  await expect(message).toHaveText("لحماية حسابك، يمكنك المحاولة مرة أخرى بعد ٥٧ ثانية.");
 });
