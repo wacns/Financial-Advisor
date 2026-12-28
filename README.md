@@ -14,7 +14,7 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 ## Quick start
 
-The repository root is the application root. Use Node.js 24 (`nvm use` reads `.nvmrc`).
+The repository root is the application root. Use Node.js 26 (`nvm use` reads `.nvmrc`).
 
 ```sh
 npm ci

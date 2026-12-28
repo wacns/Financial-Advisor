@@ -33,7 +33,7 @@ Native projects are generated and ignored. Change `app.config.ts` or a config pl
 
 ## TypeScript
 
-All source, scripts, tests and configuration are TypeScript. Node 24 runs `.ts` files directly (type stripping), Vite and Metro compile them for the app, and Deno runs the Supabase functions. Only the desktop shell is compiled ahead of time: `desktop/src/*.cts` becomes `desktop/{main,preload,policy}.cjs` through `npm run desktop:compile`, and the output is gitignored.
+All source, scripts, tests and configuration are TypeScript. Node 26 runs `.ts` files directly (type stripping), Vite and Metro compile them for the app, and Deno runs the Supabase functions. Only the desktop shell is compiled ahead of time: `desktop/src/*.cts` becomes `desktop/{main,preload,policy}.cjs` through `npm run desktop:compile`, and the output is gitignored.
 
 `npm run typecheck` (part of `npm run lint`) checks each project with its own settings:
 

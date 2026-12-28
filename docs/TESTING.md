@@ -1,6 +1,6 @@
 # Testing
 
-Run from the repository root with Node.js 24:
+Run from the repository root with Node.js 26:
 
 ```sh
 npm ci

@@ -6,7 +6,7 @@ The package and bundle ID remains `com.wacns.financialadvisor`. The native callb
 
 ## Build and run
 
-Use Node.js 24. Local Android compilation requires JDK 21, Android SDK Platform/Build Tools 37 and NDK 27.1.12297006, as required by React Native 0.88. iOS compilation needs a Mac with the Expo SDK 58 supported Xcode toolchain and CocoaPods; signed device distribution additionally needs a signing team. EAS can build both platforms remotely after the account/project and signing credentials are configured.
+Use Node.js 26. Local Android compilation requires JDK 21, Android SDK Platform/Build Tools 37 and NDK 27.1.12297006, as required by React Native 0.88. iOS compilation needs a Mac with the Expo SDK 58 supported Xcode toolchain and CocoaPods; signed device distribution additionally needs a signing team. EAS can build both platforms remotely after the account/project and signing credentials are configured.
 
 ```sh
 npm ci
