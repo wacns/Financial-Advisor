@@ -266,6 +266,12 @@ export const sentences = {
   "Missing exchange quote: {code}": "سعر الصرف غير متوفر: {code}",
   "The service is unavailable (HTTP {status}). Try again later.":
     "الخدمة غير متاحة (HTTP {status}). حاول مرة أخرى لاحقاً.",
+  "For security purposes, you can only request this after {count} seconds.": {
+    one: "لحماية حسابك، يمكنك المحاولة مرة أخرى بعد ثانية واحدة.",
+    two: "لحماية حسابك، يمكنك المحاولة مرة أخرى بعد ثانيتين.",
+    few: "لحماية حسابك، يمكنك المحاولة مرة أخرى بعد {count} ثوانٍ.",
+    many: "لحماية حسابك، يمكنك المحاولة مرة أخرى بعد {count} ثانية.",
+  },
   "Speech capture failed ({problem}). Use text entry if permission is unavailable.":
     "تعذر التقاط الكلام ({problem}). استخدم الإدخال النصي إذا لم يتوفر الإذن.",
 
@@ -378,9 +384,21 @@ export function storedCategory(name: string, paths: readonly string[]): string {
 /** The choices of a category list: the stored path, shown by its name. */
 export const categoryChoices = (paths: readonly string[]) =>
   paths.map((path) => (inArabic() ? { value: path, label: categoryName(path) } : path));
+/**
+ * The Arabic that most checks of a record share, such as "Invalid tag." or "Invalid tags collection."
+ * People meet these when a backup is damaged. A check that can say more is in the dictionary.
+ */
+export const recordProblem = (message: string) =>
+  /^(Invalid|Missing|Unsupported) [a-z/ -]+\.$/i.test(message)
+    ? "أحد السجلات غير صالح أو ناقص. لم يتغير شيء."
+    : undefined;
 /** Text for a record or an input, without the marks that only matter on screen. */
 export const unmarked = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
-/** What stands between typed names. An Arabic keyboard types its own comma. */
-export const listSeparator = () => (inArabic() ? /[,،]/ : ",");
+/** The names typed into one field, such as tags. An Arabic keyboard types its own comma. */
+export const typedList = (value: unknown): string[] =>
+  String(value || "")
+    .split(inArabic() ? /[,،]/ : ",")
+    .map((name) => name.trim())
+    .filter(Boolean);
 /** Several names in a row. */
 export const listed = (names: readonly string[]) => names.join(inArabic() ? "، " : ", ");

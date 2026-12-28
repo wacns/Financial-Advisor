@@ -20,7 +20,7 @@ import {
 import { say } from "../sentences.ts";
 import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
-import { finishNativeAuth } from "../auth.ts";
+import { finishNativeAuth, signInError } from "../auth.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
 import { aiOptions } from "./assistantClient.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
@@ -264,7 +264,7 @@ export function useWorkspace() {
           options: { emailRedirectTo: runtime.emailRedirect() },
         })
       : await client.auth.signInWithPassword({ email, password });
-    if (result.error) throw result.error;
+    if (result.error) throw signInError(result.error);
     if (result.data.session) runtime.navigate("app/overview");
     else
       setMessage(
@@ -276,7 +276,7 @@ export function useWorkspace() {
       if (!demo && client) {
         await notifications.disable();
         const { error } = await client.auth.signOut();
-        if (error) throw error;
+        if (error) throw signInError(error);
       }
       identity.current = null;
       setUser(null);

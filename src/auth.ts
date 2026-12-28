@@ -1,5 +1,7 @@
 import type { Provider } from "@supabase/supabase-js";
-import { must } from "./guards.ts";
+import { errorMessage, field, must } from "./guards.ts";
+import { displayLanguage } from "./locale.ts";
+import { say } from "./sentences.ts";
 // PKCE callbacks return to the app's existing document, so static hosts need no rewrite.
 export const NATIVE_AUTH_REDIRECT = 'com.wacns.financialadvisor://auth/callback';
 export type OAuthRequest = {
@@ -27,6 +29,46 @@ type PageLocation = { pathname: string; origin: string };
 /** Opens the provider's sign-in page in the system browser on native platforms. */
 export interface NativeAuthRuntime {
   open(url: string): Promise<unknown>;
+}
+/**
+ * Why the sign-in service refuses, by its code, as a text the Arabic dictionary has. Supabase asks
+ * apps to go by the code: https://supabase.com/docs/guides/auth/debugging/error-codes
+ */
+const refusals = new Map([
+  ['invalid_credentials', 'Invalid login credentials'],
+  ['email_not_confirmed', 'Email not confirmed'],
+  ['user_already_exists', 'User already registered'],
+  ['email_exists', 'User already registered'],
+  ['over_request_rate_limit', 'Request rate limit reached'],
+  ['over_email_send_rate_limit', 'email rate limit exceeded'],
+  ['weak_password', 'Password is known to be weak and easy to guess, please choose a different one.'],
+  ['email_address_invalid', 'Unable to validate email address: invalid format'],
+  ['email_address_not_authorized', 'Unable to validate email address: invalid format'],
+  ['signup_disabled', 'Signups not allowed for this instance'],
+  ['email_provider_disabled', 'Email logins are disabled'],
+  ['user_banned', 'User is banned'],
+  ['session_expired', 'Auth session missing!'],
+  ['session_not_found', 'Auth session missing!'],
+]);
+const refusalTexts = new Set(refusals.values());
+/**
+ * The error to show when the sign-in service refuses. English keeps the service's own words. Arabic
+ * has a sentence for each reason above, and a general one for any other, so none shows in English.
+ */
+export function signInError(error: unknown): unknown {
+  if (displayLanguage() !== 'ar') return error;
+  const message = errorMessage(error) ?? '',
+    status = field(error, 'status'),
+    wait = message.match(/^For security purposes, you can only request this after (\d+) seconds?\.$/);
+  if (wait)
+    return Error(say('For security purposes, you can only request this after {count} seconds.', { count: Number(wait[1]) }));
+  // The service was not reached, which each browser words differently, or it failed.
+  if (field(error, 'name') === 'AuthRetryableFetchError')
+    return Error(typeof status === 'number' && status > 0
+      ? say('The service is unavailable (HTTP {status}). Try again later.', { status })
+      : 'Failed to fetch');
+  return Error(refusals.get(String(field(error, 'code'))) ??
+    (refusalTexts.has(message) ? message : 'The request could not be completed. Please try again.'));
 }
 export function authRedirectUrl(
   location: PageLocation | null,
@@ -76,7 +118,7 @@ async function startProviderSignIn(
   const {data, error} = await (link
     ? client.auth.linkIdentity(request)
     : client.auth.signInWithOAuth(request));
-  if (error) throw error;
+  if (error) throw signInError(error);
   if (nativeRuntime) {
     if (!data?.url) throw Error('Could not open sign-in. Please try again.');
     await nativeRuntime.open(data.url);

@@ -81,6 +81,26 @@ test.describe("every text is in Arabic", () => {
   });
 });
 
+test("a damaged backup is refused in Arabic", async ({ page }) => {
+  const state = inArabic(fullWorkspace());
+  await startWith(page, state);
+  await visit(page, "data");
+  for (const [change, expected] of [
+    [{ warranties: "none" }, "أحد السجلات غير صالح أو ناقص. لم يتغير شيء."],
+    [{ tags: [{ id: "t", name: "Trip", color: "blue" }] }, "أحد السجلات غير صالح أو ناقص. لم يتغير شيء."],
+    [{ settings: { ...state.settings, defaultAccountId: "gone" } }, "الحساب الافتراضي لم يعد موجوداً."],
+  ] as const) {
+    const picking = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "اختيار ملف JSON أو CSV" }).click();
+    await (await picking).setFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...state, ...change })),
+    });
+    await expect(page.getByRole("alert")).toHaveText(expected);
+  }
+});
+
 test("names stay as typed when they are also the name of an account type or a category", async ({ page }) => {
   const state = inArabic(fullWorkspace()),
     account = must(state.accounts[0], "first account"),
