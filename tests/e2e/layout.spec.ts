@@ -1,7 +1,9 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { demoState } from "../../src/finance.ts";
+import { cycleRange } from "../../src/domain/cycles.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
+import type { Workspace } from "../../src/domain/types.ts";
 import { must } from "../../src/guards.ts";
 
 /** Opens a demo page with the given settings, optionally with a longer first account balance. */
@@ -12,11 +14,14 @@ async function open(
     width = 390,
     height = 844,
     balance,
+    change,
     ...settings
   }: {
     width?: number;
     height?: number;
     balance?: number;
+    /** Any other change to the demo workspace before the page opens. */
+    change?: (state: Workspace) => void;
     language?: string;
     theme?: string;
   } = {},
@@ -24,6 +29,7 @@ async function open(
   const state = normalizeWorkspace(demoState());
   Object.assign(state.settings, settings);
   if (balance) must(state.accounts[0], "demo account").balance = balance;
+  change?.(state);
   await page.setViewportSize({ width, height });
   await page.addInitScript((saved) => {
     localStorage.setItem("northline-bh-demo-v1", saved);
@@ -92,6 +98,63 @@ for (const width of [320, 390])
   });
 
 for (const width of [320, 390])
+  test(`cycle budget amounts stay inside their card at ${width}px`, async ({ page }) => {
+    await open(page, "advanced-budgets", {
+      width,
+      change(state) {
+        const key = "2026-12",
+          entry = { include: [], exclude: [], categoryMode: "selected" as const };
+        state.cycleBudgets = [
+          {
+            ...entry,
+            ...cycleRange({ settings: { cycleStartDay: 1 } }, key),
+            id: "cycle",
+            name: "December plan",
+            key,
+            currency: "BHD",
+            day: 1,
+            limit: 12345.678,
+            weeks: [0, 0, 0, 0],
+            children: [],
+          },
+        ];
+      },
+    });
+    const title = page.getByText("REMAINING", { exact: true });
+    await expect(title).toBeVisible();
+    const [stat, card] = await title.evaluate((element) => {
+      const edges = (node: Element | null | undefined) => {
+        const { left, right } = node?.getBoundingClientRect() ?? { left: 0, right: 0 };
+        return { left, right };
+      };
+      // The amount's own card, then the budget card around the row of them.
+      return [edges(element.parentElement), edges(element.parentElement?.parentElement?.parentElement)];
+    });
+    expect(must(stat, "amount card").left).toBeGreaterThan(must(card, "budget card").left);
+    expect(must(stat, "amount card").right).toBeLessThan(must(card, "budget card").right);
+    expect(await splitAmounts(page)).toEqual([]);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+
+/** Filters too narrow for the choice they show. */
+const cutChoices = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("#app select")].flatMap((select) => {
+      if (!(select instanceof HTMLSelectElement)) return [];
+      const alone = document.createElement("select"),
+        shown = select.selectedOptions[0]?.text ?? "";
+      alone.style.cssText = select.style.cssText;
+      alone.style.width = "max-content";
+      alone.style.position = "absolute";
+      alone.append(new Option(shown));
+      document.body.append(alone);
+      const needed = alone.offsetWidth;
+      alone.remove();
+      return needed > select.offsetWidth ? [`${shown}: ${select.offsetWidth} of ${needed}`] : [];
+    }),
+  );
+
+for (const width of [320, 360, 390])
   test(`filters stay readable at ${width}px`, async ({ page }) => {
     await open(page, "subscriptions", { width });
     for (const route of ["subscriptions", "installments", "contacts", "currency", "insights"]) {
@@ -100,6 +163,7 @@ for (const width of [320, 390])
       await expect(fields.first()).toBeVisible();
       for (const field of await fields.all())
         expect((await box(field)).width, route).toBeGreaterThanOrEqual(130);
+      expect(await cutChoices(page), route).toEqual([]);
       expect(await overflow(page), route).toBeLessThanOrEqual(0);
     }
   });
@@ -183,6 +247,11 @@ test("the current page, chosen accounts, chosen day and progress are announced",
   await account.focus();
   await page.keyboard.press("Space");
   await expect(account).toBeChecked();
+  // Holding the key down repeats it, which must not flip the choice back and forth.
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(account).not.toBeChecked();
   await expect(page.getByRole("progressbar").first()).toHaveAttribute("aria-valuenow", /^\d+$/);
   await page.goto("/#/demo/calendar");
   const day = page.getByTestId("calendar-grid").getByRole("button").nth(9);
@@ -206,6 +275,67 @@ test("Arabic pages are mirrored once", async ({ page }) => {
   expect((await box(previous)).x).toBeGreaterThan((await box(next)).x);
   await expect(previous).toHaveText("→");
   await expect(next).toHaveText("←");
+});
+
+/** Where each piece of text is drawn, from left to right. */
+const drawnAt = (target: ReturnType<Page["locator"]>, pieces: string[]) =>
+  target.evaluate((element, wanted) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT),
+      nodes: Text[] = [];
+    while (walker.nextNode())
+      if (walker.currentNode instanceof Text) nodes.push(walker.currentNode);
+    return wanted.map((piece) => {
+      const node = nodes.find((one) => one.data.includes(piece)),
+        start = node?.data.indexOf(piece) ?? 0;
+      if (!node) return { x: NaN, forward: false };
+      const x = (at: number) => {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        return range.getBoundingClientRect().x;
+      };
+      return { x: x(start), forward: x(start) < x(start + piece.length - 1) };
+    });
+  }, pieces);
+
+test("Arabic text puts where something starts to the right of where it ends", async ({ page }) => {
+  await open(page, "transactions", {
+    width: 1440,
+    height: 900,
+    language: "ar",
+    change(state) {
+      const [from, to] = state.accounts,
+        transfer = must(state.transactions[0], "demo transaction");
+      transfer.type = "transfer";
+      transfer.name = "Moved to savings";
+      transfer.accountId = must(from, "first account").id;
+      transfer.toAccountId = must(to, "second account").id;
+    },
+  });
+  const [source, target] = await drawnAt(
+    page.getByTestId("transaction-row").filter({ hasText: "Moved to savings" }),
+    ["NBB current account", "BBK savings"],
+  );
+  expect(must(source, "source").x).toBeGreaterThan(must(target, "target").x);
+
+  await page.goto("/#/demo/insights");
+  const range = page.getByText(/end exclusive/);
+  await expect(range).toBeVisible();
+  const dates = (await range.innerText()).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  expect(dates).toHaveLength(2);
+  const [first, last] = await drawnAt(range, dates);
+  expect(must(first, "first date").forward).toBe(true);
+  expect(must(last, "last date").forward).toBe(true);
+  expect(must(first, "first date").x).toBeGreaterThan(must(last, "last date").x);
+});
+
+test("the overview cards share one line on an Arabic desktop too", async ({ page }) => {
+  await open(page, "overview", { width: 1440, height: 900, language: "ar" });
+  const cards = page.getByTestId("stats-grid").locator(":scope > * > *");
+  await expect(cards).toHaveCount(4);
+  const tops = new Set<number>();
+  for (const card of await cards.all()) tops.add(Math.round((await box(card)).y));
+  expect(tops.size).toBe(1);
 });
 
 test("the overview cards share one line on a desktop and wrap in pairs", async ({ page }) => {

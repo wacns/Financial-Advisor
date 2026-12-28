@@ -15,6 +15,7 @@ import {
   Empty,
   styles,
   useAmountFit,
+  fromTo,
 } from "./ui.tsx";
 import Field from "./Field";
 import { AccountChoices } from "./AccountChoices.tsx";
@@ -50,7 +51,9 @@ export function TransactionList({
   open?: OpenForm;
   onPin?: (id: string) => void;
 }) {
-  const { colors, t: translate } = useAppearance();
+  const { colors, language } = useAppearance();
+  const accountName = (id?: string) =>
+    state.accounts.find((a) => a.id === id)?.name || "Account";
   if (!transactions.length)
     return <Empty>No transactions match this view.</Empty>;
   return (
@@ -76,11 +79,9 @@ export function TransactionList({
               {formatDate(t.date)} · {t.category}
             </Muted>
             <Muted>
-              {state.accounts.find((a) => a.id === t.accountId)?.name ||
-                "Account"}
               {t.type === "transfer"
-                ? `${translate(" → ")}${state.accounts.find((a) => a.id === t.toAccountId)?.name || "Account"}`
-                : ""}
+                ? fromTo(language, accountName(t.accountId), accountName(t.toAccountId))
+                : accountName(t.accountId)}
             </Muted>
             {t.payeeId ? (
               <Muted>
@@ -697,7 +698,7 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
           return (
             <Card key={b.id} testID="wide-budget">
               <Row style={{ justifyContent: "space-between" }}>
-                <Heading style={{ flex: 1, minWidth: 100 }}>
+                <Heading style={{ flexGrow: 1, flexShrink: 1, flexBasis: "auto" }}>
                   {b.category}
                   {b.period === "Yearly" ? " · Yearly" : ""}
                 </Heading>

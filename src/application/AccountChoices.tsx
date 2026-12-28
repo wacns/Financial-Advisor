@@ -37,10 +37,12 @@ export function AccountChoices({
               {...(Platform.OS === "web"
                 ? {
                     "aria-checked": checked,
-                    onKeyDown: (event: NativeSyntheticEvent<{ key: string }>) => {
+                    onKeyDown: (
+                      event: NativeSyntheticEvent<{ key: string; repeat?: boolean }>,
+                    ) => {
                       if (event.nativeEvent.key !== " ") return;
                       event.preventDefault();
-                      toggle();
+                      if (!event.nativeEvent.repeat) toggle();
                     },
                   }
                 : {})}

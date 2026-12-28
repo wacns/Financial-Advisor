@@ -29,7 +29,8 @@ export default function Field({
         fontSize: 13,
         fontWeight: 600,
         color: colors.ink,
-        minWidth: 130,
+        // Wide enough for a choice such as "Selected month" or a whole date.
+        minWidth: type === "select" || type === "date" ? 160 : 130,
         flex: 1,
       }}
     >

@@ -10,7 +10,7 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "../platform/safe-area";
-import { Label, Heading, Muted, Button, NavLink, Row, Stack } from "./ui.tsx";
+import { Label, Heading, Muted, Button, NavLink, Row, Stack, sidebarFrom } from "./ui.tsx";
 import Field from "./Field";
 import PrivacyGate from "../platform/PrivacyGate";
 import Login from "./Login.tsx";
@@ -129,7 +129,7 @@ function MonthSelector({
 function WorkspaceApp() {
   const { colors, setPreferences, language } = useAppearance();
   const w = useWorkspace(),
-    wide = useWindowDimensions().width >= 1000;
+    wide = useWindowDimensions().width >= sidebarFrom;
   const { navigate, demo, message, setMessage } = w;
   setDisplayPreferences(w.state.settings);
   useEffect(() => {
@@ -302,8 +302,12 @@ function WorkspaceApp() {
             style={{
               width: 250,
               padding: 23,
-              // The sidebar's inner edge.
-              [language === "ar" ? "borderLeftWidth" : "borderRightWidth"]: 1,
+              // The inner edge. Android swaps left and right in Arabic, and the web has no "end".
+              [Platform.OS !== "web"
+                ? "borderEndWidth"
+                : language === "ar"
+                  ? "borderLeftWidth"
+                  : "borderRightWidth"]: 1,
               borderColor: colors.line,
               backgroundColor: colors.white,
             }}
@@ -524,6 +528,7 @@ function WorkspaceApp() {
                   style={{
                     fontSize: 12,
                     lineHeight: 20,
+                    textAlign: "center",
                     color: menu ? colors.ink : colors.muted,
                     fontWeight: menu ? "700" : "500",
                   }}

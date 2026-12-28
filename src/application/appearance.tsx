@@ -258,8 +258,6 @@ const ar: Record<string, string> = {
   Thu: "خميس",
   Fri: "جمعة",
   Sat: "سبت",
-  // From one account or date to another. An arrow would point back at the first one.
-  " → ": " إلى ",
   Recorded: "مسجل",
   Projected: "متوقع",
   Due: "مستحق",

@@ -13,6 +13,7 @@ import {
   Empty,
   Progress,
   Stat,
+  fromTo,
 } from "./ui.tsx";
 import Field from "./Field";
 import { categoryPaths } from "../domain/commands.ts";
@@ -110,6 +111,7 @@ function CycleDetails({
   budget: b,
   open,
 }: Pick<ScreenProps, "workspace" | "open"> & { budget: CycleBudget }) {
+  const { language } = useAppearance();
   const stats = budgetStats(w.state, b),
     [drill, setDrill] = useState("");
   const covered = stats.rows
@@ -121,12 +123,17 @@ function CycleDetails({
       <Card>
         <Heading>{b.name}</Heading>
         <Muted>
-          {b.from} → {b.to} · {b.currency}
+          {fromTo(language, b.from, b.to)} · {b.currency}
         </Muted>
         <Row style={{ alignItems: "stretch" }}>
-          <Stat title="SPENT" value={money(stats.spent, b.currency)} />
-          <Stat title="REMAINING" value={money(stats.remaining, b.currency)} />
+          <Stat inset={48} title="SPENT" value={money(stats.spent, b.currency)} />
           <Stat
+            inset={48}
+            title="REMAINING"
+            value={money(stats.remaining, b.currency)}
+          />
+          <Stat
+            inset={48}
             title="PROJECTED SPEND"
             value={money(stats.forecast, b.currency)}
           />
@@ -490,6 +497,7 @@ export function Salary({ workspace: w, open, month }: Pick<ScreenProps, "workspa
   );
 }
 export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const { language } = useAppearance();
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState("all"),
     today = bahrainDate();
@@ -533,7 +541,7 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
             </Muted>
             <Label>Serial: {r.serial || "—"}</Label>
             <Label>
-              {r.purchased} → {r.expires}
+              {fromTo(language, r.purchased, r.expires)}
             </Label>
             <Muted>{r.notes}</Muted>
             {r.receipt ? (
@@ -774,6 +782,7 @@ export function DataTools({ workspace: w }: Pick<ScreenProps, "workspace">) {
   );
 }
 export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "workspace" | "month" | "open">) {
+  const { language } = useAppearance();
   const [mode, setMode] = useState("month"),
     [from, setFrom] = useState(`${month}-01`),
     [to, setTo] = useState(bahrainDate()),
@@ -872,7 +881,12 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
       ) : (
         <>
           <Muted>
-            {must(range, "report range").from} → {must(range, "report range").until} (end exclusive)
+            {fromTo(
+              language,
+              must(range, "report range").from,
+              must(range, "report range").until,
+            )}{" "}
+            (end exclusive)
           </Muted>
           <Label>
             Income {money(must(data, "report").income)} · Expenses {money(must(data, "report").expenses)} · Net{" "}

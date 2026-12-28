@@ -9,7 +9,9 @@ import {
   Muted,
   Button,
   Progress,
+  fromTo,
 } from "./ui.tsx";
+import { useAppearance } from "./appearance.tsx";
 import {
   projectTotals,
   milestonePaid,
@@ -28,6 +30,7 @@ export default function ProjectDetails({
   project: p,
   open,
 }: Pick<ScreenProps, "workspace" | "open"> & { project: Project }) {
+  const { language } = useAppearance();
   const [expanded, setExpanded] = useState(false),
     totals = projectTotals(w.state, p);
   const context = { projectId: p.id },
@@ -128,8 +131,12 @@ export default function ProjectDetails({
               <View key={c.id} style={{ gap: 8, paddingVertical: 12 }}>
                 <Heading>{c.name}</Heading>
                 <Muted>
-                  {c.vendor} · {c.startDate || "No start date"} →{" "}
-                  {c.endDate || "No end date"}
+                  {c.vendor} ·{" "}
+                  {fromTo(
+                    language,
+                    c.startDate || "No start date",
+                    c.endDate || "No end date",
+                  )}
                 </Muted>
                 <Label>
                   Original {money(c.original, p.currency)} · Current{" "}

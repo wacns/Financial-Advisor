@@ -275,9 +275,20 @@ export function Progress({ value, label }: { value?: number; label?: string }) {
     </View>
   );
 }
+/** From this window width on, the sidebar stays open beside the page. */
+export const sidebarFrom = 1000;
+/**
+ * From one account or date to another. In Arabic the direction is set around the whole phrase and
+ * around both names, as a name or date in Latin letters would otherwise swap or reverse them.
+ */
+export const fromTo = (language: string, from: string, to: string) =>
+  language === "ar"
+    ? `\u2067\u2068${from}\u2069 إلى \u2068${to}\u2069\u2069`
+    : `${from} → ${to}`;
 /** The most room an amount can need on one line, in any of the fonts the app falls back to. */
 const amountWidth = (text: string, size: number) =>
-  [...text].reduce(
+  // Arabic amounts start with marks that set the direction and take no room.
+  [...text.replace(/[\u200e\u200f\u061c]/g, "")].reduce(
     (width, letter) =>
       width +
       size * (/[\d٠-٩+−-]/.test(letter) ? 0.64 : /[\s.,٫٬]/.test(letter) ? 0.3 : 0.75) +
@@ -286,12 +297,17 @@ const amountWidth = (text: string, size: number) =>
   );
 /**
  * Room for amounts, which must never wrap in the middle of a number: a card is at least as wide as
- * its amount, and an amount too long for the whole page gets smaller instead.
+ * its amount, and an amount too long for the whole page gets smaller instead. The inset is the
+ * padding of a card around the amount's own card.
  */
-export function useAmountFit() {
+export function useAmountFit(inset = 0) {
   const { width, fontScale } = useWindowDimensions();
-  // Page padding, and the scroll bar of a desktop browser.
-  const page = width - 36 - (Platform.OS === "web" ? 17 : 0);
+  // Page padding, the sidebar, and the scroll bar of a desktop browser.
+  const page =
+    width -
+    (width >= sidebarFrom ? 250 + 76 : 36) -
+    (Platform.OS === "web" ? 17 : 0) -
+    inset;
   return {
     page,
     cardWidth: (text: string, size = styles.number.fontSize) =>
@@ -306,15 +322,17 @@ export function useAmountFit() {
 export function Amount({
   children,
   size,
+  inset,
   style,
   testID,
 }: {
   children: string;
   size?: number;
+  inset?: number;
   style?: StyleProp<TextStyle>;
   testID?: string;
 }) {
-  const fontSize = useAmountFit().fontSize(children, size);
+  const fontSize = useAmountFit(inset).fontSize(children, size);
   return (
     <Label
       testID={testID}
@@ -333,16 +351,19 @@ export function Stat({
   value,
   note,
   dark = false,
+  inset,
   testID,
 }: {
   title?: ReactNode;
   value?: ReactNode;
   note?: ReactNode;
   dark?: boolean;
+  /** Set to 48 inside another card. */
+  inset?: number;
   testID?: string;
 }) {
   const { colors } = useAppearance();
-  const fit = useAmountFit(),
+  const fit = useAmountFit(inset),
     text = typeof value === "number" ? String(value) : value;
   return (
     <Card
@@ -363,7 +384,9 @@ export function Stat({
     >
       <Muted style={dark && { color: colors.onPrimaryMuted }}>{title}</Muted>
       {typeof text === "string" ? (
-        <Amount style={dark && { color: colors.onPrimary }}>{text}</Amount>
+        <Amount inset={inset} style={dark && { color: colors.onPrimary }}>
+          {text}
+        </Amount>
       ) : (
         <Label style={[styles.number, dark && { color: colors.onPrimary }]}>
           {text}
