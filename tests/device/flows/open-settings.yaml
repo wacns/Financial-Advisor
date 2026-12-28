@@ -1,8 +1,9 @@
 # Shared step: open Settings from the phone navigation drawer ("More"). The drawer is its
 # own small scroll area between the header ("Toggle navigation") and the page heading
-# ("YOUR MONEY, …"), so swipe inside it (from 34% to 17% of the screen height), slowly to
-# avoid a fling. iOS reports drawer items scrolled out of that window as visible, at
-# positions over the page, so an item only counts once it sits between those two anchors.
+# ("YOUR MONEY, …"), so swipe inside it (from 34% to 17% of the screen height). Settings is the
+# last of its items, so flick: it can't be scrolled past. iOS reports drawer items scrolled out
+# of that window as visible, at positions over the page, so an item only counts once it sits
+# between those two anchors.
 appId: com.wacns.financialadvisor
 ---
 - tapOn: "More"
@@ -17,7 +18,7 @@ appId: com.wacns.financialadvisor
       - swipe:
           start: 50%, 34%
           end: 50%, 17%
-          duration: 1500
+          duration: 300
 - tapOn:
     text: "Settings"
     below: "Toggle navigation"

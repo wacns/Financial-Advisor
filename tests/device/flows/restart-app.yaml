@@ -7,8 +7,12 @@ appId: com.wacns.financialadvisor
     commands:
       - stopApp
       - launchApp
-      - runFlow: dismiss-system-dialog.yaml
       - runFlow: unlock-ios.yaml
+      # Until the app or a system dialog shows, so that a dialog can't be missed by looking early.
+      - extendedWaitUntil:
+          visible: "Welcome to FinancialAdvisor\\.|Add transaction|.*isn't responding"
+          timeout: 40000
+      - runFlow: dismiss-system-dialog.yaml
       - extendedWaitUntil:
           visible: 'Welcome to FinancialAdvisor\.|Add transaction'
           timeout: 40000
