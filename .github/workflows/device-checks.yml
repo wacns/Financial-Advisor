@@ -506,29 +506,24 @@ jobs:
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
         with: { distribution: temurin, java-version: '21' }
       # An iPhone on the newest installed iOS runtime, which is the one the selected Xcode tests against.
-      # Both at once: a simulator's first start and Maestro's 315 MB download take 1.5 to 2 minutes each.
-      - name: Boot an iPhone simulator and install Maestro
+      - name: Pick and boot an iPhone simulator
         run: |
           set -euo pipefail
-          install_maestro() {
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/$MAESTRO_VERSION/maestro.zip"
-            echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
-            unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-            echo "Maestro installed after ${SECONDS}s"
-          }
-          install_maestro &
-          maestro=$!
           runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           echo "Runtime: $runtime"
           udid=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '[(.devices[$r] // [])[] | select(.name | startswith("iPhone"))][0].udid')
           test -n "$udid" && test "$udid" != null
           xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b > /dev/null
-          echo "Simulator ready after ${SECONDS}s"
-          wait "$maestro"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          xcrun simctl bootstatus "$udid" -b
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           echo "IOS_APP=$(ls -d build/ios-app/*.app | head -n 1)" >> "$GITHUB_ENV"
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Run ${{ matrix.flow }}
         run: bash tests/device/run-ios.sh branch "$IOS_APP" "$SIM_UDID" device-results/ios-branch ${{ matrix.flow }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
