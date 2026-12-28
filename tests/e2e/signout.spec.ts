@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { demoState } from "../../src/finance.ts";
+import { watchErrors } from "./watch-errors.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import { DEMO_STORAGE_KEY } from "../../src/locale.ts";
 import { must } from "../../src/guards.ts";
@@ -10,9 +11,8 @@ for (const viewport of [
 ]) {
   test(`leaving demo from Personal account returns to login and preserves records at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    const errors: string[] = [];
+    const errors = watchErrors(page);
     const writes: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
     await page.route("https://srwzgwodlpylezdaipce.supabase.co/**", (route) => {
       const request = route.request();
       if (new URL(request.url()).pathname.includes("/rest/") && request.method() !== "GET")

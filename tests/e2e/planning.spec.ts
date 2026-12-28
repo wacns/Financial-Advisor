@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { watchErrors } from "./watch-errors.ts";
 
 test("bills and salary can be scheduled, recorded, paused, edited and restored on reload", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(page);
   await page.clock.setFixedTime(new Date("2027-01-31T10:00:00Z"));
   await page.goto("/#/demo/bills");
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
@@ -138,6 +138,7 @@ test("project expenses count once, archived history remains, and mobile planning
     card.getByRole("button", { name: "Add expense", exact: true }),
   ).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
+  const errors = watchErrors(page);
   for (const route of ["bills", "debts", "projects"]) {
     await page.goto(`/#/demo/${route}`);
     await expect(page.locator('[aria-level="1"]')).toBeVisible();
@@ -147,6 +148,7 @@ test("project expenses count once, archived history remains, and mobile planning
       ),
     ).toBe(true);
   }
+  expect(errors).toEqual([]);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: "artifacts/northline-projects-mobile.png",

@@ -5,6 +5,7 @@ import { cycleRange } from "../../src/domain/cycles.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { must } from "../../src/guards.ts";
+import { watchErrors } from "./watch-errors.ts";
 
 /** Opens a demo page with the given settings, optionally with a longer first account balance. */
 async function open(
@@ -215,12 +216,14 @@ const faintText = (page: Page) =>
   });
 for (const theme of ["light", "dark"])
   test(`text is readable in the ${theme} theme`, async ({ page }) => {
+    const errors = watchErrors(page);
     await open(page, "overview", { theme });
     for (const route of ["overview", "accounts", "transactions", "calendar", "insights", "categories", "forecast"]) {
       await page.goto(`/#/demo/${route}`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await faintText(page), route).toEqual([]);
     }
+    expect(errors).toEqual([]);
   });
 
 test("the entry dialog works with a keyboard when motion is reduced", async ({ page }) => {

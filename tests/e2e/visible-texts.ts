@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import type { Workspace } from "../../src/domain/types.ts";
+import { watchErrors } from "./watch-errors.ts";
 
 /** Every page of the workspace, by the last part of its address. */
 export const routes = [
@@ -43,7 +44,8 @@ export async function settle(page: Page) {
 export async function startWith(page: Page, state: Workspace) {
   await page.addInitScript((state) => {
     window.open = () => null;
-    localStorage.setItem("northline-bh-demo-v1", state);
+    // The blank page between two visits has no storage.
+    if (location.origin !== "null") localStorage.setItem("northline-bh-demo-v1", state);
   }, JSON.stringify(state));
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (request) =>
     new URL(request.request().url()).hostname === "open.er-api.com"
@@ -74,9 +76,11 @@ const buttonNames = (scope: Locator) =>
 /**
  * Collects the texts of one page: as it opens, with every choice made once, and after every button
  * is pressed, including the forms the buttons open and what the app says when they are submitted.
+ * Fails when something cannot be drawn, as the message in its place would count as a good text.
  */
 export async function everyText(page: Page, route: string, state: Workspace): Promise<Set<string>> {
-  const found = new Set<string>();
+  const found = new Set<string>(),
+    errors = watchErrors(page);
   const read = async () => {
     for (const text of await readTexts(page)) if (text.trim()) found.add(text.trim());
   };
@@ -148,6 +152,7 @@ export async function everyText(page: Page, route: string, state: Workspace): Pr
       await queue(next);
     }
   }
+  expect(errors).toEqual([]);
   return found;
 }
 

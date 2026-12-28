@@ -4,6 +4,7 @@ import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Page } from "@playwright/test";
 import type { Workspace } from "../../src/domain/types.ts";
 import { must } from "../../src/guards.ts";
+import { watchErrors } from "./watch-errors.ts";
 async function seedDemo(page: Page, input = demoState()) {
   const state = normalizeWorkspace(input);
   await page.addInitScript((value: Workspace) => {
@@ -54,8 +55,7 @@ test("text capture requires review, preserves precision and blocks duplicate sav
   page: p,
 }) => {
   await seedDemo(p);
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/capture");
   await p
     .getByLabel("Payment messages or spoken text")
@@ -155,8 +155,7 @@ async function save(p: Page) {
 test("contacts, custom tags, transaction pinning and search survive a reload", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/contacts");
   await p
     .getByRole("button", { name: "New payee or payer", exact: true })
@@ -237,8 +236,7 @@ test("subscription manual payment updates its calendar and history without posti
 test("a weekly subscription keeps the subscriptions and forecast pages working", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/subscriptions");
   await p
     .getByRole("button", { name: "New subscription", exact: true })
@@ -294,8 +292,7 @@ test("new organization and commitment screens fit a small phone", async ({
   page: p,
 }) => {
   await p.setViewportSize({ width: 360, height: 780 });
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   for (const route of [
     "contacts",
     "tags",
