@@ -218,17 +218,10 @@ export function Card({ children, style, testID }: BoxProps) {
     </View>
   );
 }
+/** Follows the writing direction set on the page, so it must not be reversed for Arabic as well. */
 export function Row({ children, style, testID }: BoxProps) {
-  const { colors, language, t } = useAppearance();
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.row,
-        { flexDirection: language === "ar" ? "row-reverse" : "row" },
-        style,
-      ]}
-    >
+    <View testID={testID} style={[styles.row, style]}>
       {children}
     </View>
   );

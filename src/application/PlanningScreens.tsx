@@ -279,7 +279,8 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
   );
 }
 export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenProps, "workspace" | "month" | "setMonth" | "open">) {
-  const { colors } = useAppearance();
+  const { colors, language } = useAppearance();
+  const [back, forward] = language === "ar" ? ["→", "←"] : ["←", "→"];
   const [selected, setSelected] = useState("");
   const entries = calendarEntries(w.state, month),
     days =
@@ -311,13 +312,13 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
             }}
           >
             <Button secondary label="Previous month" onPress={() => move(-1)}>
-              ←
+              {back}
             </Button>
             <Heading style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
               {formatDate(`${month}-15`, { month: "long", year: "numeric" })}
             </Heading>
             <Button secondary label="Next month" onPress={() => move(1)}>
-              →
+              {forward}
             </Button>
           </Row>
           <Button

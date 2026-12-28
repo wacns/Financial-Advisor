@@ -50,7 +50,7 @@ export function TransactionList({
   open?: OpenForm;
   onPin?: (id: string) => void;
 }) {
-  const { colors } = useAppearance();
+  const { colors, t: translate } = useAppearance();
   if (!transactions.length)
     return <Empty>No transactions match this view.</Empty>;
   return (
@@ -79,7 +79,7 @@ export function TransactionList({
               {state.accounts.find((a) => a.id === t.accountId)?.name ||
                 "Account"}
               {t.type === "transfer"
-                ? ` → ${state.accounts.find((a) => a.id === t.toAccountId)?.name || "Account"}`
+                ? `${translate(" → ")}${state.accounts.find((a) => a.id === t.toAccountId)?.name || "Account"}`
                 : ""}
             </Muted>
             {t.payeeId ? (

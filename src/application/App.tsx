@@ -293,7 +293,7 @@ function WorkspaceApp() {
       <View
         style={{
           flex: 1,
-          flexDirection: language === "ar" ? "row-reverse" : "row",
+          flexDirection: "row",
           direction: language === "ar" ? "rtl" : "ltr",
         }}
       >
@@ -302,7 +302,8 @@ function WorkspaceApp() {
             style={{
               width: 250,
               padding: 23,
-              borderRightWidth: 1,
+              // The sidebar's inner edge.
+              [language === "ar" ? "borderLeftWidth" : "borderRightWidth"]: 1,
               borderColor: colors.line,
               backgroundColor: colors.white,
             }}
