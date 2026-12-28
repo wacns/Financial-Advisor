@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyEntry } from "../../src/application/workspace.ts";
 import { blankState, totalBalance } from "../../src/finance.ts";
-import { normalizeWorkspace } from "../../src/domain/model.ts";
+import { convert, normalizeWorkspace } from "../../src/domain/model.ts";
 import {
   commitmentStats,
   commitmentDue,
   commitmentCalendar,
 } from "../../src/domain/commitments.ts";
+import { recurringForecast } from "../../src/domain/cycles.ts";
+import { assistantSummary } from "../../src/domain/assistant.ts";
 import { filterTransactions } from "../../src/domain/organizing.ts";
 import { backupText, parseBackup } from "../../src/domain/imports.ts";
 import { entryForm } from "../../src/application/forms.ts";
@@ -215,6 +217,41 @@ test("subscription intervals retain anchors and failed edits never change origin
     /Resume/,
   );
 });
+// Each cost per month has more decimals than fils: 4.3482…, 0.8333… and 0.6666….
+for (const { plan, amount, frequency, interval, monthly } of [
+  { plan: "weekly 1 BHD", amount: 1, frequency: "weekly", interval: 1, monthly: 4.348 },
+  { plan: "yearly 10 BHD", amount: 10, frequency: "yearly", interval: 1, monthly: 0.833 },
+  { plan: "2 BHD every 3 months", amount: 2, frequency: "monthly", interval: 3, monthly: 0.667 },
+]) {
+  const saved = () => {
+    const { apply, account, state } = setup();
+    return apply(state, "subscription", {
+      name: "Service",
+      accountId: account,
+      amount,
+      firstDue: "2026-01-31",
+      frequency,
+      interval,
+    });
+  };
+  test(`a ${plan} subscription has a monthly total in whole fils`, () => {
+    const s = saved(),
+      row = must(s.subscriptions[0], "subscription");
+    // The Subscriptions page adds up exactly this conversion.
+    assert.equal(
+      convert(s, commitmentStats(s, row, "subscription").monthly, row.currency),
+      monthly,
+    );
+  });
+  test(`a ${plan} subscription appears in the forecast`, () => {
+    const forecast = recurringForecast(saved());
+    assert.equal(forecast.rows[0]?.value, monthly);
+    assert.equal(forecast.expenses, monthly);
+  });
+  test(`a ${plan} subscription appears in the assistant summary`, () => {
+    assert.equal(assistantSummary(saved(), "2026-10").monthlySubscriptions, monthly);
+  });
+}
 test("contact, tag, pin and reward metadata survive edits, filters and full backups", () => {
   const { apply, account, state } = setup();
   let s = apply(state, "payee", { name: "Local store", role: "payee" });
