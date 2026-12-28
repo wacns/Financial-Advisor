@@ -17,10 +17,11 @@ import {
   displayLanguage,
   requireBahrainWorkspace,
 } from "../locale.ts";
+import { databaseError, signInError } from "../service-errors.ts";
 import { say } from "../sentences.ts";
 import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
-import { finishNativeAuth, signInError } from "../auth.ts";
+import { finishNativeAuth } from "../auth.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
 import { aiOptions } from "./assistantClient.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
@@ -167,7 +168,7 @@ export function useWorkspace() {
             .select("data")
             .eq("user_id", verifiedUser.id)
             .maybeSingle();
-          if (result.error) throw result.error;
+          if (result.error) throw databaseError(result.error);
           if (!active || attempt !== generation.current) return;
           const stored: unknown = result.data?.data;
           const next = normalizeWorkspace(
@@ -221,7 +222,7 @@ export function useWorkspace() {
           const { error } = await client
             .from("northline_workspaces")
             .upsert({ user_id: owner, data: next }, { onConflict: "user_id" });
-          if (error) throw error;
+          if (error) throw databaseError(error);
         }
         if (attempt === generation.current) {
           stateRef.current = next;

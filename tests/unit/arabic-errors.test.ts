@@ -2,13 +2,15 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyEntry } from "../../src/application/workspace.ts";
-import { signInError, startGoogleSignIn } from "../../src/auth.ts";
+import { sharedAccountService } from "../../src/application/sharedAccounts.ts";
+import { startGoogleSignIn } from "../../src/auth.ts";
 import type { AuthClient } from "../../src/auth.ts";
 import { parseBackup } from "../../src/domain/imports.ts";
 import { demoState } from "../../src/finance.ts";
 import { errorMessage, must } from "../../src/guards.ts";
 import { setDisplayPreferences } from "../../src/locale.ts";
 import { asTyped, recordProblem, typedList } from "../../src/sentences.ts";
+import { databaseError, signInError } from "../../src/service-errors.ts";
 import { fake } from "../support.ts";
 
 const inArabic = () => setDisplayPreferences({ language: "ar" });
@@ -34,6 +36,18 @@ test("damaged backups say in English what they always said, and share one Arabic
       assert.equal(recordProblem(message), shared, message);
     }
   }
+});
+
+test("a file that is too damaged to check gets the browser's words in English only", () => {
+  const files = ["", "{", "not a backup", "null", JSON.stringify({ ...demoState(), goals: "none" })],
+    refused = "Invalid backup. Nothing was changed.";
+  for (const file of files) {
+    setDisplayPreferences({ language: "en" });
+    assert.throws(() => parseBackup(file), (error: Error) => error.name !== "Error" && error.message !== refused);
+    inArabic();
+    assert.throws(() => parseBackup(file), { name: "Error", message: refused });
+  }
+  assert.ok(inDictionary(refused));
 });
 
 test("every check of a record has Arabic, its own or the shared sentence", () => {
@@ -154,6 +168,41 @@ test("a refused Google sign-in is in Arabic too", async () => {
       ),
     /^Error: The request could not be completed/,
   );
+});
+
+const offline = { message: "TypeError: Failed to fetch", code: "" };
+
+test("a database error is explained in Arabic, and kept in English", () => {
+  const said = (error: unknown) => errorMessage(databaseError(error)),
+    general = "The request could not be completed. Please try again.",
+    errors = [
+      [offline, "Failed to fetch"],
+      [{ message: "TypeError: Load failed", code: "" }, "Failed to fetch"],
+      [{ message: "JWT expired", code: "PGRST303" }, general],
+      [{ message: "permission denied for table northline_workspaces", code: "42501" }, general],
+      [{ message: "<html>Bad gateway</html>", code: "" }, general],
+      // Raised by the app's own database functions, so the dictionary has them.
+      [{ message: "Enter a display name", code: "P0001" }, "Enter a display name"],
+      [{ message: "Only the owner can rename an account", code: "42501" }, "Only the owner can rename an account"],
+    ] as const;
+  for (const [error] of errors) assert.equal(databaseError(error), error);
+  inArabic();
+  for (const [error, expected] of errors) assert.equal(said(error), expected);
+});
+
+test("every refusal of a shared account has Arabic", async () => {
+  const sql = readFileSync(
+      new URL("../../supabase/migrations/20261020065110_shared_accounts.sql", import.meta.url),
+      "utf8",
+    ),
+    refusals = [...sql.matchAll(/raise exception '([^']+)'/g)].map(([, text]) => must(text, "text"));
+  assert.ok(refusals.length > 20);
+  assert.deepEqual(refusals.filter((text) => !inDictionary(text)), []);
+
+  const service = sharedAccountService(fake({ rpc: async () => ({ data: null, error: offline }) }));
+  await assert.rejects(() => service.call("list"), { message: "TypeError: Failed to fetch" });
+  inArabic();
+  await assert.rejects(() => service.call("list"), { message: "Failed to fetch" });
 });
 
 test("typed names are separated by the comma of the keyboard", () => {

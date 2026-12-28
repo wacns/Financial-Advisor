@@ -1339,6 +1339,13 @@ const ar: Record<string, string> = {
   "Revoke an unused invitation first": "ألغ دعوة غير مستخدمة أولاً",
   "Shared account is unavailable": "الحساب المشترك غير متاح",
   "Shared account limit reached": "بلغت الحد الأقصى للحسابات المشتركة",
+  "Invalid labels": "استخدم حتى خمسة وسوم، لا يزيد كل منها على 40 حرفاً.",
+  "Transaction belongs to another account": "هذه الحركة تخص حساباً آخر",
+  "Account request conflicts with an existing account":
+    "يتعارض هذا الطلب مع حساب موجود",
+  "Transaction ID is required": "تعذر إكمال الطلب. حاول مرة أخرى.",
+  "Invalid request": "تعذر إكمال الطلب. حاول مرة أخرى.",
+  "Unknown shared account action": "تعذر إكمال الطلب. حاول مرة أخرى.",
   "An active account editor role is required":
     "يلزم أن تكون محرراً في حساب نشط",
   "Choose editor or viewer": "اختر محرراً أو مشاهداً",

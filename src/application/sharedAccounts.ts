@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { errorMessage } from "../guards.ts";
+import { databaseError } from "../service-errors.ts";
 // Rows returned by the fa_shared database function (supabase/migrations).
 export type SharedAccountSummary = {
   id: string;
@@ -59,7 +61,7 @@ export function sharedAccountService(client: SupabaseClient | null) {
         throw Error(
           error.code === "40001"
             ? "Someone changed this record. Refresh and review it before trying again."
-            : error.message || "Unable to update the shared account.",
+            : errorMessage(databaseError(error)) || "Unable to update the shared account.",
         );
       const result: unknown = data;
       return result;

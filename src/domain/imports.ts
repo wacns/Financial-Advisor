@@ -9,6 +9,8 @@ import { validateCycleBudgets } from "./cycles.ts";
 import { validateProjects } from "./projects.ts";
 import { saveTransaction } from "./ledger.ts";
 import { say } from "../sentences.ts";
+import { displayLanguage } from "../locale.ts";
+import { field } from "../guards.ts";
 import type { Rates, Workspace } from "./types.ts";
 export function backupText(s: Workspace): string {
   return JSON.stringify(
@@ -106,6 +108,17 @@ type BackupFile = ReferenceWorkspace & {
   data?: ReferenceWorkspace;
 };
 export function parseBackup(content: string): Workspace {
+  try {
+    return readBackup(content);
+  } catch (error) {
+    // The checks throw a plain Error. Any other, such as a SyntaxError, is the browser's own, met
+    // when a file is cut off or is not a backup, and is always in English.
+    if (displayLanguage() === "ar" && field(error, "name") !== "Error")
+      throw Error("Invalid backup. Nothing was changed.");
+    throw error;
+  }
+}
+function readBackup(content: string): Workspace {
   if (content.length > 16000000)
     throw Error("Backup must be smaller than 16 MB.");
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- TS-ESCAPE: backup files are trusted as written while converting; normalizeWorkspace, validateWorkspace, validateCycleBudgets and validateProjects check the result below.
@@ -117,7 +130,7 @@ export function parseBackup(content: string): Workspace {
     Array.isArray(raw.accounts) &&
     raw.accounts.every((a) => typeof a.opening === "number")
   )
-    return parseBackup(
+    return readBackup(
       JSON.stringify({
         format: "financial-advisor-backup",
         backupVersion: 1,

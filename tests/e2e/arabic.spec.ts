@@ -86,6 +86,8 @@ test("a damaged backup is refused in Arabic", async ({ page }) => {
   await startWith(page, state);
   await visit(page, "data");
   for (const [change, expected] of [
+    // Not a list at all, so the browser fails before the app can check it.
+    [{ goals: "none" }, "النسخة الاحتياطية غير صالحة. لم يتغير شيء."],
     [{ warranties: "none" }, "أحد السجلات غير صالح أو ناقص. لم يتغير شيء."],
     [{ tags: [{ id: "t", name: "Trip", color: "blue" }] }, "أحد السجلات غير صالح أو ناقص. لم يتغير شيء."],
     [{ settings: { ...state.settings, defaultAccountId: "gone" } }, "الحساب الافتراضي لم يعد موجوداً."],
