@@ -19,7 +19,7 @@ function fixture(t: TestContext) {
 test("public desktop feed preserves hashes and points every installer to its public versioned release", t => {
   const { dir, file } = fixture(t);
   const { feeds, checksums } = prepareFeed(dir, "1.6.1", "wacns/financial-advisor-releases");
-  assert.equal(feeds.length, 3);
+  assert.deepEqual(feeds.map(feed => feed.name), ["latest.yml", "latest-linux.yml"]);
   for (const feed of feeds) {
     assert.ok(feed.content.includes(`https://github.com/wacns/financial-advisor-releases/releases/download/v1.6.1/${file}`));
     assert.ok(feed.content.includes("sha512:"));
@@ -36,6 +36,9 @@ test("public feed rejects source files and mobile installers", t => {
   fs.writeFileSync(path.join(dir, "private-source.js"), "source");
   assert.throws(() => prepareFeed(dir, "1.6.1", "wacns/financial-advisor-releases"), /Unexpected public asset/);
   fs.unlinkSync(path.join(dir, "private-source.js"));
-  fs.writeFileSync(path.join(dir, "FinancialAdvisor-1.6.1-android-preview.apk"), "apk");
-  assert.throws(() => prepareFeed(dir, "1.6.1", "wacns/financial-advisor-releases"), /Unexpected public asset/);
+  for (const name of ["FinancialAdvisor-1.6.1-android-preview.apk", "FinancialAdvisor-1.6.1-mac-arm64.dmg"]) {
+    fs.writeFileSync(path.join(dir, name), name);
+    assert.throws(() => prepareFeed(dir, "1.6.1", "wacns/financial-advisor-releases"), /Unexpected public asset/);
+    fs.unlinkSync(path.join(dir, name));
+  }
 });

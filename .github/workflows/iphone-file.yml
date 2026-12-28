@@ -1,0 +1,74 @@
+name: iPhone file
+run-name: iPhone file ${{ inputs.version }}
+# Builds the unsigned iPhone file (IPA) of a published release and adds it there, privately and
+# publicly. Only Apple's tools can build it, so it waits for one of GitHub's Macs, but nothing waits
+# for it. "Application releases" starts it when an update over the internet can't bring the release
+# to iPhones. To start it by hand, choose the release's tag instead of a branch.
+# If GitHub had no Mac ("not acquired by Runner"), rerun the failed jobs.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version without v (also choose its tag above)
+        required: true
+        type: string
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: iphone-file-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The release is published, made from this commit, and has no iPhone file yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ $APP_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a version: x.y.z, without v"; exit 1; }
+          [[ $GITHUB_REF == "refs/tags/v$APP_VERSION" ]] || { echo "::error::Run this on the tag v$APP_VERSION, so that the file is built from the released source"; exit 1; }
+          state=$(gh release view "v$APP_VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq '"\(.isDraft) \(any(.assets[]; .name | endswith(".ipa")))"')
+          [[ $state == "false false" ]] || { echo "::error::v$APP_VERSION is still a draft, or already has an iPhone file"; exit 1; }
+  build:
+    needs: check
+    permissions: { contents: write }
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      build_id: FinancialAdvisor-${{ inputs.version }}-ios-unsigned
+      configuration: Release
+      use_signing: false
+    secrets: inherit
+  attach:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ipa, path: installers }
+      # The checksum list goes first: a release that has the iPhone file then always has its list too.
+      - name: Add the iPhone file to the private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          cd installers
+          FILE="FinancialAdvisor-$APP_VERSION-ios-unsigned.ipa"
+          sha256sum -- "$FILE" > IOS-SHA256SUMS.txt
+          for asset in IOS-SHA256SUMS.txt "$FILE"; do
+            gh release upload "v$APP_VERSION" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+  public:
+    needs: attach
+    uses: ./.github/workflows/publish-mobile.yml
+    with:
+      version: ${{ inputs.version }}
+      release_version: ${{ inputs.version }}
+      platform: ios
+    secrets:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}

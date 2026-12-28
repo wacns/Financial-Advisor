@@ -1,29 +1,24 @@
 # Runs the device checklist (docs/superpowers/specs/typescript-device-checklist.md) on an
-# Android emulator and an iOS simulator, using the Maestro flows in tests/device/flows.
-# Android reruns any failed flow on the released v1.7.1 APK, to tell a regression from a
-# problem with the flow. Nothing is signed for release, published or released. Demo mode
-# only: no real account is used.
+# Android emulator, using the Maestro flows in tests/device/flows. Any failed flow is rerun on
+# the released v1.7.1 APK, to tell a regression from a problem with the flow. Nothing is
+# signed for release, published or released. Demo mode only: no real account is used.
+# The iPhone runs the same flows after a merge, in iphone-checks.yml, so nothing here waits
+# for one of GitHub's Macs.
 #
-# Layout: on Android one build job, then one test job per checklist flow, side by side on
-# their own emulators. On iOS one job builds the app and runs every flow in turn, because
-# GitHub is short of Macs: five jobs meant waiting for a Mac five times, and each wait can
-# end without one. Then a summary job with one table.
+# Layout: one build job, then one test job per checklist flow, side by side on their own
+# emulators. Then a summary job with one table.
 #
 # Keeping time and Actions minutes low:
-# - The same content is not tested twice. Git's hash of the whole project names what passed,
-#   one marker per platform, so a merge with exactly the content its pull request tested
-#   takes that result. Anything else is tested in full, such as a merge after main has moved.
+# - The same content is not tested twice. A marker with Git's hash of the whole project names
+#   what passed, so a merge with exactly the content its pull request tested takes that
+#   result. Anything else is tested in full, such as a merge after main has moved.
 #   Markers of forks don't count, and they expire after 3 days because runner images change.
 # - Runs on pull requests to main (Dependabot's included: Vercel only builds the website,
 #   so this is where native updates get checked) and on pushes to main, only when app,
 #   native or test files change.
-# - iOS is opt-in: a pull request with the "ios" label or "[ios]" in its title, or a push
-#   whose commit message contains [ios]. A macOS minute is billed as 10 Linux minutes on a
-#   private repository (a public one pays nothing).
-# - The built APK and simulator app are cached by a hash of everything that goes into them
-#   (APP_INPUTS below), so a push that changes only tests/device reuses the last build.
-#   When the app does change, Gradle's build cache and (iOS) ccache and CocoaPods caches
-#   speed the rebuild. The Android emulator boots from a cached snapshot.
+# - The built APK is cached by a hash of everything that goes into it (APP_INPUTS below), so a
+#   push that changes only tests/device reuses the last build. When the app does change,
+#   Gradle's build cache speeds the rebuild. The emulator boots from a cached snapshot.
 # - v1.7.1 runs only for the flows that failed, so a passing run is a single pass.
 # - Results are kept 3 days, without the screenshots (the app blocks screen capture, so
 #   they are black; the screen hierarchy is what helps).
@@ -34,7 +29,7 @@ run-name: Device checks — ${{ github.ref_name }}
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
       - 'assets/**'
@@ -74,24 +69,20 @@ env:
   MAESTRO_VERSION: cli-2.10.0
   MAESTRO_SHA256: 29b675e10cc12080e445e9bfb2e2b4e4dfb9c0f2e30d5884120d258b5e1cd991
   MAESTRO_CLI_NO_ANALYTICS: '1'
-  # The iOS driver is built and started on first use; a cold CI simulator needs longer than the default.
-  MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
   EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
   EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
   APP_UPDATE_CHANNEL: preview
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 jobs:
-  # Decides what to run: "test", "passed" (this exact content passed before) or, for iOS,
-  # "not-asked". Without an answer from GitHub, the tests run.
+  # Decides what to run: "test", or "passed" when this exact content passed before. Without an
+  # answer from GitHub, the tests run.
   known:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       android: ${{ steps.look.outputs.android }}
       android-marker: ${{ steps.look.outputs.android-marker }}
-      ios: ${{ steps.look.outputs.ios }}
-      ios-marker: ${{ steps.look.outputs.ios-marker }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -102,12 +93,7 @@ jobs:
         id: look
         env:
           GH_TOKEN: ${{ github.token }}
-          IOS_ASKED: >-
-            ${{ contains(github.event.head_commit.message, '[ios]') ||
-            contains(github.event.pull_request.title, '[ios]') ||
-            contains(github.event.pull_request.labels.*.name, 'ios') }}
           ANDROID_FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 != '' }}
-          IOS_FIREBASE: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
           look() { # platform, built with Firebase or not
@@ -122,7 +108,6 @@ jobs:
             fi
           }
           look android "$ANDROID_FIREBASE"
-          if [[ $IOS_ASKED == true ]]; then look ios "$IOS_FIREBASE"; else echo "ios=not-asked" >> "$GITHUB_OUTPUT"; fi
 
   # Builds the APK unless a build of these exact app files is cached, and makes sure the
   # emulator snapshot exists, so every test job starts from both. On main it runs even when the
@@ -366,189 +351,10 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # Builds the simulator app unless a build of these exact app files is cached, then runs every
-  # flow, all on one Mac. Unlike Android's, the build doesn't run on main for content that
-  # passed: iOS is rarely asked for, and its caches would push Android's out of the
-  # repository's 10 GB. The app and the build caches are saved before the flows, so a rerun after a
-  # failed flow doesn't build again.
-  ios:
-    needs: known
-    if: needs.known.outputs.ios == 'test'
-    runs-on: macos-15
-    # About 35 minutes when the app has to be built, and longer without the compiler cache.
-    timeout-minutes: 90
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      # One build fills about 70 MB, so this holds a few; every run saves its own copy.
-      CCACHE_MAXSIZE: 300M
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with: { xcode-version: latest-stable }
-      # Part of the build cache keys: a new Xcode means a fresh build.
-      - name: Read the Xcode version
-        id: xcode
-        # "Xcode 26.2" and "Build version 17C52" become "26.2-17C52".
-        run: echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
-      # APP_INPUTS plus the Xcode version and Firebase: everything the simulator app is built from.
-      - name: Look for an app built from these app files
-        id: app
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: build/ios-app
-          key: ios-app-adhoc-${{ env.CACHE_VERSION }}-firebase-${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json', 'scripts/verify-ios-inputs.ts') }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: steps.app.outputs.cache-hit != 'true'
-        with: { node-version-file: '.nvmrc', cache: npm }
-      - if: steps.app.outputs.cache-hit != 'true'
-        run: npm ci
-      # This test fails only on Windows (path separators); a Mac runs it for real.
-      - if: steps.app.outputs.cache-hit != 'true'
-        run: npx tsc -p desktop/tsconfig.policy.json && node --test tests/unit/ios-inputs.test.ts
-      - name: Restore optional Firebase iOS client configuration
-        if: steps.app.outputs.cache-hit != 'true'
-        env: { FIREBASE_IOS_CONFIG_B64: '${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}' }
-        run: |
-          set -euo pipefail
-          if [ -n "$FIREBASE_IOS_CONFIG_B64" ]; then
-            printf '%s' "$FIREBASE_IOS_CONFIG_B64" | base64 --decode > "$RUNNER_TEMP/GoogleService-Info.plist"
-            plutil -lint "$RUNNER_TEMP/GoogleService-Info.plist"
-            echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
-          fi
-      - name: Generate and check the iOS project
-        if: steps.app.outputs.cache-hit != 'true'
-        env: { CI: '1' }
-        run: |
-          set -euo pipefail
-          npx expo prebuild --platform ios --no-install
-          node scripts/verify-ios-inputs.ts ios
-          xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 native/ios/FinancialAdvisorIntents.swift
-      - name: Restore CocoaPods and the compiler cache
-        if: steps.app.outputs.cache-hit != 'true'
-        id: build-caches
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ios/Pods
-            .ccache
-          key: ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('package-lock.json', 'app.config.ts', 'plugins/**', 'modules/**') }}-${{ github.sha }}
-          restore-keys: |
-            ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('package-lock.json', 'app.config.ts', 'plugins/**', 'modules/**') }}-
-            ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-
-      # USE_CCACHE makes React Native's pod setup compile through ccache.
-      - name: Install pods with ccache
-        if: steps.app.outputs.cache-hit != 'true'
-        working-directory: ios
-        env: { USE_CCACHE: '1' }
-        run: |
-          set -euo pipefail
-          brew install ccache
-          ccache --zero-stats
-          # React Native passes ccache's path on as an Xcode setting, which Xcode doesn't give to the
-          # compiler: its wrapper script then runs plain clang and nothing is ever cached. The build
-          # inherits the environment, so set it there. Can go once React Native finds ccache itself
-          # (react/react-native pull request 60199).
-          echo "CCACHE_BINARY=$(command -v ccache)" >> "$GITHUB_ENV"
-          pod install
-      # Signed ad hoc ("Sign to Run Locally"), which needs no Apple account. Turning signing off
-      # entirely also drops the entitlements, and the keychain (expo-secure-store) then fails
-      # with "A required entitlement isn't present".
-      - name: Build the release app for the simulator
-        if: steps.app.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          workspace=$(ls -d ios/*.xcworkspace | head -n 1)
-          scheme=$(basename "$workspace" .xcworkspace)
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build | tail -n 50
-          ccache --show-stats || true
-          app=$(ls -d build/ios/Build/Products/Release-iphonesimulator/*.app | head -n 1)
-          test -d "$app"
-          mkdir -p build/ios-app
-          cp -R "$app" build/ios-app/
-      - name: Save the app for later runs
-        if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: build/ios-app
-          key: ${{ steps.app.outputs.cache-primary-key }}
-      - name: Save CocoaPods and the compiler cache
-        if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ios/Pods
-            .ccache
-          key: ${{ steps.build-caches.outputs.cache-primary-key }}
-      # Maestro runs on Java.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with: { distribution: temurin, java-version: '21' }
-      # An iPhone on the newest installed iOS runtime, which is the one the selected Xcode tests against.
-      - name: Pick and boot an iPhone simulator
-        run: |
-          set -euo pipefail
-          runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-          echo "Runtime: $runtime"
-          udid=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '[(.devices[$r] // [])[] | select(.name | startswith("iPhone"))][0].udid')
-          test -n "$udid" && test "$udid" != null
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
-          echo "IOS_APP=$(ls -d build/ios-app/*.app | head -n 1)" >> "$GITHUB_ENV"
-      - name: Install Maestro
-        run: |
-          set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-      - name: Run the checklist
-        run: bash tests/device/run-ios.sh branch "$IOS_APP" "$SIM_UDID" device-results/ios-branch
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always() && hashFiles('device-results/**/results.tsv') != ''
-        with:
-          name: device-results-ios
-          path: |
-            device-results/
-            !device-results/**/*.png
-          retention-days: 3
-      # Asks for each flow by name, so that one that never ran counts as failed too.
-      - name: Fail unless every flow passed
-        run: |
-          ok=true
-          for flow in launch-demo entry-lifecycle settings receipt; do
-            if ! grep -q "^$flow"$'\tpass$' device-results/ios-branch/results.tsv 2>/dev/null; then
-              echo "::error::$flow did not pass on iOS"
-              ok=false
-            fi
-          done
-          [[ $ok == true ]]
-
-  # Remembers the pass as soon as every flow of the platform ran and passed; skipped otherwise.
-  # A job of its own, so that it doesn't wait for the other platform, and rerunning that one
-  # later doesn't renew this pass. overwrite: a rerun uploads it again.
-  ios-passed:
-    needs: [known, ios]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      MARKER: ${{ needs.known.outputs.ios-marker }}
-    steps:
-      - name: Name the content that passed
-        run: echo "$MARKER" > passed.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ env.MARKER }}
-          path: passed.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
-
   # One pass/fail table for the whole checklist, from every test job's results, and the one
   # result that covers them all. It says so itself, as a skipped job would count as passed.
   summary:
-    needs: [known, android-build, android-test, ios]
+    needs: [known, android-build, android-test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -556,7 +362,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false, sparse-checkout: tests/device }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.android-test.result != 'skipped' || needs.ios.result != 'skipped'
+        if: needs.android-test.result != 'skipped'
         with: { pattern: 'device-results-*', path: all-results }
       - name: Write the summary
         run: |
@@ -564,27 +370,15 @@ jobs:
           if [ -f merged/android-branch/results.tsv ]; then
             bash tests/device/summary.sh "Android emulator (API 34)" "This branch=merged/android-branch" "v1.7.1=merged/android-v1.7.1" >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ -f merged/ios-branch/results.tsv ]; then
-            bash tests/device/summary.sh "iOS simulator (no v1.7.1 comparison, since the release IPA is built for devices)" "This branch=merged/ios-branch" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Every platform passed, now or before
+      - name: Everything passed, now or before
         if: always()
         env:
           KNOWN: ${{ needs.known.result }}
-          ANDROID: ${{ needs.known.outputs.android }}
-          ANDROID_BUILD: ${{ needs.android-build.result }}
-          ANDROID_TEST: ${{ needs.android-test.result }}
-          IOS: ${{ needs.known.outputs.ios }}
-          IOS_JOB: ${{ needs.ios.result }}
+          DECIDED: ${{ needs.known.outputs.android }}
+          BUILD: ${{ needs.android-build.result }}
+          TESTS: ${{ needs.android-test.result }}
         run: |
-          ok=true
-          check() { # platform, what was decided, build result, test result
-            case "$2/$3/$4" in
-              test/success/success | passed/success/skipped | passed/skipped/skipped | not-asked/skipped/skipped) echo "$1: $2, build $3, tests $4" ;;
-              *) echo "::error::$1 did not pass: $2, build $3, tests $4"; ok=false ;;
-            esac
-          }
-          [[ $KNOWN == success ]] || { echo "::error::Could not decide what to test: $KNOWN"; ok=false; }
-          check Android "$ANDROID" "$ANDROID_BUILD" "$ANDROID_TEST"
-          check iOS "$IOS" "$IOS_JOB" "$IOS_JOB" # one job does both
-          [[ $ok == true ]]
+          case "$KNOWN/$DECIDED/$BUILD/$TESTS" in
+            success/test/success/success | success/passed/success/skipped | success/passed/skipped/skipped) echo "Passed: $DECIDED, build $BUILD, tests $TESTS" ;;
+            *) echo "::error::Did not pass: decision $KNOWN ($DECIDED), build $BUILD, tests $TESTS"; exit 1 ;;
+          esac

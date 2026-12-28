@@ -16,7 +16,6 @@ const config: Configuration = {
   publish: [{ provider: "generic", url: process.env.DESKTOP_UPDATE_URL || feedUrl() }],
   win: { target: [{ target: "nsis", arch: ["x64"] }] },
   nsis: { oneClick: false, allowToChangeInstallationDirectory: true, perMachine: false, deleteAppDataOnUninstall: false },
-  mac: { category: "public.app-category.finance", target: ["dmg", "zip"], hardenedRuntime: true },
   linux: { category: "Office", target: ["AppImage", "deb"], syncDesktopName: true, maintainer: "FinancialAdvisor <43343208+wacns@users.noreply.github.com>" },
 };
 export default config;

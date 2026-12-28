@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { prepareMobileAssets } from "./mobile-assets.ts";
+import { isMobileSelection, prepareMobileAssets } from "./mobile-assets.ts";
 import { releaseNotes } from "./release-notes.ts";
 import { trustedJson } from "./trusted.ts";
 import type { Release, ReleaseAsset, Repository } from "./github-types.ts";
@@ -12,7 +12,9 @@ if (repository !== "wacns/financial-advisor-releases") throw Error("Unexpected d
 // A missing version becomes the text "undefined", which fails the version check exactly as before.
 const version = String(process.env.MOBILE_RELEASE_VERSION);
 const directory = path.resolve(process.argv[2] || "mobile-installers");
-const { names, checksums } = prepareMobileAssets(directory, version);
+const selection = process.env.MOBILE_PLATFORM || "all";
+if (!isMobileSelection(selection)) throw Error("MOBILE_PLATFORM must be android, ios or all");
+const groups = prepareMobileAssets(directory, version, selection);
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
 const api = <T>(endpoint: string): T => trustedJson<T>(gh("api", endpoint));
 const repo = api<Repository>(`repos/${repository}`);
@@ -27,9 +29,10 @@ if (!release) {
   release = api<Release[]>(`repos/${repository}/releases?per_page=100`).find(r => r.tag_name === tag);
   if (!release) throw Error("Created mobile release draft was not returned by GitHub");
 }
-fs.writeFileSync(path.join(directory, "MOBILE-SHA256SUMS.txt"), checksums);
+for (const group of groups) fs.writeFileSync(path.join(directory, group.checksumFile), group.checksums);
+const names = groups.flatMap(group => [...group.names, group.checksumFile]);
 const assets = api<ReleaseAsset[]>(`repos/${repository}/releases/${release.id}/assets?per_page=100`);
-for (const name of [...names, "MOBILE-SHA256SUMS.txt"]) {
+for (const name of names) {
   const file = path.join(directory, name);
   const digest = "sha256:" + crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
   const existing = assets.find(a => a.name === name);

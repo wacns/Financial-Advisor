@@ -4,7 +4,7 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **Live app:** [financial-advisor-partner.vercel.app](https://financial-advisor-partner.vercel.app/)
 
-**Installers:** [Public releases](https://github.com/wacns/financial-advisor-releases/releases) — Android APK/AAB, unsigned iOS IPA, Windows EXE, macOS DMG/ZIP and Linux AppImage/DEB. Assets retain their actual embedded versions. Preview signing and update requirements are explained in the [release guide](docs/RELEASES.md).
+**Installers:** [Public releases](https://github.com/wacns/financial-advisor-releases/releases) — Android APK/AAB, unsigned iOS IPA, Windows EXE and Linux AppImage/DEB. On a Mac, use the website: the Mac app ended with 1.8.0. Assets retain their actual embedded versions. Preview signing and update requirements are explained in the [release guide](docs/RELEASES.md).
 
 **New in 1.7.0:** shared accounts, subscription/installment trackers, payees/payers, custom tags/accounts/categories, advanced search/reports, budget pace, reviewed text/voice capture, local insights, currency tools and optional cloud AI. See [Walletry-inspired coverage and platform limits](docs/WALLETRY-PARITY.md).
 

@@ -11,6 +11,11 @@ on:
         description: Public release version (blank uses current desktop version)
         required: false
         type: string
+      platform:
+        description: Which files (all = Android, plus the iPhone file if the release has it)
+        type: choice
+        options: [all, android, ios]
+        default: all
   workflow_call:
     inputs:
       version:
@@ -19,6 +24,10 @@ on:
       release_version:
         required: false
         type: string
+      platform:
+        required: false
+        type: string
+        default: all
     secrets:
       RELEASES_TOKEN:
         required: true
@@ -42,9 +51,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MOBILE_RELEASE_VERSION: ${{ inputs.version }}
+          MOBILE_PLATFORM: ${{ inputs.platform }}
         run: |
           node --input-type=module -e 'if (!/^\d+\.\d+\.\d+$/.test(process.env.MOBILE_RELEASE_VERSION)) process.exit(1)'
-          gh release download "v$MOBILE_RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --dir mobile-installers --pattern '*.apk' --pattern '*.aab' --pattern '*.ipa' --pattern SHA256SUMS.txt
+          # Patterns without a match are fine here: the publishing script checks what must be there.
+          patterns=(--pattern SHA256SUMS.txt)
+          [[ $MOBILE_PLATFORM == ios ]] || patterns+=(--pattern '*.apk' --pattern '*.aab')
+          [[ $MOBILE_PLATFORM == android ]] || patterns+=(--pattern '*.ipa' --pattern IOS-SHA256SUMS.txt)
+          gh release download "v$MOBILE_RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --dir mobile-installers "${patterns[@]}"
       - name: Generate changelog from source commits and merged pull requests
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +69,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           MOBILE_RELEASE_VERSION: ${{ inputs.version }}
           PUBLIC_RELEASE_VERSION: ${{ inputs.release_version }}
+          MOBILE_PLATFORM: ${{ inputs.platform }}
         run: node scripts/publish-mobile.ts mobile-installers
       - name: Publish changelog and release notes
         env:

@@ -15,11 +15,11 @@ type FeedDocument = {
   files: { url: string; sha512: string; size?: number }[];
   path?: string;
 };
-export const metadataNames = ["latest.yml", "latest-linux.yml", "latest-mac.yml"];
+export const metadataNames = ["latest.yml", "latest-linux.yml"];
 export function prepareFeed(directory: string, version: string, repository: string) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid desktop release version");
   const names = fs.readdirSync(directory).sort();
-  const pattern = new RegExp(`^FinancialAdvisor-${version.replaceAll(".", "\\.")}-(?:win|linux|mac)-(?:x64|arm64|x86_64|amd64)\\.(?:exe|AppImage|deb|dmg|zip)(?:\\.blockmap)?$`);
+  const pattern = new RegExp(`^FinancialAdvisor-${version.replaceAll(".", "\\.")}-(?:win|linux)-(?:x64|x86_64|amd64)\\.(?:exe|AppImage|deb)(?:\\.blockmap)?$`);
   for (const name of names) {
     if (!metadataNames.includes(name) && !pattern.test(name)) throw Error(`Unexpected public asset: ${name}`);
     if (!fs.lstatSync(path.join(directory, name)).isFile()) throw Error(`Not a regular asset: ${name}`);

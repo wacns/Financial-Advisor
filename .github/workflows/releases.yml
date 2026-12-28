@@ -118,20 +118,11 @@ jobs:
       # Kept 1 day: the publish job downloads these in the same run, and published installers live in the releases repo.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: android-installers, path: 'installers/*', retention-days: 1, if-no-files-found: error }
-  ios:
-    needs: verify
-    permissions: { contents: write }
-    uses: ./.github/workflows/ios-build.yml
-    with:
-      build_id: FinancialAdvisor-${{ needs.verify.outputs.version }}-ios-unsigned
-      configuration: Release
-      use_signing: false
-    secrets: inherit
   desktop:
     needs: verify
     uses: ./.github/workflows/build-desktop.yml
   publish:
-    needs: [verify, android, ios, desktop]
+    needs: [verify, android, desktop]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
@@ -175,5 +166,56 @@ jobs:
     with:
       version: ${{ needs.verify.outputs.version }}
       release_version: ${{ needs.verify.outputs.version }}
+      platform: android
     secrets:
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+  # Only a Mac can build the iPhone file, and GitHub is often short of them, so nothing above waits
+  # for one. When the newest iPhone file has the same built-in parts as this commit, the release
+  # reaches iPhones as an update over the internet. Otherwise the "iPhone file" workflow builds a new
+  # file, in a run of its own, and adds it to the release whenever GitHub has a Mac.
+  iphone:
+    needs: [verify, public-mobile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: read, actions: write }
+    outputs:
+      update: ${{ steps.fits.outputs.ios }}
+    env:
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      APP_UPDATE_CHANNEL: preview
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version-file: '.nvmrc', cache: npm }
+      - run: npm ci
+      # Part of the fingerprint, so the same as in the iPhone build and the update.
+      - name: Restore optional Firebase iOS client configuration
+        env: { IOS_CONFIG: '${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}' }
+        run: |
+          if [ -n "$IOS_CONFIG" ]; then
+            printf '%s' "$IOS_CONFIG" | base64 --decode > "$RUNNER_TEMP/GoogleService-Info.plist"
+            echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
+          fi
+      - name: Does an update fit the newest iPhone file?
+        id: fits
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: node scripts/update-fits.ts ios
+      - name: Start the iPhone file
+        if: steps.fits.outputs.ios != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          gh workflow run iphone-file.yml --repo "$GITHUB_REPOSITORY" --ref "v$APP_VERSION" -f version="$APP_VERSION"
+          echo "Started the **iPhone file** workflow. It adds the file to this release when GitHub has a Mac." >> "$GITHUB_STEP_SUMMARY"
+  iphone-update:
+    needs: [verify, iphone]
+    if: needs.iphone.outputs.update == 'true'
+    uses: ./.github/workflows/mobile-updates.yml
+    with:
+      channel: preview
+      message: FinancialAdvisor ${{ needs.verify.outputs.version }}
+      platform: ios
+    secrets: inherit

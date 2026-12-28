@@ -25,25 +25,27 @@ iOS changes have only been type-checked. Check the iOS build closely.
 
 The **Device checks** workflow (`.github/workflows/device-checks.yml`) runs on pull requests
 to `main`, Dependabot's included, and on pushes to `main`, when they change app, native or
-test files. The checklist flows (`tests/device/flows`, Maestro) run in demo mode, on Android
-each in its own parallel job and on iOS one after the other:
+test files. The checklist flows (`tests/device/flows`, Maestro) run in demo mode, each in its own
+parallel job. The iPhone has its own workflow, **iPhone checks**, so that nothing waits for a Mac:
 
 - **Android emulator (API 34), every run:** builds a release APK and runs every flow. Any
   flow that fails is then run on the released v1.7.1 APK too, which tells a regression
   (fails only on the branch) from a problem with the flow (fails on both).
-- **iOS simulator, opt-in (an `ios` label or `[ios]` in a pull request's title, or `[ios]`
-  in a pushed commit message):** one job builds the release app and runs the flows that don't
-  need the Android PIN, because GitHub is short of Macs and every job has to wait for one. A
-  flow that fails gets one more try, and a warning says when it needed that. This also covers the iOS project
-  generation that Windows can't do, and the Xcode path test that fails only on Windows. A
-  macOS minute is billed as 10 Linux minutes, so iOS is opt-in.
-- **Results:** a pass/fail table per platform in the run summary. Logs and screen hierarchies
+- **iPhone simulator, in the background (`.github/workflows/iphone-checks.yml`):** runs after a
+  merge to `main` that changes the app. One job builds the release app and runs the flows that
+  don't need the Android PIN, one after the other. A flow that fails gets one more try, and a
+  warning says when it needed that. No merge or release waits for it, so an iPhone problem can
+  reach `main` before it is found. Start it by hand on a branch to test that branch first. GitHub
+  sometimes has no Mac ("not acquired by Runner"): rerun it, or leave it to the next merge. This
+  also covers the iOS project generation that Windows can't do, and the Xcode path test that
+  fails only on Windows.
+- **Results:** a pass/fail table in the run summary. Logs and screen hierarchies
   upload as `device-results-*` artifacts only when something fails, and are kept 3 days.
   The app blocks screen capture, so screenshots are black and are not uploaded; the flows
   check on-screen text instead.
 
-Content that has passed isn't tested again. A run that passes leaves a marker for 3 days, named
-by Git's hash of the whole project and by platform. A later run with exactly the same content,
+Content that has passed on Android isn't tested again. A run that passes leaves a marker for 3
+days, named by Git's hash of the whole project. A later run with exactly the same content,
 such as the merge of an up-to-date pull request, links to that run instead of repeating the
 flows. If `main` moved in between, the merged content is new and runs in full. To force a new
 run, bump `CACHE_VERSION` in the workflow.
