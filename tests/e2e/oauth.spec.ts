@@ -77,6 +77,17 @@ test("Google PKCE redirect, callback, verified workspace, and sign-out with mock
       return route.fulfill({ json: { data: workspace } });
     }
     if (url.pathname.endsWith("/logout")) return route.fulfill({ status: 204 });
+    // The sign-in page asks which sign-in options are set up. No AI funding is, here.
+    if (url.pathname.endsWith("/financial-assistant"))
+      return route.fulfill({
+        json: {
+          hosted: { configured: false, priceCredits: null, pricingVersion: null, purchasesEnabled: false },
+          byok: { configured: false, providers: [], sessionOnly: true },
+          chatgpt: { signInConfigured: false, planConfigured: false, approvalRequired: true },
+          balance: 0,
+          recentRequests: [],
+        },
+      });
     throw Error(`Unexpected Supabase endpoint: ${url.pathname}`);
   });
   await page.goto("/#/login");
