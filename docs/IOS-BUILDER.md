@@ -76,3 +76,14 @@ The workspace's download connection returned HTTP 403 at GitHub's artifact stora
 ## Native source verification
 
 For this app's managed Expo build, prebuild now verifies that every app-owned Xcode source input exists and that the Shortcuts file appears exactly once in the app's Sources phase. It also type-checks the standalone App Intents source against the runner's iPhoneOS SDK before the full build. These local guards catch path and Swift API errors before compiling the complete React Native application.
+
+## Build on Codemagic when GitHub has no Mac
+
+[`codemagic.yaml`](../codemagic.yaml) builds the same unsigned IPA on [Codemagic](https://codemagic.io), which has its own Macs. It uses the same Xcode version and commands as `ios-build.yml`, so change both files together. It has no trigger, publishes nothing and needs no secrets or variables.
+
+1. Use a **personal** Codemagic account. The [250 free minutes a month](https://docs.codemagic.io/billing/pricing/) don't apply to teams.
+2. Add this repository as an app. It's public, so its HTTPS address is enough and Codemagic needs no access to the GitHub account.
+3. Choose **Start new build**, then the branch and the workflow **iPhone file (unsigned)**.
+4. Download `FinancialAdvisor-<version>-ios-unsigned.ipa` from the finished build. It needs signing before it can be installed, like the one from GitHub.
+
+The last step fails if the app is missing a part or its version doesn't match `package.json`, and prints the fingerprint. Updates over the internet reach the app only if that fingerprint matches the update's.
