@@ -160,9 +160,11 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
       </Card>
       <Card testID="notification-settings">
         <Heading>Notifications</Heading>
-        <Button secondary onPress={() => open("reminderPreferences")}>
-          Reminder preferences
-        </Button>
+        <Row>
+          <Button secondary onPress={() => open("reminderPreferences")}>
+            Reminder preferences
+          </Button>
+        </Row>
         {!native ? (
           <>
             <Label>Mobile app feature</Label>
@@ -221,21 +223,25 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             ? "Demo changes are saved on this device."
             : "Your signed-in workspace is stored privately in Supabase and shared across your devices."}
         </Muted>
-        <Button secondary onPress={download}>
-          Download backup
-        </Button>
-        {w.demo ? (
-          <Button secondary disabled={w.saving} onPress={w.reset}>
-            Reset demo data
+        <Row>
+          <Button secondary onPress={download}>
+            Download backup
           </Button>
-        ) : null}
+          {w.demo ? (
+            <Button secondary danger disabled={w.saving} onPress={w.reset}>
+              Reset demo data
+            </Button>
+          ) : null}
+        </Row>
       </Card>
       <Card>
         <Heading>Personal account</Heading>
         <Label>{w.demo ? "Demo workspace" : w.user?.email}</Label>
-        <Button secondary onPress={w.signout}>
-          {w.demo ? "Leave demo" : "Sign out"}
-        </Button>
+        <Row>
+          <Button secondary onPress={w.signout}>
+            {w.demo ? "Leave demo" : "Sign out"}
+          </Button>
+        </Row>
       </Card>
       <AppUpdates />
     </Stack>

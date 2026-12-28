@@ -266,7 +266,7 @@ export default function MoneyTools({
             setDrafts([]);
           }}
         />
-        <Row>
+        <Row style={{ alignItems: "flex-end" }}>
           <Field
             label="Default capture currency"
             type="select"

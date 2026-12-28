@@ -79,6 +79,8 @@ export function Button({
   children,
   onPress,
   secondary = false,
+  quiet = false,
+  danger = false,
   disabled = false,
   label,
   style,
@@ -87,6 +89,10 @@ export function Button({
   children?: ReactNode;
   onPress?: () => void;
   secondary?: boolean;
+  /** Without an outline, for actions repeated on every row of a list. */
+  quiet?: boolean;
+  /** Marks an action that removes something. */
+  danger?: boolean;
   disabled?: boolean;
   label?: string;
   style?: StyleProp<ViewStyle>;
@@ -103,9 +109,15 @@ export function Button({
       testID={testID}
       style={({ pressed, hovered }) => [
         styles.button,
-        secondary
-          ? { backgroundColor: colors.white, borderColor: colors.line }
-          : { backgroundColor: colors.primary, borderColor: colors.primary },
+        quiet
+          ? {
+              backgroundColor: hovered ? colors.soft : "transparent",
+              borderColor: "transparent",
+              paddingHorizontal: 8,
+            }
+          : secondary
+            ? { backgroundColor: colors.white, borderColor: colors.line }
+            : { backgroundColor: colors.primary, borderColor: colors.primary },
         (pressed || hovered) && { opacity: 0.82 },
         disabled && { opacity: 0.42 },
         style,
@@ -114,7 +126,13 @@ export function Button({
       <Text
         style={[
           styles.buttonText,
-          secondary ? { color: colors.ink } : { color: "white" },
+          {
+            color: danger
+              ? colors.danger
+              : secondary || quiet
+                ? colors.ink
+                : colors.onPrimary,
+          },
         ]}
       >
         {translatedChildren(children, t)}
@@ -128,6 +146,7 @@ export function NavLink({
   active = false,
   href,
   style,
+  textStyle,
   label,
 }: {
   children?: ReactNode;
@@ -136,6 +155,7 @@ export function NavLink({
   /** Link target for the web, where the item renders as an anchor. */
   href?: string;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   label?: string;
 }) {
   const { colors, t } = useAppearance();
@@ -156,10 +176,13 @@ export function NavLink({
       ]}
     >
       <Label
-        style={{
-          fontWeight: active ? "700" : "500",
-          color: active ? colors.ink : colors.muted,
-        }}
+        style={[
+          {
+            fontWeight: active ? "700" : "500",
+            color: active ? colors.ink : colors.muted,
+          },
+          textStyle,
+        ]}
       >
         {typeof children === "string" && label
           ? children.replace(label, t(label))
@@ -369,6 +392,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     flexWrap: "wrap",
     gap: 12,
+    maxWidth: "100%",
   },
   stack: { gap: 18 },
   card: {
@@ -387,6 +411,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+    maxWidth: "100%",
   },
   primary: { backgroundColor: colors.ink, borderColor: colors.ink },
   secondary: { backgroundColor: colors.white, borderColor: colors.line },

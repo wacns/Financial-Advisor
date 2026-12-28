@@ -64,17 +64,19 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       <Card>
         <Heading>Find an ATM</Heading>
         <Field label="ATM search area" value={area} onChange={setArea} />
-        <Button
-          secondary
-          disabled={!area.trim()}
-          onPress={() =>
-            Linking.openURL(
-              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
-            ).catch(() => setError("Unable to open maps on this device."))
-          }
-        >
-          Open ATM map
-        </Button>
+        <Row>
+          <Button
+            secondary
+            disabled={!area.trim()}
+            onPress={() =>
+              Linking.openURL(
+                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
+              ).catch(() => setError("Unable to open maps on this device."))
+            }
+          >
+            Open ATM map
+          </Button>
+        </Row>
         <Muted>
           Opens Google Maps with the area you enter. No account or transaction
           data is shared. Check the bank's fees and opening hours in Maps.
@@ -82,7 +84,7 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       </Card>
       <Card>
         <Heading>Currency calculator</Heading>
-        <Row>
+        <Row style={{ alignItems: "flex-end" }}>
           <Field
             label="Convert amount"
             type="number"

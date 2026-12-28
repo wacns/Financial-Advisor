@@ -74,7 +74,7 @@ export default function ProjectDetails({
         <Button secondary onPress={download}>
           Export project
         </Button>
-        <Button secondary onPress={() => edit("deleteProject", p.id)}>
+        <Button secondary danger onPress={() => edit("deleteProject", p.id)}>
           Delete project
         </Button>
       </Row>
@@ -110,7 +110,7 @@ export default function ProjectDetails({
                 <Button secondary onPress={() => edit("projectCategory", c.id)}>
                   Edit allocation
                 </Button>
-                <Button secondary onPress={() => remove("categories", c.id)}>
+                <Button secondary danger onPress={() => remove("categories", c.id)}>
                   Delete allocation
                 </Button>
               </Row>
@@ -154,7 +154,7 @@ export default function ProjectDetails({
                   >
                     Add variation
                   </Button>
-                  <Button secondary onPress={() => remove("contracts", c.id)}>
+                  <Button secondary danger onPress={() => remove("contracts", c.id)}>
                     Delete agreement
                   </Button>
                 </Row>
@@ -165,6 +165,7 @@ export default function ProjectDetails({
                     </Label>
                     <Button
                       secondary
+                      danger
                       onPress={() =>
                         remove("variations", v.id, { contractId: c.id })
                       }
@@ -235,6 +236,7 @@ export default function ProjectDetails({
                       </Button>
                       <Button
                         secondary
+                        danger
                         onPress={() => remove("milestones", m.id)}
                       >
                         Delete milestone
@@ -299,7 +301,7 @@ export default function ProjectDetails({
                 >
                   Download document
                 </Button>
-                <Button secondary onPress={() => remove("documents", d.id)}>
+                <Button secondary danger onPress={() => remove("documents", d.id)}>
                   Delete document
                 </Button>
               </Row>

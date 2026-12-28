@@ -22,7 +22,7 @@ export const lightColors = {
   onPrimaryMuted: "#dfeae3",
   income: "#38745a",
   /** The outline of a text box or list, which has to stand out more than a card's edge. */
-  field: "#76877e",
+  field: "#7b8c83",
 };
 export type Colors = typeof lightColors;
 const darkColors: Colors = {

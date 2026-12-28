@@ -42,7 +42,7 @@ export function Contacts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
   );
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "flex-end" }}>
         <Button onPress={() => open("payee")}>New payee or payer</Button>
         <Field label="Search contacts" value={search} onChange={setSearch} />
         <Field
@@ -81,7 +81,7 @@ export function Contacts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               >
                 View contact transactions
               </Button>
-              <Button secondary onPress={() => open("deletePayee", p.id)}>
+              <Button secondary danger onPress={() => open("deletePayee", p.id)}>
                 Delete contact
               </Button>
             </Row>
@@ -116,7 +116,9 @@ export function Tags({ workspace: w, open }: Pick<ScreenProps, "workspace" | "op
   ];
   return (
     <Stack>
-      <Button onPress={() => open("tag")}>New tag</Button>
+      <Row>
+        <Button onPress={() => open("tag")}>New tag</Button>
+      </Row>
       <Muted>
         Use up to five tags per transaction. Existing free-text labels appear
         here too.
@@ -144,7 +146,7 @@ export function Tags({ workspace: w, open }: Pick<ScreenProps, "workspace" | "op
                   <Button secondary onPress={() => open("tag", tag.id)}>
                     Edit tag
                   </Button>
-                  <Button secondary onPress={() => open("deleteTag", tag.id)}>
+                  <Button secondary danger onPress={() => open("deleteTag", tag.id)}>
                     Delete tag
                   </Button>
                 </>
@@ -246,7 +248,7 @@ function Plans({
         />
         <Stat title="ACTIVE PLANS" value={active.length} />
       </Row>
-      <Row>
+      <Row style={{ alignItems: "flex-end" }}>
         <Button onPress={() => open(kind)}>New {kind}</Button>
         <Field label={`Search ${key}`} value={search} onChange={setSearch} />
         <Field
@@ -400,6 +402,7 @@ function Plans({
                 {!p.payments.length ? (
                   <Button
                     secondary
+                    danger
                     onPress={() =>
                       open(
                         isInstallment

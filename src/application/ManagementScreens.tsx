@@ -57,7 +57,7 @@ export function AdvancedBudgets({ workspace: w, open }: Pick<ScreenProps, "works
             <Button secondary onPress={() => open("copyCycle", current.id)}>
               Copy to another cycle
             </Button>
-            <Button secondary onPress={() => open("deleteCycle", current.id)}>
+            <Button secondary danger onPress={() => open("deleteCycle", current.id)}>
               Delete cycle budget
             </Button>
           </>
@@ -190,6 +190,7 @@ function CycleDetails({
                 </Button>
                 <Button
                   secondary
+                  danger
                   onPress={() =>
                     open("deleteSubBudget", c.id, { parentId: b.id })
                   }
@@ -246,7 +247,9 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
   const { colors } = useAppearance();
   return (
     <Stack>
-      <Button onPress={() => open("category")}>New category</Button>
+      <Row>
+        <Button onPress={() => open("category")}>New category</Button>
+      </Row>
       <Card>
         <Heading>Categories & subcategories</Heading>
         <Muted>
@@ -291,6 +294,7 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
                 </Button>
                 <Button
                   secondary
+                  danger
                   label={`Delete ${path}`}
                   onPress={() => open("deleteCategory", path)}
                 >
@@ -331,7 +335,7 @@ export function Templates({ workspace: w, open }: Pick<ScreenProps, "workspace" 
               >
                 Use template
               </Button>
-              <Button secondary onPress={() => open("deleteTemplate", t.id)}>
+              <Button secondary danger onPress={() => open("deleteTemplate", t.id)}>
                 Delete template
               </Button>
             </Row>
@@ -543,7 +547,7 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
               <Button secondary onPress={() => open("warranty", r.id)}>
                 Edit warranty
               </Button>
-              <Button secondary onPress={() => open("deleteWarranty", r.id)}>
+              <Button secondary danger onPress={() => open("deleteWarranty", r.id)}>
                 Delete warranty
               </Button>
               {r.receipt ? (
@@ -625,9 +629,11 @@ export function Receipts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
           value={recognized}
           onChange={setRecognized}
         />
-        <Button disabled={!recognized.trim() || busy} onPress={review}>
-          Review expense
-        </Button>
+        <Row>
+          <Button disabled={!recognized.trim() || busy} onPress={review}>
+            Review expense
+          </Button>
+        </Row>
       </Card>
     </Stack>
   );
@@ -757,9 +763,11 @@ export function DataTools({ workspace: w }: Pick<ScreenProps, "workspace">) {
           }))}
         />
         <Field label="CSV data" type="textarea" value={csv} onChange={setCSV} />
-        <Button disabled={busy || !account || !csv} onPress={csvImport}>
-          Validate and import CSV
-        </Button>
+        <Row>
+          <Button disabled={busy || !account || !csv} onPress={csvImport}>
+            Validate and import CSV
+          </Button>
+        </Row>
       </Card>
       {error ? <Label accessibilityRole="alert">{error}</Label> : null}
     </Stack>
@@ -791,7 +799,7 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
   return (
     <Card>
       <Heading>Flexible reports & drill-down</Heading>
-      <Row>
+      <Row style={{ alignItems: "flex-end" }}>
         <Field
           label="Report period"
           type="select"

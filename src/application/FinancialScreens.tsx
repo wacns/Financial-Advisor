@@ -112,10 +112,11 @@ export function TransactionList({
             )}
           </Label>
           {open ? (
-            <Row>
+            // Pulled up so the labels line up with the amount beside them.
+            <Row style={{ flexShrink: 1, gap: 4, marginTop: -10 }}>
               {onPin ? (
                 <Button
-                  secondary
+                  quiet
                   label={`${t.pinned ? "Unpin" : "Pin"} ${t.name}`}
                   onPress={() => onPin(t.id)}
                 >
@@ -123,14 +124,14 @@ export function TransactionList({
                 </Button>
               ) : null}
               <Button
-                secondary
+                quiet
                 label={`Edit ${t.name}`}
                 onPress={() => open("editTransaction", t.id)}
               >
                 Edit
               </Button>
               <Button
-                secondary
+                quiet
                 label={`Copy ${t.name}`}
                 onPress={() =>
                   open(
@@ -143,14 +144,15 @@ export function TransactionList({
                 Copy
               </Button>
               <Button
-                secondary
+                quiet
                 label={`Template ${t.name}`}
                 onPress={() => open("template", null, { transactionId: t.id })}
               >
                 Template
               </Button>
               <Button
-                secondary
+                quiet
+                danger
                 label={`Delete ${t.name}`}
                 onPress={() => open("deleteTransaction", t.id)}
               >
@@ -388,7 +390,7 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               <Button secondary onPress={() => open("reconcile", a.id)}>
                 Reconcile balance
               </Button>
-              <Button secondary onPress={() => open("deleteAccount", a.id)}>
+              <Button secondary danger onPress={() => open("deleteAccount", a.id)}>
                 Delete account
               </Button>
             </Row>
@@ -679,9 +681,11 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
   const { colors } = useAppearance();
   return (
     <Stack>
-      <Button secondary onPress={() => w.navigate("advanced-budgets")}>
-        Cycle budgets & weekly allocations
-      </Button>
+      <Row>
+        <Button secondary onPress={() => w.navigate("advanced-budgets")}>
+          Cycle budgets & weekly allocations
+        </Button>
+      </Row>
       {w.state.budgets.length ? (
         w.state.budgets.map((b) => {
           const { spent, limit, daysLeft, dailyAllowance } = basicBudgetStats(
@@ -719,9 +723,15 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
                 )}{" "}
                 remaining · {Math.round(percentage)}% used
               </Muted>
-              <Button secondary onPress={() => open("deleteBudget", b.id)}>
-                Delete budget
-              </Button>
+              <Row>
+                <Button
+                  secondary
+                  danger
+                  onPress={() => open("deleteBudget", b.id)}
+                >
+                  Delete budget
+                </Button>
+              </Row>
             </Card>
           );
         })
@@ -770,7 +780,7 @@ export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button secondary onPress={() => open("editGoal", g.id)}>
                 Edit goal
               </Button>
-              <Button secondary onPress={() => open("deleteGoal", g.id)}>
+              <Button secondary danger onPress={() => open("deleteGoal", g.id)}>
                 Delete goal
               </Button>
             </Row>

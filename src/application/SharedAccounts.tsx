@@ -491,6 +491,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     </Button>
                     <Button
                       secondary
+                      danger
                       onPress={() => open("delete_transaction", t)}
                     >
                       Delete shared transaction
@@ -522,7 +523,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     <Button secondary onPress={() => open("set_role", m)}>
                       Change access
                     </Button>
-                    <Button secondary onPress={() => open("remove_member", m)}>
+                    <Button secondary danger onPress={() => open("remove_member", m)}>
                       Remove member
                     </Button>
                   </>
@@ -541,6 +542,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     {!i.redeemed ? (
                       <Button
                         secondary
+                        danger
                         onPress={() => open("revoke_invite", i)}
                       >
                         Revoke invitation

@@ -1,4 +1,5 @@
 import { useAppearance } from "./appearance.tsx";
+import type { Colors } from "./appearance.tsx";
 import React, { useState } from "react";
 import { View, Pressable } from "react-native";
 import {
@@ -29,6 +30,12 @@ import ProjectDetails from "./ProjectDetails.tsx";
 import type { ScreenProps } from "./screenTypes.ts";
 const fullDate = (date: string) =>
   formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+/** Sets a missed payment apart from the ones still to come. */
+const overdue = (due: string, colors: Colors) =>
+  dueStatus(due) === "Overdue" && {
+    color: colors.danger,
+    fontWeight: "600" as const,
+  };
 export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
   const { colors } = useAppearance();
   const [filter, setFilter] = useState("all");
@@ -54,6 +61,12 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
             (filter === "paused" && r.paused) ||
             (filter === r.type && !r.paused),
         )
+        // What is due next comes first, and paused schedules last.
+        .sort(
+          (a, b) =>
+            Number(Boolean(a.paused)) - Number(Boolean(b.paused)) ||
+            a.nextDue.localeCompare(b.nextDue),
+        )
         .map((r) => (
           <Card testID="schedule-row" key={r.id}>
             <Row
@@ -64,7 +77,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
             >
               <View style={{ flex: 1, minWidth: 180, gap: 5 }}>
                 <Heading>{r.name}</Heading>
-                <Muted>
+                <Muted style={!r.paused && overdue(r.nextDue, colors)}>
                   {r.paused ? "Paused" : dueStatus(r.nextDue)} ·{" "}
                   {fullDate(r.nextDue)}
                 </Muted>
@@ -98,7 +111,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               >
                 {r.paused ? "Resume" : "Pause"}
               </Button>
-              <Button secondary onPress={() => open("deleteSchedule", r.id)}>
+              <Button secondary danger onPress={() => open("deleteSchedule", r.id)}>
                 Delete schedule
               </Button>
             </Row>
@@ -120,6 +133,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
   );
 }
 export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const { colors } = useAppearance();
   const fit = useAmountFit();
   return (
     <Stack>
@@ -148,7 +162,7 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               monthly
             </Muted>
             <Progress value={(1 - d.balance / d.originalBalance) * 100} />
-            <Muted>
+            <Muted style={d.balance > 0 && overdue(d.nextDue, colors)}>
               {d.balance > 0
                 ? `${dueStatus(d.nextDue)} · ${fullDate(d.nextDue)}`
                 : "Repaid"}
@@ -163,7 +177,7 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button secondary onPress={() => open("editDebt", d.id)}>
                 Edit debt
               </Button>
-              <Button secondary onPress={() => open("deleteDebt", d.id)}>
+              <Button secondary danger onPress={() => open("deleteDebt", d.id)}>
                 Delete debt
               </Button>
             </Row>
@@ -284,15 +298,25 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
     <Stack>
       <Card>
         <Row style={{ justifyContent: "space-between" }}>
-          <Button secondary label="Previous month" onPress={() => move(-1)}>
-            ←
-          </Button>
-          <Heading>
-            {formatDate(`${month}-15`, { month: "long", year: "numeric" })}
-          </Heading>
-          <Button secondary label="Next month" onPress={() => move(1)}>
-            →
-          </Button>
+          <Row
+            style={{
+              flexWrap: "nowrap",
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: 230,
+              maxWidth: 420,
+            }}
+          >
+            <Button secondary label="Previous month" onPress={() => move(-1)}>
+              ←
+            </Button>
+            <Heading style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+              {formatDate(`${month}-15`, { month: "long", year: "numeric" })}
+            </Heading>
+            <Button secondary label="Next month" onPress={() => move(1)}>
+              →
+            </Button>
+          </Row>
           <Button
             secondary
             onPress={() => {

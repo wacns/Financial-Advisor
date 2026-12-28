@@ -400,6 +400,8 @@ function WorkspaceApp() {
           ) : (
             <ScrollView
               ref={scroll}
+              // The page gives way to an open menu, so they don't shrink together.
+              style={{ flexBasis: 0 }}
               contentContainerStyle={{
                 padding: wide ? 38 : 18,
                 paddingBottom: 40,
@@ -502,25 +504,30 @@ function WorkspaceApp() {
                     paddingHorizontal: 2,
                     alignItems: "center",
                   }}
+                  textStyle={{ fontSize: 12, lineHeight: 20, textAlign: "center" }}
                 >
-                  <Label style={{ fontSize: 12 }}>
-                    {symbol}
-                    {"\n"}
-                    {label}
-                  </Label>
+                  {symbol}
+                  {"\n"}
+                  {label}
                 </NavLink>
               ))}
               <Button
-                secondary
+                quiet
                 label="More"
                 onPress={() => setMenu(!menu)}
-                style={{
-                  marginRight: 5,
-                  paddingHorizontal: 10,
-                  borderWidth: 0,
-                }}
+                style={{ flex: 1, paddingHorizontal: 2 }}
               >
-                ☰
+                <Label
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 20,
+                    color: menu ? colors.ink : colors.muted,
+                    fontWeight: menu ? "700" : "500",
+                  }}
+                >
+                  ☰{"\n"}
+                  More
+                </Label>
               </Button>
             </View>
           ) : null}
