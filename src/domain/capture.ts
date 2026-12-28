@@ -1,6 +1,7 @@
 import { bahrainDate, isCivilDate, toFils } from "../locale.ts";
 import { currencyCodes, isCurrencyCode } from "./model.ts";
 import { isOneOf, must } from "../guards.ts";
+import { say } from "../sentences.ts";
 function fingerprint(value: string): string {
   // An idempotency hint, not a security credential. Four independent lanes
   // avoid the birthday collisions of a single 32-bit hash in large imports.
@@ -113,7 +114,7 @@ export function parseTransactionText(
           )
           .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
           .trim()
-      ).slice(0, 80) || "Review captured transaction";
+      ).slice(0, 80) || say("Review captured transaction");
     const category =
       type === "income"
         ? "Income"
@@ -161,7 +162,7 @@ export function captureURL(url: string) {
   if (text && text.length <= 20000) return { text };
   const amount = value.searchParams.get("amount"),
     currency = value.searchParams.get("currency") || "BHD",
-    name = value.searchParams.get("name") || "Captured expense",
+    name = value.searchParams.get("name") || say("Captured expense"),
     type = value.searchParams.get("type") || "expense";
   if (
     !amount ||

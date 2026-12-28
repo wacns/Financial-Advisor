@@ -22,6 +22,7 @@ import {
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
 import { bahrainDate, toFils } from "../locale.ts";
+import { listSeparator, say, storedCategory, unmarked } from "../sentences.ts";
 import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 const isSalaryMonth = matches(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -49,12 +50,12 @@ export const categoryPaths = (s: Workspace): string[] =>
         .filter((value) => typeof value === "string" && value.trim()),
     ]),
   ].filter((c) => !(s.settings?.hiddenCategories || []).includes(c));
-const list = (value: unknown): string[] =>
+const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
     : String(value || "")
-        .split(",")
-        .map((x) => x.trim())
+        .split(listSeparator())
+        .map((x) => storedCategory(x.trim(), categoryPaths(s)))
         .filter(Boolean);
 const positive = (value: unknown) => amount(value, true);
 /** Fields the settings and management forms submit; each command kind reads its own subset. */
@@ -154,7 +155,7 @@ export function featureCommand(
       s,
       {
         ...data,
-        name: `${loan.name} installment`,
+        name: unmarked(say("{name} installment", { name: loan.name })),
         type: "transfer",
         frequency: "monthly",
         category: "Debts & loans",
@@ -314,7 +315,8 @@ export function featureCommand(
     for (const code of currencyCodes)
       s.settings.rates[code] = code === "BHD" ? 1 : exchangeRate(data[code]);
   } else if (kind === "category") {
-    const name = text(data.name);
+    const typed = text(data.name),
+      name = data.parent ? typed : storedCategory(typed, categoryPaths(s));
     if (name.includes(" / "))
       throw Error("Enter the name without / separators.");
     const path = data.parent ? `${data.parent} / ${name}` : name;
@@ -421,8 +423,8 @@ export function featureCommand(
       limit,
       weeks,
       categoryMode: data.categoryMode || "all",
-      include: list(data.include),
-      exclude: list(data.exclude),
+      include: categoryList(s, data.include),
+      exclude: categoryList(s, data.exclude),
     });
     if (parent) {
       parent.children = parent.children.filter((c) => c.id !== record.id);

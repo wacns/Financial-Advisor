@@ -8,6 +8,7 @@ import {
   currencyCodes,
 } from "./model.ts";
 import { field, isOneOf, matches } from "../guards.ts";
+import { categoryName } from "../sentences.ts";
 const isHexColor = matches(/^#[a-f0-9]{6}$/i);
 import type { RateQuote, Rates, Transaction, Workspace } from "./types.ts";
 export const accountIcons = ["▣", "▰", "◆", "◈", "●", "♧", "⌂", "✦"] as const;
@@ -240,7 +241,7 @@ export function filterTransactions(
       const payee = s.payees.find((p) => p.id === t.payeeId)?.name || "";
       const account = s.accounts.find((a) => a.id === t.accountId)?.name || "";
       const searchable =
-        `${t.name} ${t.category} ${(t.labels || []).join(" ")} ${t.note || ""} ${t.location || ""} ${payee} ${account}`.toLocaleLowerCase();
+        `${t.name} ${t.category} ${categoryName(t.category)} ${(t.labels || []).join(" ")} ${t.note || ""} ${t.location || ""} ${payee} ${account}`.toLocaleLowerCase();
       const value = Math.abs(recordValue(s, t));
       return (
         words.every((word) => searchable.includes(word)) &&

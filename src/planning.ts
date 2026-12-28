@@ -3,6 +3,7 @@ import { addTransfer } from "./finance.ts";
 import { addTransaction, categories } from "./finance.ts";
 import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
 import { checkedLater, isOneOf, must } from "./guards.ts";
+import { say, unmarked } from "./sentences.ts";
 import type {
   Debt,
   Frequency,
@@ -220,7 +221,7 @@ export function recordRecurring(
   if (schedule.loanInstallment && (schedule.interest ?? 0) > 0)
     addTransaction(state, {
       id: `${transactionId}-interest`,
-      name: `Interest · ${schedule.name}`,
+      name: unmarked(say("Interest · {name}", { name: schedule.name })),
       type: "expense",
       category: "Debts & loans",
       accountId: data.accountId,
@@ -297,7 +298,7 @@ export function recordRepayment(
   const next = nextOccurrence(debt.nextDue, "monthly", debt.anchorDay);
   addTransaction(state, {
     id: transactionId,
-    name: `Repayment · ${debt.name}`,
+    name: unmarked(say("Repayment · {name}", { name: debt.name })),
     type: debt.direction === "lent" ? "income" : "expense",
     category: "Debts & loans",
     accountId: data.accountId,

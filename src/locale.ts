@@ -68,6 +68,8 @@ export function setDisplayPreferences(
   displayDateFormat = settings.dateFormat || "";
   displayLocale = settings.language === "ar" ? "ar-BH" : LOCALE;
 }
+/** The language on screen, "ar" or "en". */
+export const displayLanguage = () => (displayLocale === "ar-BH" ? "ar" : "en");
 export function formatMoney(
   amount: number,
   currency: string = displayCurrency,

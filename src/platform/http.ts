@@ -1,3 +1,4 @@
+import { say } from "../sentences.ts";
 export async function requestJSON(
   url: string,
   options: RequestInit = {},
@@ -12,7 +13,9 @@ export async function requestJSON(
     });
     if (!response.ok)
       throw Error(
-        `The service is unavailable (HTTP ${response.status}). Try again later.`,
+        say("The service is unavailable (HTTP {status}). Try again later.", {
+          status: response.status,
+        }),
       );
     const body: unknown = await response.json();
     return body;

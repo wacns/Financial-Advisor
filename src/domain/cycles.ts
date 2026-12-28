@@ -1,6 +1,7 @@
 import { bahrainDate, isCivilDate, toFils } from "../locale.ts";
 import { convert, recordValue, currencyCodes, text } from "./model.ts";
 import { commitmentStats } from "./commitments.ts";
+import { say } from "../sentences.ts";
 import type {
   CycleBudget,
   CycleBudgetEntry,
@@ -246,7 +247,9 @@ export function recurringForecast(s: Workspace) {
     rows.push({
       ...plan,
       type: "expense",
-      frequency: `every ${plan.interval} ${plan.frequency}`,
+      frequency: say(`every {count} ${plan.frequency}` as const, {
+        count: plan.interval,
+      }),
       value: convert(
         s,
         commitmentStats(s, plan, "subscription").monthly,

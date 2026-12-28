@@ -12,7 +12,13 @@ import { errorMessage } from "../guards.ts";
 import * as runtime from "../platform/runtime";
 import { blankState, demoState } from "../finance.ts";
 import { normalizePlanning } from "../planning.ts";
-import { DEMO_STORAGE_KEY, requireBahrainWorkspace } from "../locale.ts";
+import {
+  DEMO_STORAGE_KEY,
+  displayLanguage,
+  requireBahrainWorkspace,
+} from "../locale.ts";
+import { say } from "../sentences.ts";
+import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
 import { finishNativeAuth } from "../auth.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
@@ -20,6 +26,12 @@ import { aiOptions } from "./assistantClient.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
   Partial<NotificationStatus>;
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
+/** An empty workspace for the sign-in screen, which stays in the language used until then. */
+function signedOutState(previous: Workspace): Workspace {
+  const next = normalizeWorkspace(blankState());
+  next.settings.language = previous.settings.language;
+  return next;
+}
 export function useWorkspace() {
   const [route, setRoute] = useState(runtime.currentRoute),
     [ready, setReady] = useState(false),
@@ -96,7 +108,7 @@ export function useWorkspace() {
       ) {
         identity.current = null;
         setUser(null);
-        stateRef.current = normalizeWorkspace(blankState());
+        stateRef.current = signedOutState(stateRef.current);
         setState(stateRef.current);
         notifications.reset();
         runtime.navigate("login");
@@ -169,12 +181,16 @@ export function useWorkspace() {
         } else {
           identity.current = null;
           setUser(null);
-          stateRef.current = normalizeWorkspace(blankState());
+          stateRef.current = signedOutState(stateRef.current);
           setState(stateRef.current);
         }
       } catch (error) {
         if (active) {
-          setMessage(`Unable to load your workspace: ${errorMessage(error)}`);
+          setMessage(
+            say("Unable to load your workspace: {problem}", {
+              problem: translate(String(errorMessage(error)), displayLanguage()),
+            }),
+          );
           runtime.navigate("login");
         }
       } finally {
@@ -264,7 +280,7 @@ export function useWorkspace() {
       }
       identity.current = null;
       setUser(null);
-      stateRef.current = normalizeWorkspace(blankState());
+      stateRef.current = signedOutState(stateRef.current);
       setState(stateRef.current);
       notifications.reset();
       runtime.navigate("login");

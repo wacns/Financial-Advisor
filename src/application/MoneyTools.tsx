@@ -21,11 +21,15 @@ import {
   unavailableAI,
 } from "./assistantClient.ts";
 import { errorMessage, field } from "../guards.ts";
+import { asTyped, say } from "../sentences.ts";
 import type { OpenForm, ScreenProps } from "./screenTypes.ts";
 import type { WorkspaceController } from "./useWorkspace.ts";
 /** A transaction draft from capture or the assistant; its fields are unchecked until saved. */
 type CaptureItem = { draft: unknown; warnings: string[]; source: string };
 type ChatMessage = { question: string; answer: string | undefined; mode: string };
+/** A draft's name, which is the person's own text. */
+const typed = (value: unknown) =>
+  display(typeof value === "string" ? asTyped(value) : value);
 
 export function reviewCapture(
   w: WorkspaceController,
@@ -36,7 +40,11 @@ export function reviewCapture(
     category = field(draft, "category");
   const account = captureAccount(w.state, currency);
   if (!account)
-    throw Error(`Add a ${currency} account before reviewing this entry.`);
+    throw Error(
+      say("Add a {currency} account before reviewing this entry.", {
+        currency: String(currency),
+      }),
+    );
   const categories = categoryPaths(w.state);
   // The captured currency selects the initial matching account. After that,
   // let the form derive its label from the account the user is reviewing.
@@ -335,19 +343,23 @@ export default function MoneyTools({
               key={`${field(draft, "captureFingerprint") || i}-${i}`}
               testID="capture-draft"
             >
-              <Heading>{display(field(draft, "name"))}</Heading>
+              <Heading>{typed(field(draft, "name"))}</Heading>
               <Label>
                 {display(field(draft, "type"))} ·{" "}
                 {display(field(draft, "amount") || "Amount needed")}{" "}
                 {display(field(draft, "currency"))} ·{" "}
                 {display(field(draft, "date") || "Date needed")}
               </Label>
-              <Muted>{source}</Muted>
+              <Muted>
+                {["Shortcut", "Cloud assistant"].includes(source)
+                  ? source
+                  : asTyped(source)}
+              </Muted>
               {warnings.map((warning, j) => (
                 <Muted key={j}>{warning}</Muted>
               ))}
               <Button onPress={() => review(draft)}>
-                Review entry {i + 1}
+                {say("Review entry {number}", { number: i + 1 })}
               </Button>
             </Card>
           ))}
@@ -378,7 +390,10 @@ export default function MoneyTools({
         />
         <Muted>
           {mode === "local"
-            ? `Local insights use your saved records for ${month} without sending them to an AI provider. Ask about spending, income, balances, categories, subscriptions or installments.`
+            ? say(
+                "Local insights use your saved records for {month} without sending them to an AI provider. Ask about spending, income, balances, categories, subscriptions or installments.",
+                { month },
+              )
             : "Cloud AI sends your question to the selected service with permission. It can suggest entries for review and cannot save or change records. Funding options are separate and never switch automatically."}
         </Muted>
         <AssistantFunding
@@ -463,7 +478,7 @@ export default function MoneyTools({
         </Row>
         {messages.map((message, i) => (
           <Card key={i}>
-            <Label>{message.question}</Label>
+            <Label>{asTyped(message.question)}</Label>
             <Muted>
               {message.mode === "local"
                 ? "Local insights"

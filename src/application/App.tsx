@@ -127,7 +127,7 @@ function MonthSelector({
   );
 }
 function WorkspaceApp() {
-  const { colors, setPreferences, language } = useAppearance();
+  const { colors, setPreferences, language, t } = useAppearance();
   const w = useWorkspace(),
     wide = useWindowDimensions().width >= sidebarFrom;
   const { navigate, demo, message, setMessage } = w;
@@ -235,7 +235,7 @@ function WorkspaceApp() {
   }, [quickEntry, w]);
   const prefix = w.demo ? "demo" : "app";
   const nav = (
-    <View accessibilityLabel="Workspace navigation" style={{ gap: 2 }}>
+    <View accessibilityLabel={t("Workspace navigation")} style={{ gap: 2 }}>
       {pages.map(([id, label, symbol]) => (
         <NavLink
           key={id}

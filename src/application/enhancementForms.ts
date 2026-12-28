@@ -1,3 +1,4 @@
+import { asTyped, categoryChoices, say } from "../sentences.ts";
 import { accountColors, accountIcons } from "../domain/organizing.ts";
 import { commitmentStats, paymentDraft } from "../domain/commitments.ts";
 import { categoryPaths } from "../domain/commands.ts";
@@ -75,7 +76,7 @@ export function contactFields(s: Workspace): FormField[] {
       "payeeId",
       [
         { value: "", label: "None" },
-        ...s.payees.map((p) => ({ value: p.id, label: p.name })),
+        ...s.payees.map((p) => ({ value: p.id, label: asTyped(p.name) })),
       ],
       "",
     ),
@@ -163,7 +164,14 @@ export function enhancementForm(
       kind === "subscription"
         ? s.subscriptions.find((p) => p.id === id)
         : s.installments.find((p) => p.id === id);
-    title = (row ? "Edit " : "New ") + kind;
+    title =
+      kind === "subscription"
+        ? row
+          ? "Edit subscription"
+          : "New subscription"
+        : row
+          ? "Edit installment"
+          : "New installment";
     fields = [
       f(
         kind === "subscription" ? "Subscription name" : "Installment plan name",
@@ -180,7 +188,7 @@ export function enhancementForm(
       select(
         "Category",
         "category",
-        categoryPaths(s),
+        categoryChoices(categoryPaths(s)),
         categoryPaths(s).includes("Utilities") ? "Utilities" : "Other",
       ),
       select(
@@ -188,7 +196,7 @@ export function enhancementForm(
         "payeeId",
         [
           { value: "", label: "None" },
-          ...s.payees.map((p) => ({ value: p.id, label: p.name })),
+          ...s.payees.map((p) => ({ value: p.id, label: asTyped(p.name) })),
         ],
         "",
       ),
@@ -231,7 +239,7 @@ export function enhancementForm(
       isInstallment ? "installment" : "subscription",
     );
     if (stats.complete) throw Error("All installments are already paid.");
-    title = `Record ${plan.name}`;
+    title = say("Record {name}", { name: plan.name });
     const draft = paymentDraft(
       s,
       plan,
