@@ -4,6 +4,15 @@
 # enter the simulator passcode; if the app shows its own lock screen, ask again.
 appId: com.wacns.financialadvisor
 ---
+# Face ID normally clears the lock by itself within seconds, so wait for that before asking again.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: 'Welcome to FinancialAdvisor\.|Add transaction|Enter iPhone Passcode.*'
+          timeout: 12000
+          optional: true
 - runFlow:
     when:
       platform: iOS
