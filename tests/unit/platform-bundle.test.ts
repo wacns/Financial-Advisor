@@ -19,8 +19,9 @@ test("the web bundle contains no native-only platform code", (t) => {
   for (const marker of [
     "expo-secure-store",
     "expo-local-authentication",
-    "Sign-in requires a secure connection.",
-    "Sharing is unavailable on this device.",
+    // Calls rather than messages, as the web bundle has the Arabic for messages of every platform.
+    "openAuthSessionAsync",
+    "shareAsync",
   ])
     assert.equal(code.includes(marker), false, marker);
 });
