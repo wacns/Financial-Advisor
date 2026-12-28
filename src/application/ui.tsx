@@ -279,7 +279,8 @@ const amountWidth = (text: string, size: number) =>
   [...text].reduce(
     (width, letter) =>
       width +
-      size * (/[\d٠-٩+−-]/.test(letter) ? 0.64 : /[\s.,٫٬]/.test(letter) ? 0.3 : 0.75),
+      size * (/[\d٠-٩+−-]/.test(letter) ? 0.64 : /[\s.,٫٬]/.test(letter) ? 0.3 : 0.75) +
+      styles.number.letterSpacing,
     0,
   );
 /**
