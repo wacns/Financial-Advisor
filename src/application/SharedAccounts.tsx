@@ -18,6 +18,7 @@ import type {
 } from "./sharedAccounts.ts";
 import type { FieldOption, FormField, FormSpec } from "./enhancementForms.ts";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -394,9 +395,9 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                 {account.archived ? " · Archived" : ""}
               </Muted>
             </Row>
-            <Label style={{ fontSize: 30, fontWeight: "700" }}>
+            <Amount>
               {money(Number(account.balance), account.currency)}
-            </Label>
+            </Amount>
             <Row>
               {canWrite ? (
                 <Button
@@ -490,6 +491,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     </Button>
                     <Button
                       secondary
+                      danger
                       onPress={() => open("delete_transaction", t)}
                     >
                       Delete shared transaction
@@ -521,7 +523,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     <Button secondary onPress={() => open("set_role", m)}>
                       Change access
                     </Button>
-                    <Button secondary onPress={() => open("remove_member", m)}>
+                    <Button secondary danger onPress={() => open("remove_member", m)}>
                       Remove member
                     </Button>
                   </>
@@ -540,6 +542,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                     {!i.redeemed ? (
                       <Button
                         secondary
+                        danger
                         onPress={() => open("revoke_invite", i)}
                       >
                         Revoke invitation

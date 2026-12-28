@@ -9,7 +9,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useColorScheme } from "react-native";
 export const lightColors = {
   ink: "#193b35",
-  muted: "#6d7c76",
+  muted: "#5f6e68",
   accent: "#b87345",
   cream: "#f5f6f2",
   line: "#e2e7e1",
@@ -18,6 +18,11 @@ export const lightColors = {
   danger: "#ad483f",
   primary: "#193b35",
   onPrimary: "#fff",
+  /** Secondary text on a primary card. */
+  onPrimaryMuted: "#dfeae3",
+  income: "#38745a",
+  /** The outline of a text box or list, which has to stand out more than a card's edge. */
+  field: "#7b8c83",
 };
 export type Colors = typeof lightColors;
 const darkColors: Colors = {
@@ -31,6 +36,9 @@ const darkColors: Colors = {
   danger: "#ffb4a9",
   primary: "#386c54",
   onPrimary: "#fff",
+  onPrimaryMuted: "#dfeae3",
+  income: "#7dbb98",
+  field: "#6f8f81",
 };
 const ar: Record<string, string> = {
   Overview: "نظرة عامة",
@@ -243,6 +251,13 @@ const ar: Record<string, string> = {
   Today: "اليوم",
   "Previous month": "الشهر السابق",
   "Next month": "الشهر القادم",
+  Sun: "أحد",
+  Mon: "اثنين",
+  Tue: "ثلاثاء",
+  Wed: "أربعاء",
+  Thu: "خميس",
+  Fri: "جمعة",
+  Sat: "سبت",
   Recorded: "مسجل",
   Projected: "متوقع",
   Due: "مستحق",

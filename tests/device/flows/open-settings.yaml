@@ -3,7 +3,8 @@
 # ("YOUR MONEY, …"), so swipe inside it (from 34% to 17% of the screen height). Settings is the
 # last of its items, so flick: it can't be scrolled past. iOS reports drawer items scrolled out
 # of that window as visible, at positions over the page, so an item only counts once it sits
-# between those two anchors.
+# between those two anchors. The last swipe brings it well inside: the anchor below is under the
+# drawer's edge, so an item between them can still have its middle, where the tap goes, cut off.
 appId: com.wacns.financialadvisor
 ---
 - tapOn: "More"
@@ -19,6 +20,10 @@ appId: com.wacns.financialadvisor
           start: 50%, 34%
           end: 50%, 17%
           duration: 300
+- swipe:
+    start: 50%, 34%
+    end: 50%, 17%
+    duration: 300
 - tapOn:
     text: "Settings"
     below: "Toggle navigation"

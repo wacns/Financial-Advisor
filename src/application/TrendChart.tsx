@@ -45,7 +45,7 @@ export default function TrendChart({ state, month }: { state: Workspace; month: 
               height: 8,
               borderRadius: 5,
               width: `${(row.income / maximum) * 100}%`,
-              backgroundColor: "#4c7b61",
+              backgroundColor: colors.income,
             }}
           />
           <View

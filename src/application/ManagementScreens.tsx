@@ -1,6 +1,7 @@
 import { AccountChoices } from "./OrganizingScreens.tsx";
 import React, { useState } from "react";
 import { View, Image, Platform } from "react-native";
+import { useAppearance } from "./appearance.tsx";
 import {
   Card,
   Stack,
@@ -12,6 +13,7 @@ import {
   Empty,
   Progress,
   Stat,
+  fromTo,
 } from "./ui.tsx";
 import Field from "./Field";
 import { categoryPaths } from "../domain/commands.ts";
@@ -56,7 +58,7 @@ export function AdvancedBudgets({ workspace: w, open }: Pick<ScreenProps, "works
             <Button secondary onPress={() => open("copyCycle", current.id)}>
               Copy to another cycle
             </Button>
-            <Button secondary onPress={() => open("deleteCycle", current.id)}>
+            <Button secondary danger onPress={() => open("deleteCycle", current.id)}>
               Delete cycle budget
             </Button>
           </>
@@ -109,6 +111,7 @@ function CycleDetails({
   budget: b,
   open,
 }: Pick<ScreenProps, "workspace" | "open"> & { budget: CycleBudget }) {
+  const { language } = useAppearance();
   const stats = budgetStats(w.state, b),
     [drill, setDrill] = useState("");
   const covered = stats.rows
@@ -120,12 +123,17 @@ function CycleDetails({
       <Card>
         <Heading>{b.name}</Heading>
         <Muted>
-          {b.from} → {b.to} · {b.currency}
+          {fromTo(language, b.from, b.to)} · {b.currency}
         </Muted>
-        <Row>
-          <Stat title="SPENT" value={money(stats.spent, b.currency)} />
-          <Stat title="REMAINING" value={money(stats.remaining, b.currency)} />
+        <Row style={{ alignItems: "stretch" }}>
+          <Stat inset={48} title="SPENT" value={money(stats.spent, b.currency)} />
           <Stat
+            inset={48}
+            title="REMAINING"
+            value={money(stats.remaining, b.currency)}
+          />
+          <Stat
+            inset={48}
             title="PROJECTED SPEND"
             value={money(stats.forecast, b.currency)}
           />
@@ -189,6 +197,7 @@ function CycleDetails({
                 </Button>
                 <Button
                   secondary
+                  danger
                   onPress={() =>
                     open("deleteSubBudget", c.id, { parentId: b.id })
                   }
@@ -242,46 +251,66 @@ function CycleDetails({
   );
 }
 export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const { colors } = useAppearance();
   return (
     <Stack>
-      <Button onPress={() => open("category")}>New category</Button>
+      <Row>
+        <Button onPress={() => open("category")}>New category</Button>
+      </Row>
       <Card>
         <Heading>Categories & subcategories</Heading>
         <Muted>
           Parent category totals include their subcategories. Renaming updates
           linked records.
         </Muted>
-        {categoryPaths(w.state).map((path) => (
-          <Row key={path} style={{ justifyContent: "space-between" }}>
-            <Label
+        {categoryPaths(w.state).map((path) => {
+          const look = w.state.settings.categoryStyles?.find(
+            (style) => style.path === path,
+          );
+          return (
+            <Row
+              key={path}
               style={{
-                flex: 1,
-                color: w.state.settings.categoryStyles?.find(
-                  (style) => style.path === path,
-                )?.color,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderColor: colors.line,
               }}
             >
-              {w.state.settings.categoryStyles?.find(
-                (style) => style.path === path,
-              )?.icon || "◇"}{" "}
-              {path}
-            </Label>
-            <Button
-              secondary
-              label={`Rename ${path}`}
-              onPress={() => open("category", path)}
-            >
-              Rename
-            </Button>
-            <Button
-              secondary
-              label={`Delete ${path}`}
-              onPress={() => open("deleteCategory", path)}
-            >
-              Delete
-            </Button>
-          </Row>
-        ))}
+              {look?.color ? (
+                <View
+                  style={{
+                    width: 14,
+                    height: 14,
+                    borderRadius: 7,
+                    borderWidth: 1,
+                    borderColor: colors.field,
+                    backgroundColor: look.color,
+                  }}
+                />
+              ) : null}
+              <Label style={{ flex: 1, minWidth: 90 }}>
+                {look?.icon || "◇"} {path}
+              </Label>
+              <Row>
+                <Button
+                  secondary
+                  label={`Rename ${path}`}
+                  onPress={() => open("category", path)}
+                >
+                  Rename
+                </Button>
+                <Button
+                  secondary
+                  danger
+                  label={`Delete ${path}`}
+                  onPress={() => open("deleteCategory", path)}
+                >
+                  Delete
+                </Button>
+              </Row>
+            </Row>
+          );
+        })}
       </Card>
     </Stack>
   );
@@ -313,7 +342,7 @@ export function Templates({ workspace: w, open }: Pick<ScreenProps, "workspace" 
               >
                 Use template
               </Button>
-              <Button secondary onPress={() => open("deleteTemplate", t.id)}>
+              <Button secondary danger onPress={() => open("deleteTemplate", t.id)}>
                 Delete template
               </Button>
             </Row>
@@ -331,7 +360,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
   const f = recurringForecast(w.state);
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "stretch" }}>
         <Stat title="REGULAR INCOME" value={money(f.income)} />
         <Stat title="COMMITMENTS" value={money(f.expenses)} />
         <Stat
@@ -349,7 +378,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
             ? `${f.percent.toFixed(1)}%`
             : "Add recurring income to calculate"}
         </Label>
-        <Progress value={f.percent} />
+        <Progress label="Income committed" value={f.percent} />
         <Muted>
           Monthly amounts count once. Daily × 365 ÷ 12; weekly × 52 ÷ 12; yearly
           ÷ 12. Transfers count as outgoing commitments without counting the
@@ -468,6 +497,7 @@ export function Salary({ workspace: w, open, month }: Pick<ScreenProps, "workspa
   );
 }
 export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const { language } = useAppearance();
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState("all"),
     today = bahrainDate();
@@ -511,7 +541,7 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
             </Muted>
             <Label>Serial: {r.serial || "—"}</Label>
             <Label>
-              {r.purchased} → {r.expires}
+              {fromTo(language, r.purchased, r.expires)}
             </Label>
             <Muted>{r.notes}</Muted>
             {r.receipt ? (
@@ -525,7 +555,7 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
               <Button secondary onPress={() => open("warranty", r.id)}>
                 Edit warranty
               </Button>
-              <Button secondary onPress={() => open("deleteWarranty", r.id)}>
+              <Button secondary danger onPress={() => open("deleteWarranty", r.id)}>
                 Delete warranty
               </Button>
               {r.receipt ? (
@@ -607,9 +637,11 @@ export function Receipts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
           value={recognized}
           onChange={setRecognized}
         />
-        <Button disabled={!recognized.trim() || busy} onPress={review}>
-          Review expense
-        </Button>
+        <Row>
+          <Button disabled={!recognized.trim() || busy} onPress={review}>
+            Review expense
+          </Button>
+        </Row>
       </Card>
     </Stack>
   );
@@ -739,15 +771,18 @@ export function DataTools({ workspace: w }: Pick<ScreenProps, "workspace">) {
           }))}
         />
         <Field label="CSV data" type="textarea" value={csv} onChange={setCSV} />
-        <Button disabled={busy || !account || !csv} onPress={csvImport}>
-          Validate and import CSV
-        </Button>
+        <Row>
+          <Button disabled={busy || !account || !csv} onPress={csvImport}>
+            Validate and import CSV
+          </Button>
+        </Row>
       </Card>
       {error ? <Label accessibilityRole="alert">{error}</Label> : null}
     </Stack>
   );
 }
 export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "workspace" | "month" | "open">) {
+  const { language } = useAppearance();
   const [mode, setMode] = useState("month"),
     [from, setFrom] = useState(`${month}-01`),
     [to, setTo] = useState(bahrainDate()),
@@ -773,7 +808,7 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
   return (
     <Card>
       <Heading>Flexible reports & drill-down</Heading>
-      <Row>
+      <Row style={{ alignItems: "flex-end" }}>
         <Field
           label="Report period"
           type="select"
@@ -846,7 +881,12 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
       ) : (
         <>
           <Muted>
-            {must(range, "report range").from} → {must(range, "report range").until} (end exclusive)
+            {fromTo(
+              language,
+              must(range, "report range").from,
+              must(range, "report range").until,
+            )}{" "}
+            (end exclusive)
           </Muted>
           <Label>
             Income {money(must(data, "report").income)} · Expenses {money(must(data, "report").expenses)} · Net{" "}

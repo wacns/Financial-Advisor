@@ -52,7 +52,7 @@ export default function FileField({
         {busy ? "Reading…" : value ? "Replace attachment" : "Choose file"}
       </Button>
       {value ? (
-        <Button secondary disabled={disabled} onPress={() => onChange("", "")}>
+        <Button secondary danger disabled={disabled} onPress={() => onChange("", "")}>
           Remove attachment
         </Button>
       ) : null}

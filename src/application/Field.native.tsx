@@ -25,7 +25,7 @@ export default function Field({
         <View
           style={{
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: colors.field,
             borderRadius: 9,
             overflow: "hidden",
           }}
@@ -89,7 +89,7 @@ export default function Field({
           style={{
             minHeight: 46,
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: colors.field,
             borderRadius: 9,
             padding: 12,
             backgroundColor: colors.white,

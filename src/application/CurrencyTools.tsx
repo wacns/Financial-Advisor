@@ -2,7 +2,16 @@ import { requestJSON } from "../platform/http.ts";
 import React, { useState } from "react";
 import { Linking } from "react-native";
 import Field from "./Field";
-import { Button, Card, Heading, Label, Muted, Row, Stack } from "./ui.tsx";
+import {
+  Amount,
+  Button,
+  Card,
+  Heading,
+  Label,
+  Muted,
+  Row,
+  Stack,
+} from "./ui.tsx";
 import { currencyCodes, convert } from "../domain/model.ts";
 import { exchangeSnapshot } from "../domain/currency-tools.ts";
 import { formatMoney as money, bahrainDate } from "../locale.ts";
@@ -55,17 +64,19 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       <Card>
         <Heading>Find an ATM</Heading>
         <Field label="ATM search area" value={area} onChange={setArea} />
-        <Button
-          secondary
-          disabled={!area.trim()}
-          onPress={() =>
-            Linking.openURL(
-              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
-            ).catch(() => setError("Unable to open maps on this device."))
-          }
-        >
-          Open ATM map
-        </Button>
+        <Row>
+          <Button
+            secondary
+            disabled={!area.trim()}
+            onPress={() =>
+              Linking.openURL(
+                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
+              ).catch(() => setError("Unable to open maps on this device."))
+            }
+          >
+            Open ATM map
+          </Button>
+        </Row>
         <Muted>
           Opens Google Maps with the area you enter. No account or transaction
           data is shared. Check the bank's fees and opening hours in Maps.
@@ -73,7 +84,7 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       </Card>
       <Card>
         <Heading>Currency calculator</Heading>
-        <Row>
+        <Row style={{ alignItems: "flex-end" }}>
           <Field
             label="Convert amount"
             type="number"
@@ -98,10 +109,8 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
         {conversionError ? (
           <Muted>{conversionError}</Muted>
         ) : (
-          <Label style={{ fontSize: 30, fontWeight: "600" }}>
-            {/* Number() turns a missing result into NaN, as formatting undefined did. */}
-            {money(Number(result), to)}
-          </Label>
+          // Number() turns a missing result into NaN, as formatting undefined did.
+          <Amount>{money(Number(result), to)}</Amount>
         )}
         <Muted>
           Uses your saved BHD-per-unit rates. Calculations do not post

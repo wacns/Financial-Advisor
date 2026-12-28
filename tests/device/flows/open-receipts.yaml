@@ -16,6 +16,10 @@ appId: com.wacns.financialadvisor
           start: 50%, 34%
           end: 50%, 17%
           duration: 1500
+- swipe:
+    start: 50%, 34%
+    end: 50%, 17%
+    duration: 1500
 - tapOn:
     text: "Receipt scanner"
     below: "Toggle navigation"

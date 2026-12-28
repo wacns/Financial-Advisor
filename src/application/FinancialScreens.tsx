@@ -2,6 +2,7 @@ import { useAppearance } from "./appearance.tsx";
 import React, { useState } from "react";
 import { View } from "react-native";
 import {
+  Amount,
   Card,
   Label,
   Heading,
@@ -12,6 +13,9 @@ import {
   Button,
   Progress,
   Empty,
+  styles,
+  useAmountFit,
+  fromTo,
 } from "./ui.tsx";
 import Field from "./Field";
 import { AccountChoices } from "./AccountChoices.tsx";
@@ -47,7 +51,9 @@ export function TransactionList({
   open?: OpenForm;
   onPin?: (id: string) => void;
 }) {
-  const { colors } = useAppearance();
+  const { colors, language } = useAppearance();
+  const accountName = (id?: string) =>
+    state.accounts.find((a) => a.id === id)?.name || "Account";
   if (!transactions.length)
     return <Empty>No transactions match this view.</Empty>;
   return (
@@ -64,7 +70,7 @@ export function TransactionList({
             alignItems: "flex-start",
           }}
         >
-          <View style={{ flex: 1, minWidth: 140, gap: 2 }}>
+          <View style={{ flex: 1, minWidth: 90, gap: 2 }}>
             <Label style={{ fontWeight: "600" }}>
               {t.pinned ? "★ " : ""}
               {t.name}
@@ -73,11 +79,9 @@ export function TransactionList({
               {formatDate(t.date)} · {t.category}
             </Muted>
             <Muted>
-              {state.accounts.find((a) => a.id === t.accountId)?.name ||
-                "Account"}
               {t.type === "transfer"
-                ? ` → ${state.accounts.find((a) => a.id === t.toAccountId)?.name || "Account"}`
-                : ""}
+                ? fromTo(language, accountName(t.accountId), accountName(t.toAccountId))
+                : accountName(t.accountId)}
             </Muted>
             {t.payeeId ? (
               <Muted>
@@ -92,10 +96,13 @@ export function TransactionList({
           </View>
           <Label
             testID={t.type === "income" ? "positive" : "transaction-amount"}
-            style={{
-              fontWeight: "600",
-              color: t.type === "income" ? "#38745a" : colors.ink,
-            }}
+            style={[
+              styles.amount,
+              {
+                fontWeight: "600",
+                color: t.type === "income" ? colors.income : colors.ink,
+              },
+            ]}
           >
             {t.type === "income" ? "+" : t.type === "expense" ? "−" : ""}
             {money(
@@ -106,10 +113,11 @@ export function TransactionList({
             )}
           </Label>
           {open ? (
-            <Row>
+            // Pulled up so the labels line up with the amount beside them.
+            <Row style={{ flexShrink: 1, gap: 4, marginTop: -10 }}>
               {onPin ? (
                 <Button
-                  secondary
+                  quiet
                   label={`${t.pinned ? "Unpin" : "Pin"} ${t.name}`}
                   onPress={() => onPin(t.id)}
                 >
@@ -117,14 +125,14 @@ export function TransactionList({
                 </Button>
               ) : null}
               <Button
-                secondary
+                quiet
                 label={`Edit ${t.name}`}
                 onPress={() => open("editTransaction", t.id)}
               >
                 Edit
               </Button>
               <Button
-                secondary
+                quiet
                 label={`Copy ${t.name}`}
                 onPress={() =>
                   open(
@@ -137,14 +145,15 @@ export function TransactionList({
                 Copy
               </Button>
               <Button
-                secondary
+                quiet
                 label={`Template ${t.name}`}
                 onPress={() => open("template", null, { transactionId: t.id })}
               >
                 Template
               </Button>
               <Button
-                secondary
+                quiet
+                danger
                 label={`Delete ${t.name}`}
                 onPress={() => open("deleteTransaction", t.id)}
               >
@@ -173,35 +182,44 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
   const planned =
     scheduled.reduce((sum, row) => sum + toFils(recordValue(state, row)), 0) /
     1000;
+  const balance = money(totalBalance(state)),
+    income = money(totals.income),
+    expenses = money(totals.expenses);
+  const fit = useAmountFit();
+  // The four cards wrap in pairs, so none is left alone on a line.
+  const pair = {
+    flex: 1,
+    alignItems: "stretch",
+    minWidth: Math.min(
+      fit.page,
+      2 * Math.max(...[balance, income, expenses].map((text) => fit.cardWidth(text))) + 12,
+    ),
+  } as const;
   return (
     <Stack>
       <Row testID="stats-grid" style={{ alignItems: "stretch" }}>
-        <Stat
-          dark
-          title="TOTAL BALANCE"
-          value={money(totalBalance(state))}
-          note="Across included tracked accounts"
-          testID="balance"
-        />
-        <Stat
-          title="MONEY IN"
-          value={money(totals.income)}
-          note="Recorded this month"
-        />
-        <Stat
-          title="MONEY OUT"
-          value={money(totals.expenses)}
-          note="Recorded this month"
-        />
-        <Stat
-          title="SAVINGS RATE"
-          value={
-            totals.income
-              ? `${Math.round(((totals.income - totals.expenses) / totals.income) * 100)}%`
-              : "—"
-          }
-          note="Income left after spending"
-        />
+        <Row style={pair}>
+          <Stat
+            dark
+            title="TOTAL BALANCE"
+            value={balance}
+            note="Across included tracked accounts"
+            testID="balance"
+          />
+          <Stat title="MONEY IN" value={income} note="Recorded this month" />
+        </Row>
+        <Row style={pair}>
+          <Stat title="MONEY OUT" value={expenses} note="Recorded this month" />
+          <Stat
+            title="SAVINGS RATE"
+            value={
+              totals.income
+                ? `${Math.round(((totals.income - totals.expenses) / totals.income) * 100)}%`
+                : "—"
+            }
+            note="Income left after spending"
+          />
+        </Row>
       </Row>
       <Row style={{ alignItems: "stretch" }}>
         <Card style={{ flex: 1, minWidth: 260 }} testID="financial-pulse">
@@ -243,7 +261,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
                     {dueStatus(r.nextDue)} · {formatDate(r.nextDue)}
                   </Muted>
                 </View>
-                <Label>{money(r.amount, r.currency)}</Label>
+                <Label style={styles.amount}>{money(r.amount, r.currency)}</Label>
               </Row>
             ))
           ) : (
@@ -285,7 +303,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
                 <Label>{g.name}</Label>
                 <Muted>{Math.round((g.saved / g.target) * 100)}%</Muted>
               </Row>
-              <Progress value={(g.saved / g.target) * 100} />
+              <Progress label={g.name} value={(g.saved / g.target) * 100} />
             </Stack>
           ))}
           <Button secondary onPress={() => w.navigate("goals")}>
@@ -298,14 +316,17 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
 }
 export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
   const { colors } = useAppearance();
+  const fit = useAmountFit();
   return (
     <Stack>
       <Card testID="account-total" style={{ backgroundColor: colors.primary }}>
-        <Muted style={{ color: "#c7d6c8" }}>TOTAL ACROSS YOUR ACCOUNTS</Muted>
-        <Label style={{ color: "white", fontSize: 36, fontWeight: "600" }}>
+        <Muted style={{ color: colors.onPrimaryMuted }}>
+          TOTAL ACROSS YOUR ACCOUNTS
+        </Muted>
+        <Amount size={36} style={{ color: colors.onPrimary }}>
           {money(totalBalance(w.state))}
-        </Label>
-        <Muted style={{ color: "#c7d6c8" }}>
+        </Amount>
+        <Muted style={{ color: colors.onPrimaryMuted }}>
           A clear view of where your money lives.
         </Muted>
       </Card>
@@ -316,7 +337,9 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             key={a.id}
             style={{
               flexGrow: 1,
+              flexShrink: 1,
               flexBasis: 280,
+              minWidth: fit.cardWidth(money(a.balance, a.currency || "BHD")),
               borderTopWidth: 5,
               borderTopColor: a.color || colors.primary,
             }}
@@ -327,9 +350,7 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               {a.includeInTotal === false ? " · Excluded from total" : ""}
             </Muted>
             <Heading>{a.name}</Heading>
-            <Label style={{ fontSize: 27, fontWeight: "600" }}>
-              {money(a.balance, a.currency || "BHD")}
-            </Label>
+            <Amount>{money(a.balance, a.currency || "BHD")}</Amount>
             <Muted>
               {a.last4 ? `•••• ${a.last4}` : "Manually tracked account"}
             </Muted>
@@ -359,7 +380,7 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               <Button secondary onPress={() => open("reconcile", a.id)}>
                 Reconcile balance
               </Button>
-              <Button secondary onPress={() => open("deleteAccount", a.id)}>
+              <Button secondary danger onPress={() => open("deleteAccount", a.id)}>
                 Delete account
               </Button>
             </Row>
@@ -650,9 +671,11 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
   const { colors } = useAppearance();
   return (
     <Stack>
-      <Button secondary onPress={() => w.navigate("advanced-budgets")}>
-        Cycle budgets & weekly allocations
-      </Button>
+      <Row>
+        <Button secondary onPress={() => w.navigate("advanced-budgets")}>
+          Cycle budgets & weekly allocations
+        </Button>
+      </Row>
       {w.state.budgets.length ? (
         w.state.budgets.map((b) => {
           const { spent, limit, daysLeft, dailyAllowance } = basicBudgetStats(
@@ -664,16 +687,16 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
           return (
             <Card key={b.id} testID="wide-budget">
               <Row style={{ justifyContent: "space-between" }}>
-                <Heading>
+                <Heading style={{ flexGrow: 1, flexShrink: 1, flexBasis: "auto" }}>
                   {b.category}
                   {b.period === "Yearly" ? " · Yearly" : ""}
                 </Heading>
-                <Label>
+                <Label style={styles.amount}>
                   {money(spent)} /{" "}
                   {money(convert(w.state, b.limit, b.currency || "BHD"))}
                 </Label>
               </Row>
-              <Progress value={percentage} />
+              <Progress label={b.category} value={percentage} />
               <Muted>
                 {daysLeft} days left · {money(dailyAllowance)} per day available
                 {percentage >= 100
@@ -690,9 +713,15 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
                 )}{" "}
                 remaining · {Math.round(percentage)}% used
               </Muted>
-              <Button secondary onPress={() => open("deleteBudget", b.id)}>
-                Delete budget
-              </Button>
+              <Row>
+                <Button
+                  secondary
+                  danger
+                  onPress={() => open("deleteBudget", b.id)}
+                >
+                  Delete budget
+                </Button>
+              </Row>
             </Card>
           );
         })
@@ -707,7 +736,7 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
   );
 }
 export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
-  const { colors } = useAppearance();
+  const fit = useAmountFit();
   return (
     <Row style={{ alignItems: "stretch" }}>
       {w.state.goals.length ? (
@@ -715,18 +744,21 @@ export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           <Card
             key={g.id}
             testID="goal-card"
-            style={{ flexBasis: 285, flexGrow: 1 }}
+            style={{
+              flexBasis: 285,
+              flexGrow: 1,
+              flexShrink: 1,
+              minWidth: fit.cardWidth(money(g.saved, g.currency || "BHD")),
+            }}
           >
             <Muted>ON YOUR HORIZON</Muted>
             <Heading>{g.name}</Heading>
-            <Label style={{ fontSize: 27, fontWeight: "600" }}>
-              {money(g.saved, g.currency || "BHD")}
-            </Label>
+            <Amount>{money(g.saved, g.currency || "BHD")}</Amount>
             <Muted>
               of {money(g.target, g.currency || "BHD")} ·{" "}
               {Math.round((g.saved / g.target) * 100)}%
             </Muted>
-            <Progress value={(g.saved / g.target) * 100} />
+            <Progress label={g.name} value={(g.saved / g.target) * 100} />
             <Button
               secondary
               label={`Update ${g.name} progress`}
@@ -738,7 +770,7 @@ export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button secondary onPress={() => open("editGoal", g.id)}>
                 Edit goal
               </Button>
-              <Button secondary onPress={() => open("deleteGoal", g.id)}>
+              <Button secondary danger onPress={() => open("deleteGoal", g.id)}>
                 Delete goal
               </Button>
             </Row>
