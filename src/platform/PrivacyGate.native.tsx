@@ -9,6 +9,9 @@ import type * as Self from "./PrivacyGate.native.tsx";
 export default function PrivacyGate({ children }: { children?: ReactNode }) {
   usePreventScreenCapture("financial-advisor");
   const { t } = useAppearance();
+  // unlock reads the language here, because a new unlock would ask the person to unlock again.
+  const latest = useRef(t);
+  latest.current = t;
   const [unlocked, setUnlocked] = useState(false),
     [covered, setCovered] = useState(true),
     [opened, setOpened] = useState(false),
@@ -32,10 +35,10 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
         return;
       }
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: "Unlock FinancialAdvisor",
-        cancelLabel: "Cancel",
+        promptMessage: latest.current("Unlock FinancialAdvisor"),
+        cancelLabel: latest.current("Cancel"),
         disableDeviceFallback: false,
-        fallbackLabel: "Use device passcode",
+        fallbackLabel: latest.current("Use device passcode"),
       });
       if (result.success) {
         authorized.current = true;

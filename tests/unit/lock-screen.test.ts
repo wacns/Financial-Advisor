@@ -18,13 +18,27 @@ type AppearanceModule = {
   translate(value: string, language: string): string;
 };
 const show = "({ children, accessibilityLabel }) => [accessibilityLabel, children]";
+/** What the stand-ins below pass on: the lock screen's button and the texts of the phone's own prompt. */
+type Phone = { unlock(): Promise<void>; prompt: Record<string, unknown> };
+const phone: Partial<Phone> = {};
+Reflect.set(globalThis, "lockedPhone", phone);
 const stubs: Record<string, string> = {
   "react-native": `
-    export const View = ${show}, Text = ${show}, Pressable = ${show};
+    export const View = ${show}, Text = ${show};
+    export const Pressable = (props) => {
+      lockedPhone.unlock = props.onPress;
+      return (${show})(props);
+    };
     export const AppState = { currentState: "active" };
     export const StyleSheet = { create: (styles) => styles };
     export const useColorScheme = () => "light";`,
-  "expo-local-authentication": "export {};",
+  "expo-local-authentication": `
+    export const SecurityLevel = { NONE: 0 };
+    export const getEnrolledLevelAsync = async () => 1;
+    export const authenticateAsync = async (options) => {
+      lockedPhone.prompt = options;
+      return { success: true };
+    };`,
   "expo-screen-capture": "export const usePreventScreenCapture = () => {};",
 };
 let hooks: ReturnType<typeof registerHooks> | undefined;
@@ -89,4 +103,15 @@ test("what the lock screen says while and after unlocking has Arabic too", async
     "Device authentication is unavailable. Try unlocking again.",
   ])
     assert.match(translate(text, "ar"), /^[^a-z]*[\u0600-\u06ff][^a-z]*$/i, text);
+});
+
+test("the phone's own unlock prompt is in the language used last", async () => {
+  const prompt = async (language: string) => {
+    await lockScreen(language);
+    await must(phone.unlock, "unlock button")();
+    const { promptMessage, cancelLabel, fallbackLabel } = must(phone.prompt, "prompt");
+    return [promptMessage, cancelLabel, fallbackLabel];
+  };
+  assert.deepEqual(await prompt("en"), ["Unlock FinancialAdvisor", "Cancel", "Use device passcode"]);
+  assert.deepEqual(await prompt("ar"), ["فتح قفل FinancialAdvisor", "إلغاء", "استخدام رمز دخول الجهاز"]);
 });

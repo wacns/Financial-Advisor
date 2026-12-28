@@ -365,6 +365,8 @@ const ar: Record<string, string> = {
   "Sign out of workspace": "تسجيل الخروج من مساحة العمل",
   "Your workspace is locked.": "مساحة عملك مقفلة.",
   "Unlock workspace": "فتح قفل مساحة العمل",
+  "Unlock FinancialAdvisor": "فتح قفل FinancialAdvisor",
+  "Use device passcode": "استخدام رمز دخول الجهاز",
   "Unlocking…": "جارٍ فتح القفل…",
   "Unlock with your device credentials to continue.":
     "افتح القفل بالطريقة التي تفتح بها جهازك للمتابعة.",
