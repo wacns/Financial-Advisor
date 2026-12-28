@@ -117,6 +117,7 @@ export function Button({
           ? {
               backgroundColor: hovered ? colors.soft : "transparent",
               borderColor: "transparent",
+              minWidth: 44,
               paddingHorizontal: 8,
             }
           : secondary
