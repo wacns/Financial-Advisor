@@ -18,6 +18,7 @@ import type {
 } from "./sharedAccounts.ts";
 import type { FieldOption, FormField, FormSpec } from "./enhancementForms.ts";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -394,9 +395,9 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
                 {account.archived ? " · Archived" : ""}
               </Muted>
             </Row>
-            <Label style={{ fontSize: 30, fontWeight: "700" }}>
+            <Amount>
               {money(Number(account.balance), account.currency)}
-            </Label>
+            </Amount>
             <Row>
               {canWrite ? (
                 <Button

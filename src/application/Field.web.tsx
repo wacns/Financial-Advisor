@@ -29,7 +29,7 @@ export default function Field({
         fontSize: 13,
         fontWeight: 600,
         color: colors.ink,
-        minWidth: 0,
+        minWidth: 130,
         flex: 1,
       }}
     >
@@ -43,12 +43,15 @@ export default function Field({
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
           style={{
-            padding: 12,
+            // iPhones zoom the page in on a smaller font when the field is tapped.
+            fontSize: 16,
+            fontWeight: 400,
+            padding: "9px 12px",
             borderRadius: 9,
             minHeight: 44,
             background: colors.white,
             color: colors.ink,
-            border: `1px solid ${colors.line}`,
+            border: `1px solid ${colors.field}`,
           }}
         >
           {must(options, "select options").map((option) => {
@@ -73,13 +76,15 @@ export default function Field({
           onChange={(e) => onChange(e.target.value)}
           rows={8}
           style={{
+            fontSize: 16,
+            fontWeight: 400,
             padding: 12,
             borderRadius: 9,
             width: "100%",
             boxSizing: "border-box",
             background: colors.white,
             color: colors.ink,
-            border: `1px solid ${colors.line}`,
+            border: `1px solid ${colors.field}`,
           }}
         />
       ) : (
@@ -103,9 +108,10 @@ export default function Field({
           style={{
             width: "100%",
             minWidth: 0,
-            border: `1px solid ${colors.line}`,
+            border: `1px solid ${colors.field}`,
             borderRadius: 9,
-            padding: 12,
+            fontSize: 16,
+            padding: "9px 12px",
             minHeight: 44,
             background: colors.white,
             color: colors.ink,

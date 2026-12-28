@@ -2,7 +2,16 @@ import { requestJSON } from "../platform/http.ts";
 import React, { useState } from "react";
 import { Linking } from "react-native";
 import Field from "./Field";
-import { Button, Card, Heading, Label, Muted, Row, Stack } from "./ui.tsx";
+import {
+  Amount,
+  Button,
+  Card,
+  Heading,
+  Label,
+  Muted,
+  Row,
+  Stack,
+} from "./ui.tsx";
 import { currencyCodes, convert } from "../domain/model.ts";
 import { exchangeSnapshot } from "../domain/currency-tools.ts";
 import { formatMoney as money, bahrainDate } from "../locale.ts";
@@ -98,10 +107,8 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
         {conversionError ? (
           <Muted>{conversionError}</Muted>
         ) : (
-          <Label style={{ fontSize: 30, fontWeight: "600" }}>
-            {/* Number() turns a missing result into NaN, as formatting undefined did. */}
-            {money(Number(result), to)}
-          </Label>
+          // Number() turns a missing result into NaN, as formatting undefined did.
+          <Amount>{money(Number(result), to)}</Amount>
         )}
         <Muted>
           Uses your saved BHD-per-unit rates. Calculations do not post

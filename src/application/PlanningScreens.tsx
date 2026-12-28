@@ -2,6 +2,7 @@ import { useAppearance } from "./appearance.tsx";
 import React, { useState } from "react";
 import { View, Pressable } from "react-native";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -11,6 +12,8 @@ import {
   Row,
   Stack,
   Progress,
+  styles,
+  useAmountFit,
 } from "./ui.tsx";
 import Field from "./Field";
 import {
@@ -69,9 +72,9 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
                   {r.frequency} · {r.type} · {r.category}
                 </Muted>
               </View>
-              <Label style={{ fontSize: 24, fontWeight: "600" }}>
+              <Amount size={24}>
                 {money(r.amount, r.currency || "BHD")}
-              </Label>
+              </Amount>
             </Row>
             <Row>
               <Button
@@ -117,7 +120,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
   );
 }
 export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
-  const { colors } = useAppearance();
+  const fit = useAmountFit();
   return (
     <Stack>
       <Row style={{ alignItems: "stretch" }}>
@@ -125,19 +128,21 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           <Card
             key={d.id}
             testID="debt-card"
-            style={{ flexGrow: 1, flexBasis: 290 }}
+            style={{
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: 290,
+              minWidth: fit.cardWidth(money(d.balance, d.currency || "BHD")),
+            }}
           >
             <Muted>
               {d.direction === "lent" ? "Money lent · " : "Money borrowed · "}
               {d.lender || "DEBT TRACKER"}
             </Muted>
             <Heading>{d.name}</Heading>
-            <Label
-              testID="plan-big-number"
-              style={{ fontSize: 30, fontWeight: "600" }}
-            >
+            <Amount testID="plan-big-number">
               {money(d.balance, d.currency || "BHD")}
-            </Label>
+            </Amount>
             <Muted>
               outstanding · {money(d.installment, d.currency || "BHD")} planned
               monthly
@@ -203,12 +208,9 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               <Heading>{p.name}</Heading>
               <Muted>{p.archived ? "Archived" : "In progress"}</Muted>
             </Row>
-            <Label
-              testID="plan-big-number"
-              style={{ fontSize: 29, fontWeight: "600" }}
-            >
+            <Amount testID="plan-big-number">
               {money(spent, p.currency || "BHD")}
-            </Label>
+            </Amount>
             <Muted>
               of {money(p.budget, p.currency || "BHD")} ·{" "}
               {money(
@@ -339,7 +341,8 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
                   alignItems: "center",
                   justifyContent: "center",
                   borderRadius: 8,
-                  backgroundColor: value === date ? colors.ink : "transparent",
+                  backgroundColor:
+                    value === date ? colors.primary : "transparent",
                   borderWidth: 1,
                   borderColor: colors.line,
                   gap: 4,
@@ -347,7 +350,7 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
               >
                 <Label
                   style={{
-                    color: value === date ? "white" : colors.ink,
+                    color: value === date ? colors.onPrimary : colors.ink,
                     fontWeight: "600",
                   }}
                 >
@@ -399,7 +402,9 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
                     · {entry.type}
                   </Muted>
                 </View>
-                <Label>{money(entry.amount, entry.currency)}</Label>
+                <Label style={styles.amount}>
+                  {money(entry.amount, entry.currency)}
+                </Label>
               </Row>
               {entry.actionable ? (
                 <Button

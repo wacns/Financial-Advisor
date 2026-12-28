@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View } from "react-native";
 import Field from "./Field";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -229,7 +230,7 @@ function Plans({
   );
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "stretch" }}>
         <Stat
           title={
             isInstallment
@@ -317,12 +318,12 @@ function Plans({
                   </Muted>
                   <Heading>{p.name}</Heading>
                 </View>
-                <Label style={{ fontSize: 25, fontWeight: "600" }}>
+                <Amount size={24}>
                   {money(
                     ref.kind === "installment" ? ref.plan.total : ref.plan.amount,
                     p.currency,
                   )}
-                </Label>
+                </Amount>
               </Row>
               {ref.kind === "installment" ? (
                 <>

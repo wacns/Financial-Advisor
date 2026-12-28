@@ -1,6 +1,7 @@
 import { AccountChoices } from "./OrganizingScreens.tsx";
 import React, { useState } from "react";
 import { View, Image, Platform } from "react-native";
+import { useAppearance } from "./appearance.tsx";
 import {
   Card,
   Stack,
@@ -122,7 +123,7 @@ function CycleDetails({
         <Muted>
           {b.from} → {b.to} · {b.currency}
         </Muted>
-        <Row>
+        <Row style={{ alignItems: "stretch" }}>
           <Stat title="SPENT" value={money(stats.spent, b.currency)} />
           <Stat title="REMAINING" value={money(stats.remaining, b.currency)} />
           <Stat
@@ -242,6 +243,7 @@ function CycleDetails({
   );
 }
 export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const { colors } = useAppearance();
   return (
     <Stack>
       <Button onPress={() => open("category")}>New category</Button>
@@ -251,37 +253,53 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
           Parent category totals include their subcategories. Renaming updates
           linked records.
         </Muted>
-        {categoryPaths(w.state).map((path) => (
-          <Row key={path} style={{ justifyContent: "space-between" }}>
-            <Label
+        {categoryPaths(w.state).map((path) => {
+          const look = w.state.settings.categoryStyles?.find(
+            (style) => style.path === path,
+          );
+          return (
+            <Row
+              key={path}
               style={{
-                flex: 1,
-                color: w.state.settings.categoryStyles?.find(
-                  (style) => style.path === path,
-                )?.color,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderColor: colors.line,
               }}
             >
-              {w.state.settings.categoryStyles?.find(
-                (style) => style.path === path,
-              )?.icon || "◇"}{" "}
-              {path}
-            </Label>
-            <Button
-              secondary
-              label={`Rename ${path}`}
-              onPress={() => open("category", path)}
-            >
-              Rename
-            </Button>
-            <Button
-              secondary
-              label={`Delete ${path}`}
-              onPress={() => open("deleteCategory", path)}
-            >
-              Delete
-            </Button>
-          </Row>
-        ))}
+              {look?.color ? (
+                <View
+                  style={{
+                    width: 14,
+                    height: 14,
+                    borderRadius: 7,
+                    borderWidth: 1,
+                    borderColor: colors.field,
+                    backgroundColor: look.color,
+                  }}
+                />
+              ) : null}
+              <Label style={{ flex: 1, minWidth: 90 }}>
+                {look?.icon || "◇"} {path}
+              </Label>
+              <Row>
+                <Button
+                  secondary
+                  label={`Rename ${path}`}
+                  onPress={() => open("category", path)}
+                >
+                  Rename
+                </Button>
+                <Button
+                  secondary
+                  label={`Delete ${path}`}
+                  onPress={() => open("deleteCategory", path)}
+                >
+                  Delete
+                </Button>
+              </Row>
+            </Row>
+          );
+        })}
       </Card>
     </Stack>
   );
@@ -331,7 +349,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
   const f = recurringForecast(w.state);
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "stretch" }}>
         <Stat title="REGULAR INCOME" value={money(f.income)} />
         <Stat title="COMMITMENTS" value={money(f.expenses)} />
         <Stat

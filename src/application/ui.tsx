@@ -1,6 +1,13 @@
 import React from "react";
 import type { ReactNode } from "react";
-import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import type { StyleProp, TextProps, TextStyle, ViewStyle } from "react-native";
 import {
   useAppearance,
@@ -242,6 +249,58 @@ export function Progress({ value }: { value?: number }) {
     </View>
   );
 }
+/** The most room an amount can need on one line, in any of the fonts the app falls back to. */
+const amountWidth = (text: string, size: number) =>
+  [...text].reduce(
+    (width, letter) =>
+      width +
+      size * (/[\d٠-٩+−-]/.test(letter) ? 0.64 : /[\s.,٫٬]/.test(letter) ? 0.3 : 0.75),
+    0,
+  );
+/**
+ * Room for amounts, which must never wrap in the middle of a number: a card is at least as wide as
+ * its amount, and an amount too long for the whole page gets smaller instead.
+ */
+export function useAmountFit() {
+  const { width, fontScale } = useWindowDimensions();
+  // Page padding, and the scroll bar of a desktop browser.
+  const page = width - 36 - (Platform.OS === "web" ? 17 : 0);
+  return {
+    page,
+    cardWidth: (text: string, size = styles.number.fontSize) =>
+      Math.min(page, Math.ceil(amountWidth(text, size * fontScale)) + 48),
+    fontSize: (text: string, size = styles.number.fontSize) =>
+      Math.min(
+        size,
+        Math.floor((size * (page - 48)) / amountWidth(text, size * fontScale)),
+      ),
+  };
+}
+export function Amount({
+  children,
+  size,
+  style,
+  testID,
+}: {
+  children: string;
+  size?: number;
+  style?: StyleProp<TextStyle>;
+  testID?: string;
+}) {
+  const fontSize = useAmountFit().fontSize(children, size);
+  return (
+    <Label
+      testID={testID}
+      style={[
+        styles.number,
+        { fontSize, lineHeight: Math.round(fontSize * 1.35) },
+        style,
+      ]}
+    >
+      {children}
+    </Label>
+  );
+}
 export function Stat({
   title,
   value,
@@ -255,29 +314,35 @@ export function Stat({
   dark?: boolean;
   testID?: string;
 }) {
-  const { colors, language, t } = useAppearance();
+  const { colors } = useAppearance();
+  const fit = useAmountFit(),
+    text = typeof value === "number" ? String(value) : value;
   return (
     <Card
       testID={testID}
       style={[
-        { flex: 1, minWidth: 185 },
+        {
+          flex: 1,
+          minWidth: Math.max(
+            185,
+            typeof text === "string" ? fit.cardWidth(text) : 0,
+          ),
+        },
         dark && {
           backgroundColor: colors.primary,
           borderColor: colors.primary,
         },
       ]}
     >
-      <Muted style={dark && { color: "#b7c9bd" }}>{title}</Muted>
-      <Label
-        style={[
-          styles.number,
-          { color: colors.ink },
-          dark && { color: "white" },
-        ]}
-      >
-        {value}
-      </Label>
-      <Muted style={dark && { color: "#c0d0c6" }}>{note}</Muted>
+      <Muted style={dark && { color: colors.onPrimaryMuted }}>{title}</Muted>
+      {typeof text === "string" ? (
+        <Amount style={dark && { color: colors.onPrimary }}>{text}</Amount>
+      ) : (
+        <Label style={[styles.number, dark && { color: colors.onPrimary }]}>
+          {text}
+        </Label>
+      )}
+      <Muted style={dark && { color: colors.onPrimaryMuted }}>{note}</Muted>
     </Card>
   );
 }
@@ -332,7 +397,10 @@ export const styles = StyleSheet.create({
     lineHeight: 39,
     fontWeight: "600",
     letterSpacing: -0.8,
+    fontVariant: ["tabular-nums"],
   },
+  /** An amount in running text or a list, whose digits line up with the ones above and below. */
+  amount: { fontVariant: ["tabular-nums"] },
   track: {
     height: 7,
     borderRadius: 8,
