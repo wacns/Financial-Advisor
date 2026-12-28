@@ -3,10 +3,12 @@ import { AppState, View, Text, Pressable, StyleSheet } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import type { ReactNode } from "react";
+import { useAppearance } from "../application/appearance.tsx";
 import type { PrivacyGateModule, Satisfies } from "./contracts.ts";
 import type * as Self from "./PrivacyGate.native.tsx";
 export default function PrivacyGate({ children }: { children?: ReactNode }) {
   usePreventScreenCapture("financial-advisor");
+  const { t } = useAppearance();
   const [unlocked, setUnlocked] = useState(false),
     [covered, setCovered] = useState(true),
     [opened, setOpened] = useState(false),
@@ -86,21 +88,21 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
       {covered || !unlocked ? (
         <View style={styles.cover}>
           <Text style={styles.title}>FinancialAdvisor</Text>
-          <Text style={styles.text}>Your workspace is locked.</Text>
+          <Text style={styles.text}>{t("Your workspace is locked.")}</Text>
           {error ? (
             <Text accessibilityRole="alert" style={styles.text}>
-              {error}
+              {t(error)}
             </Text>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Unlock workspace"
+            accessibilityLabel={t("Unlock workspace")}
             disabled={busy}
             onPress={unlock}
             style={styles.button}
           >
             <Text style={styles.text}>
-              {busy ? "Unlocking…" : "Unlock workspace"}
+              {t(busy ? "Unlocking…" : "Unlock workspace")}
             </Text>
           </Pressable>
         </View>
