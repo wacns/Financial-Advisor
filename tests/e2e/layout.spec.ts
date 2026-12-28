@@ -267,7 +267,7 @@ test("Arabic pages are mirrored once", async ({ page }) => {
     buttons = await box(row.locator(":scope > *").nth(2));
   expect(name.x).toBeGreaterThan(amount.x);
   expect(amount.x).toBeGreaterThan(buttons.x);
-  const sidebar = await box(page.getByLabel("Workspace navigation"));
+  const sidebar = await box(page.getByLabel("التنقل في مساحة العمل"));
   expect(sidebar.x).toBeGreaterThan(name.x);
   await page.goto("/#/demo/calendar");
   const previous = page.getByRole("button", { name: "الشهر السابق" }),
@@ -319,7 +319,7 @@ test("Arabic text puts where something starts to the right of where it ends", as
   expect(must(source, "source").x).toBeGreaterThan(must(target, "target").x);
 
   await page.goto("/#/demo/insights");
-  const range = page.getByText(/end exclusive/);
+  const range = page.getByTestId("report-range");
   await expect(range).toBeVisible();
   const dates = (await range.innerText()).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
   expect(dates).toHaveLength(2);

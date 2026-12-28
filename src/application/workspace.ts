@@ -26,6 +26,7 @@ import type {
 } from "../planning.ts";
 import { toFils } from "../locale.ts";
 import { checkedLater } from "../guards.ts";
+import { say } from "../sentences.ts";
 import type { Account, Budget, Transaction, Workspace } from "../domain/types.ts";
 /**
  * Everything an entry form can submit. Each entry kind reads its own fields; values are
@@ -55,7 +56,9 @@ const nonnegative = (value: unknown) => {
 function name(value: unknown, max = 80): string {
   const text = String(value || "").trim();
   if (!text || text.length > max)
-    throw Error(`Enter a name between 1 and ${max} characters.`);
+    throw Error(
+      say("Enter a name between 1 and {limit} characters.", { limit: max }),
+    );
   return text;
 }
 // Both clients use exactly the same mutations. Clone before validation so failed

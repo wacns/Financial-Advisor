@@ -30,6 +30,7 @@ import { reportRange, reportData } from "../domain/reports.ts";
 import { parseReceipt } from "../domain/receipt.ts";
 import { convert, recordValue } from "../domain/model.ts";
 import { formatMoney as money, bahrainDate, formatDate } from "../locale.ts";
+import { asTyped, categoryName, fixed, listed, say } from "../sentences.ts";
 import { exportFile, native } from "../platform/runtime";
 import {
   pickFile,
@@ -93,7 +94,7 @@ export function AdvancedBudgets({ workspace: w, open }: Pick<ScreenProps, "works
         {savings.map((r) => (
           <Row key={r.key} style={{ justifyContent: "space-between" }}>
             <Muted>
-              {r.key} · {r.name}
+              {r.key} · {asTyped(r.name)}
             </Muted>
             <Label>{money(r.amount)}</Label>
           </Row>
@@ -111,7 +112,7 @@ function CycleDetails({
   budget: b,
   open,
 }: Pick<ScreenProps, "workspace" | "open"> & { budget: CycleBudget }) {
-  const { language } = useAppearance();
+  const { language, t: translate } = useAppearance();
   const stats = budgetStats(w.state, b),
     [drill, setDrill] = useState("");
   const covered = stats.rows
@@ -121,7 +122,7 @@ function CycleDetails({
   return (
     <Stack>
       <Card>
-        <Heading>{b.name}</Heading>
+        <Heading>{asTyped(b.name)}</Heading>
         <Muted>
           {fromTo(language, b.from, b.to)} · {b.currency}
         </Muted>
@@ -139,7 +140,9 @@ function CycleDetails({
           />
         </Row>
         <Progress value={stats.percent} />
-        <Label>Daily room: {money(stats.daily, b.currency)}</Label>
+        <Label>
+          {say("Daily room: {amount}", { amount: money(stats.daily, b.currency) })}
+        </Label>
         <Muted>
           Projection follows recorded spending pace. Future transactions are
           excluded.
@@ -149,7 +152,7 @@ function CycleDetails({
           <View key={i} style={{ gap: 6 }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Label>
-                Week {i + 1} · {week.from}
+                {say("Week {number} · {date}", { number: i + 1, date: week.from })}
               </Label>
               <Muted>
                 {money(week.spent, b.currency)} /{" "}
@@ -177,7 +180,7 @@ function CycleDetails({
           return (
             <View key={c.id} style={{ gap: 9, paddingVertical: 12 }}>
               <Row style={{ justifyContent: "space-between" }}>
-                <Heading>{c.name}</Heading>
+                <Heading>{asTyped(c.name)}</Heading>
                 <Label>
                   {money(value.spent, b.currency)} /{" "}
                   {money(c.limit, b.currency)}
@@ -185,8 +188,12 @@ function CycleDetails({
               </Row>
               <Progress value={value.percent} />
               <Muted>
-                Included: {c.include.join(", ") || "All"} · Excluded:{" "}
-                {c.exclude.join(", ") || "None"}
+                {say("Included: {included} · Excluded: {excluded}", {
+                  included:
+                    listed(c.include.map(categoryName)) || translate("All"),
+                  excluded:
+                    listed(c.exclude.map(categoryName)) || translate("None"),
+                })}
               </Muted>
               <Row>
                 <Button
@@ -214,7 +221,7 @@ function CycleDetails({
               {drill === c.id
                 ? value.rows.map((t) => (
                     <Label key={t.id}>
-                      {t.date} · {t.name} ·{" "}
+                      {t.date} · {asTyped(t.name)} ·{" "}
                       {money(recordValue(w.state, t, b.currency), b.currency)}
                     </Label>
                   ))
@@ -223,19 +230,25 @@ function CycleDetails({
           );
         })}
         <Label>
-          Allocated:{" "}
-          {money(
-            b.children.reduce((n, c) => n + c.limit, 0),
-            b.currency,
-          )}
+          {say("Allocated: {amount}", {
+            amount: money(
+              b.children.reduce((n, c) => n + c.limit, 0),
+              b.currency,
+            ),
+          })}
         </Label>
-        <Label>Covered recorded spending: {money(covered, b.currency)}</Label>
+        <Label>
+          {say("Covered recorded spending: {amount}", {
+            amount: money(covered, b.currency),
+          })}
+        </Label>
         <Muted>
-          Unallocated budget:{" "}
-          {money(
-            b.limit - b.children.reduce((n, c) => n + c.limit, 0),
-            b.currency,
-          )}
+          {say("Unallocated budget: {amount}", {
+            amount: money(
+              b.limit - b.children.reduce((n, c) => n + c.limit, 0),
+              b.currency,
+            ),
+          })}
         </Muted>
       </Card>
       <Card>
@@ -289,12 +302,12 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
                 />
               ) : null}
               <Label style={{ flex: 1, minWidth: 90 }}>
-                {look?.icon || "◇"} {path}
+                {look?.icon || "◇"} {categoryName(path)}
               </Label>
               <Row>
                 <Button
                   secondary
-                  label={`Rename ${path}`}
+                  label={say("Rename {name}", { name: categoryName(path) })}
                   onPress={() => open("category", path)}
                 >
                   Rename
@@ -302,7 +315,7 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
                 <Button
                   secondary
                   danger
-                  label={`Delete ${path}`}
+                  label={say("Delete {name}", { name: categoryName(path) })}
                   onPress={() => open("deleteCategory", path)}
                 >
                   Delete
@@ -325,10 +338,10 @@ export function Templates({ workspace: w, open }: Pick<ScreenProps, "workspace" 
       {w.state.templates.length ? (
         w.state.templates.map((t) => (
           <Card key={t.id}>
-            <Heading>{t.name}</Heading>
+            <Heading>{asTyped(t.name)}</Heading>
             <Muted>
-              {t.record.type} · {t.record.category} ·{" "}
-              {(t.record.labels || []).join(", ")}
+              {t.record.type} · {categoryName(t.record.category)} ·{" "}
+              {listed((t.record.labels || []).map(asTyped))}
             </Muted>
             <Row>
               <Button
@@ -375,7 +388,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
         <Heading>Income committed</Heading>
         <Label>
           {f.income
-            ? `${f.percent.toFixed(1)}%`
+            ? say("{percent}%", { percent: fixed(f.percent, 1) })
             : "Add recurring income to calculate"}
         </Label>
         <Progress label="Income committed" value={f.percent} />
@@ -387,7 +400,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
         {f.rows.map((r) => (
           <Row key={r.id} style={{ justifyContent: "space-between" }}>
             <View style={{ flex: 1 }}>
-              <Label>{r.name}</Label>
+              <Label>{asTyped(r.name)}</Label>
               <Muted>
                 {r.type} · {r.frequency}
               </Muted>
@@ -448,8 +461,8 @@ export function Salary({ workspace: w, open, month }: Pick<ScreenProps, "workspa
           schedules.map((r) => (
             <Row key={r.id} style={{ justifyContent: "space-between" }}>
               <View>
-                <Heading>{r.name}</Heading>
-                <Muted>Next due: {r.nextDue}</Muted>
+                <Heading>{asTyped(r.name)}</Heading>
+                <Muted>{say("Next due: {date}", { date: r.nextDue })}</Muted>
               </View>
               <Button
                 disabled={r.paused}
@@ -470,7 +483,7 @@ export function Salary({ workspace: w, open, month }: Pick<ScreenProps, "workspa
         {rows.map((t) => (
           <Row key={t.id} style={{ justifyContent: "space-between" }}>
             <Label>
-              {t.date} · {t.name}
+              {t.date} · {asTyped(t.name)}
             </Label>
             <Label>{money(recordValue(w.state, t))}</Label>
           </Row>
@@ -483,7 +496,7 @@ export function Salary({ workspace: w, open, month }: Pick<ScreenProps, "workspa
             <Row key={t.id} style={{ justifyContent: "space-between" }}>
               <View style={{ flex: 1 }}>
                 <Label>
-                  {t.date} · {t.name}
+                  {t.date} · {asTyped(t.name)}
                 </Label>
                 <Muted>{t.salaryMonth || "Not assigned to salary month"}</Muted>
               </View>
@@ -533,20 +546,21 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
         rows.map((r) => (
           <Card key={r.id}>
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{r.name}</Heading>
+              <Heading>{asTyped(r.name)}</Heading>
               <Label>{label(r)}</Label>
             </Row>
             <Muted>
-              {r.brand} · {r.category} · {r.retailer}
+              {asTyped(r.brand ?? "")} · {categoryName(r.category ?? "")} ·{" "}
+              {asTyped(r.retailer ?? "")}
             </Muted>
-            <Label>Serial: {r.serial || "—"}</Label>
+            <Label>{say("Serial: {serial}", { serial: r.serial || "—" })}</Label>
             <Label>
               {fromTo(language, r.purchased, r.expires)}
             </Label>
-            <Muted>{r.notes}</Muted>
+            <Muted>{asTyped(r.notes ?? "")}</Muted>
             {r.receipt ? (
               <Image
-                accessibilityLabel={`Receipt for ${r.name}`}
+                accessibilityLabel={say("Receipt for {name}", { name: r.name })}
                 source={{ uri: r.receipt }}
                 style={{ width: "100%", height: 180, resizeMode: "contain" }}
               />
@@ -683,7 +697,10 @@ export function DataTools({ workspace: w }: Pick<ScreenProps, "workspace">) {
       const result = importCSV(w.state, csv, account);
       await w.replace(result.state);
       w.setMessage(
-        `${result.added} records imported; ${result.skipped} duplicates skipped.`,
+        say("{added} records imported; {skipped} duplicates skipped.", {
+          added: result.added,
+          skipped: result.skipped,
+        }),
       );
       setCSV("");
     } catch (e) {
@@ -737,7 +754,11 @@ export function DataTools({ workspace: w }: Pick<ScreenProps, "workspace">) {
                 {key}: {preview[key].length}
               </Label>
             ))}
-            <Label>Reporting currency: {preview.settings.base}</Label>
+            <Label>
+              {say("Reporting currency: {currency}", {
+                currency: preview.settings.base,
+              })}
+            </Label>
             <Row>
               <Button disabled={busy} onPress={restore}>
                 Replace workspace with this backup
@@ -805,6 +826,12 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
   } catch (e) {
     error = errorMessage(e);
   }
+  const groupName = (name: string) =>
+    group === "category" || group === "parent"
+      ? categoryName(name)
+      : name === "No contact" || name === "Unlabeled"
+        ? name
+        : asTyped(name);
   return (
     <Card>
       <Heading>Flexible reports & drill-down</Heading>
@@ -856,7 +883,7 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
         onChange={setAccount}
         options={[
           { value: "all", label: "All accounts" },
-          ...w.state.accounts.map((a) => ({ value: a.id, label: a.name })),
+          ...w.state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
         ]}
       />
       <AccountChoices
@@ -880,17 +907,21 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
         <Label accessibilityRole="alert">{error}</Label>
       ) : (
         <>
-          <Muted>
-            {fromTo(
-              language,
-              must(range, "report range").from,
-              must(range, "report range").until,
-            )}{" "}
-            (end exclusive)
+          <Muted testID="report-range">
+            {say("{range} (end exclusive)", {
+              range: fromTo(
+                language,
+                must(range, "report range").from,
+                must(range, "report range").until,
+              ),
+            })}
           </Muted>
           <Label>
-            Income {money(must(data, "report").income)} · Expenses {money(must(data, "report").expenses)} · Net{" "}
-            {money(must(data, "report").net)}
+            {say("Income {income} · Expenses {expenses} · Net {net}", {
+              income: money(must(data, "report").income),
+              expenses: money(must(data, "report").expenses),
+              net: money(must(data, "report").net),
+            })}
           </Label>
           {must(data, "report").groups.map((g) => (
             <View key={g.name} style={{ gap: 5, paddingVertical: 7 }}>
@@ -899,7 +930,7 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
                   secondary
                   onPress={() => setDrill(drill === g.name ? "" : g.name)}
                 >
-                  {g.name}
+                  {groupName(g.name ?? "")}
                 </Button>
                 <Label>{money(g.amount)}</Label>
               </Row>
@@ -935,7 +966,7 @@ export function CustomReports({ workspace: w, month, open }: Pick<ScreenProps, "
                         style={{ justifyContent: "space-between" }}
                       >
                         <Label style={{ flex: 1 }}>
-                          {t.date} · {t.name} · {money(recordValue(w.state, t))}
+                          {t.date} · {asTyped(t.name)} · {money(recordValue(w.state, t))}
                         </Label>
                         <Button
                           secondary
@@ -973,7 +1004,9 @@ export function ExtendedSettings({ workspace: w, open }: Pick<ScreenProps, "work
           {w.state.settings.theme} · {w.state.settings.base}
         </Label>
         <Label>
-          Reporting cycle starts on day {w.state.settings.cycleStartDay}
+          {say("Reporting cycle starts on day {day}", {
+            day: w.state.settings.cycleStartDay,
+          })}
         </Label>
         <Row>
           <Button secondary onPress={() => open("preferences")}>

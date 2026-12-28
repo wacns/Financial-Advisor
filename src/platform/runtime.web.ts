@@ -1,5 +1,6 @@
 import { finishAuthRedirect, startGoogleSignIn, startChatGPTSignIn, NATIVE_AUTH_REDIRECT } from "../auth.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { say } from "../sentences.ts";
 import type { Messaging, Preferences } from "../notifications.ts";
 import type { Runtime, Satisfies } from "./contracts.ts";
 import type * as Self from "./runtime.web.ts";
@@ -75,7 +76,7 @@ export async function exportFile(content: string, type: string, name: string): P
 }
 export async function confirmReset(): Promise<boolean> {
   return window.confirm(
-    "Reset all demo changes and restore the sample workspace?",
+    say("Reset all demo changes and restore the sample workspace?"),
   );
 }
 // Compile-time check that this module matches the runtime contract.

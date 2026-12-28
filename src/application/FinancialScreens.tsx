@@ -26,6 +26,7 @@ import {
   monthTransactions,
 } from "../finance.ts";
 import { formatMoney as money, formatDate, toFils } from "../locale.ts";
+import { asTyped, categoryName, fixed, say } from "../sentences.ts";
 import { upcomingPayments, dueStatus } from "../planning.ts";
 import { budgetHealth, shiftMonth } from "../reports.ts";
 import TrendChart from "./TrendChart.tsx";
@@ -51,9 +52,11 @@ export function TransactionList({
   open?: OpenForm;
   onPin?: (id: string) => void;
 }) {
-  const { colors, language } = useAppearance();
-  const accountName = (id?: string) =>
-    state.accounts.find((a) => a.id === id)?.name || "Account";
+  const { colors, language, t: translate } = useAppearance();
+  const accountName = (id?: string) => {
+    const name = state.accounts.find((a) => a.id === id)?.name;
+    return name ? asTyped(name) : translate("Account");
+  };
   if (!transactions.length)
     return <Empty>No transactions match this view.</Empty>;
   return (
@@ -73,10 +76,10 @@ export function TransactionList({
           <View style={{ flex: 1, minWidth: 90, gap: 2 }}>
             <Label style={{ fontWeight: "600" }}>
               {t.pinned ? "★ " : ""}
-              {t.name}
+              {asTyped(t.name)}
             </Label>
             <Muted>
-              {formatDate(t.date)} · {t.category}
+              {formatDate(t.date)} · {categoryName(t.category)}
             </Muted>
             <Muted>
               {t.type === "transfer"
@@ -85,13 +88,17 @@ export function TransactionList({
             </Muted>
             {t.payeeId ? (
               <Muted>
-                {state.payees?.find((p) => p.id === t.payeeId)?.name}
+                {asTyped(state.payees?.find((p) => p.id === t.payeeId)?.name ?? "")}
               </Muted>
             ) : null}
-            {t.labels?.length ? <Muted>{t.labels.join(" · ")}</Muted> : null}
-            {t.location ? <Muted>{t.location}</Muted> : null}
+            {t.labels?.length ? (
+              <Muted>{t.labels.map(asTyped).join(" · ")}</Muted>
+            ) : null}
+            {t.location ? <Muted>{asTyped(t.location)}</Muted> : null}
             {(t.rewardPoints ?? 0) > 0 ? (
-              <Muted>{t.rewardPoints} reward points</Muted>
+              <Muted>
+                {say("{count} reward points", { count: t.rewardPoints ?? 0 })}
+              </Muted>
             ) : null}
           </View>
           <Label
@@ -118,7 +125,7 @@ export function TransactionList({
               {onPin ? (
                 <Button
                   quiet
-                  label={`${t.pinned ? "Unpin" : "Pin"} ${t.name}`}
+                  label={say(t.pinned ? "Unpin {name}" : "Pin {name}", { name: t.name })}
                   onPress={() => onPin(t.id)}
                 >
                   {t.pinned ? "Unpin" : "Pin"}
@@ -126,14 +133,14 @@ export function TransactionList({
               ) : null}
               <Button
                 quiet
-                label={`Edit ${t.name}`}
+                label={say("Edit {name}", { name: t.name })}
                 onPress={() => open("editTransaction", t.id)}
               >
                 Edit
               </Button>
               <Button
                 quiet
-                label={`Copy ${t.name}`}
+                label={say("Copy {name}", { name: t.name })}
                 onPress={() =>
                   open(
                     t.type === "transfer" ? "transfer" : "transaction",
@@ -146,7 +153,7 @@ export function TransactionList({
               </Button>
               <Button
                 quiet
-                label={`Template ${t.name}`}
+                label={say("Template {name}", { name: t.name })}
                 onPress={() => open("template", null, { transactionId: t.id })}
               >
                 Template
@@ -154,7 +161,7 @@ export function TransactionList({
               <Button
                 quiet
                 danger
-                label={`Delete ${t.name}`}
+                label={say("Delete {name}", { name: t.name })}
                 onPress={() => open("deleteTransaction", t.id)}
               >
                 Delete
@@ -214,7 +221,11 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
             title="SAVINGS RATE"
             value={
               totals.income
-                ? `${Math.round(((totals.income - totals.expenses) / totals.income) * 100)}%`
+                ? say("{percent}%", {
+                    percent: Math.round(
+                      ((totals.income - totals.expenses) / totals.income) * 100,
+                    ),
+                  })
                 : "—"
             }
             note="Income left after spending"
@@ -226,19 +237,36 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
           <Muted>YOUR FINANCIAL PULSE</Muted>
           <Heading>A little perspective goes a long way.</Heading>
           <Label>
-            Net this month:{" "}
-            {money((toFils(totals.income) - toFils(totals.expenses)) / 1000)}
+            {say("Net this month: {amount}", {
+              amount: money((toFils(totals.income) - toFils(totals.expenses)) / 1000),
+            })}
           </Label>
-          <Label>Budget remaining: {money(health.remaining)}</Label>
+          <Label>
+            {say("Budget remaining: {amount}", { amount: money(health.remaining) })}
+          </Label>
           <Muted>
             {change === null
               ? "No spending baseline in the previous month."
-              : `${Math.abs(change)}% ${change <= 0 ? "less" : "more"} spending than the previous month.`}
+              : say(
+                  change <= 0
+                    ? "{percent}% less spending than the previous month."
+                    : "{percent}% more spending than the previous month.",
+                  { percent: Math.abs(change) },
+                )}
           </Muted>
-          <Label>{money(planned)} in next scheduled payments this month</Label>
+          <Label>
+            {say("{amount} in next scheduled payments this month", {
+              amount: money(planned),
+            })}
+          </Label>
           <Muted>
             {health.exceeded
-              ? `${health.exceeded} ${health.exceeded === 1 ? "category is" : "categories are"} over budget.`
+              ? say(
+                  health.exceeded === 1
+                    ? "{count} category is over budget."
+                    : "{count} categories are over budget.",
+                  { count: health.exceeded },
+                )
               : "Your everyday plans, in view."}
           </Muted>
         </Card>
@@ -256,7 +284,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
                 style={{ justifyContent: "space-between" }}
               >
                 <View style={{ flex: 1 }}>
-                  <Label>{r.name}</Label>
+                  <Label>{asTyped(r.name)}</Label>
                   <Muted>
                     {dueStatus(r.nextDue)} · {formatDate(r.nextDue)}
                   </Muted>
@@ -287,7 +315,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
           <Heading>Your accounts</Heading>
           {state.accounts.map((a) => (
             <Row key={a.id} style={{ justifyContent: "space-between" }}>
-              <Label style={{ flex: 1 }}>{a.name}</Label>
+              <Label style={{ flex: 1 }}>{asTyped(a.name)}</Label>
               <Label>{money(a.balance, a.currency || "BHD")}</Label>
             </Row>
           ))}
@@ -300,10 +328,12 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
           {state.goals.slice(0, 3).map((g) => (
             <Stack key={g.id} style={{ gap: 7 }}>
               <Row style={{ justifyContent: "space-between" }}>
-                <Label>{g.name}</Label>
-                <Muted>{Math.round((g.saved / g.target) * 100)}%</Muted>
+                <Label>{asTyped(g.name)}</Label>
+                <Muted>
+                  {say("{percent}%", { percent: Math.round((g.saved / g.target) * 100) })}
+                </Muted>
               </Row>
-              <Progress label={g.name} value={(g.saved / g.target) * 100} />
+              <Progress label={asTyped(g.name)} value={(g.saved / g.target) * 100} />
             </Stack>
           ))}
           <Button secondary onPress={() => w.navigate("goals")}>
@@ -349,7 +379,7 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               {w.state.settings.defaultAccountId === a.id ? " · Default" : ""}
               {a.includeInTotal === false ? " · Excluded from total" : ""}
             </Muted>
-            <Heading>{a.name}</Heading>
+            <Heading>{asTyped(a.name)}</Heading>
             <Amount>{money(a.balance, a.currency || "BHD")}</Amount>
             <Muted>
               {a.last4 ? `•••• ${a.last4}` : "Manually tracked account"}
@@ -357,12 +387,18 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             <AccountTerms state={w.state} account={a} />
             {(a.rewardRate ?? 0) > 0 ? (
               <Muted>
-                {a.rewardRate} reward points per currency unit ·{" "}
-                {w.state.transactions
-                  .filter((t) => t.accountId === a.id)
-                  .reduce((sum, t) => sum + Number(t.rewardPoints || 0), 0)
-                  .toFixed(3)}{" "}
-                earned points
+                {say(
+                  "{rate} reward points per currency unit · {points} earned points",
+                  {
+                    rate: a.rewardRate ?? 0,
+                    points: fixed(
+                      w.state.transactions
+                        .filter((t) => t.accountId === a.id)
+                        .reduce((sum, t) => sum + Number(t.rewardPoints || 0), 0),
+                      3,
+                    ),
+                  },
+                )}
               </Muted>
             ) : null}
             {a.type === "Loan" ? (
@@ -513,7 +549,7 @@ export function Transactions({ workspace: w, month, open }: Pick<ScreenProps, "w
             }}
             options={[
               { value: "all", label: "All accounts" },
-              ...w.state.accounts.map((a) => ({ value: a.id, label: a.name })),
+              ...w.state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
             ]}
           />
         </View>
@@ -572,8 +608,10 @@ export function Transactions({ workspace: w, month, open }: Pick<ScreenProps, "w
             />
           </Row>
           <Muted>
-            Choose Search all dates to search outside the selected reporting
-            month. Amount limits use {w.state.settings.base}.
+            {say(
+              "Choose Search all dates to search outside the selected reporting month. Amount limits use {currency}.",
+              { currency: w.state.settings.base },
+            )}
           </Muted>
           <Row>
             <Field
@@ -595,7 +633,10 @@ export function Transactions({ workspace: w, month, open }: Pick<ScreenProps, "w
               onChange={(v) => updateFilter("payeeId", v)}
               options={[
                 { value: "", label: "All contacts" },
-                ...w.state.payees.map((p) => ({ value: p.id, label: p.name })),
+                ...w.state.payees.map((p) => ({
+                  value: p.id,
+                  label: asTyped(p.name),
+                })),
               ]}
             />
             <Field
@@ -609,7 +650,7 @@ export function Transactions({ workspace: w, month, open }: Pick<ScreenProps, "w
                   ...new Set(
                     w.state.transactions.flatMap((t) => t.labels || []),
                   ),
-                ].map((name) => ({ value: name, label: name })),
+                ].map((name) => ({ value: name, label: asTyped(name) })),
               ]}
             />
           </Row>
@@ -626,7 +667,10 @@ export function Transactions({ workspace: w, month, open }: Pick<ScreenProps, "w
       ) : null}
       <Row style={{ justifyContent: "space-between" }}>
         <Muted>
-          {transactions.length} transactions · {w.state.settings.base}
+          {say("{count} transactions · {currency}", {
+            count: transactions.length,
+            currency: w.state.settings.base,
+          })}
         </Muted>
         <Row>
           <Button secondary onPress={() => open("transfer")}>
@@ -688,7 +732,7 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
             <Card key={b.id} testID="wide-budget">
               <Row style={{ justifyContent: "space-between" }}>
                 <Heading style={{ flexGrow: 1, flexShrink: 1, flexBasis: "auto" }}>
-                  {b.category}
+                  {categoryName(b.category)}
                   {b.period === "Yearly" ? " · Yearly" : ""}
                 </Heading>
                 <Label style={styles.amount}>
@@ -696,9 +740,12 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
                   {money(convert(w.state, b.limit, b.currency || "BHD"))}
                 </Label>
               </Row>
-              <Progress label={b.category} value={percentage} />
+              <Progress label={categoryName(b.category)} value={percentage} />
               <Muted>
-                {daysLeft} days left · {money(dailyAllowance)} per day available
+                {say("{count} days left · {amount} per day available", {
+                  count: daysLeft,
+                  amount: money(dailyAllowance),
+                })}
                 {percentage >= 100
                   ? " · Budget limit reached"
                   : percentage >= 80
@@ -706,12 +753,14 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
                     : ""}
               </Muted>
               <Muted>
-                {money(
-                  (toFils(convert(w.state, b.limit, b.currency || "BHD")) -
-                    toFils(spent)) /
-                    1000,
-                )}{" "}
-                remaining · {Math.round(percentage)}% used
+                {say("{amount} remaining · {percent}% used", {
+                  amount: money(
+                    (toFils(convert(w.state, b.limit, b.currency || "BHD")) -
+                      toFils(spent)) /
+                      1000,
+                  ),
+                  percent: Math.round(percentage),
+                })}
               </Muted>
               <Row>
                 <Button
@@ -752,16 +801,18 @@ export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
             }}
           >
             <Muted>ON YOUR HORIZON</Muted>
-            <Heading>{g.name}</Heading>
+            <Heading>{asTyped(g.name)}</Heading>
             <Amount>{money(g.saved, g.currency || "BHD")}</Amount>
             <Muted>
-              of {money(g.target, g.currency || "BHD")} ·{" "}
-              {Math.round((g.saved / g.target) * 100)}%
+              {say("of {amount} · {percent}%", {
+                amount: money(g.target, g.currency || "BHD"),
+                percent: Math.round((g.saved / g.target) * 100),
+              })}
             </Muted>
-            <Progress label={g.name} value={(g.saved / g.target) * 100} />
+            <Progress label={asTyped(g.name)} value={(g.saved / g.target) * 100} />
             <Button
               secondary
-              label={`Update ${g.name} progress`}
+              label={say("Update {name} progress", { name: g.name })}
               onPress={() => open("fund", g.id)}
             >
               Update progress
@@ -792,33 +843,44 @@ function AccountTerms({ state, account: a }: { state: Workspace; account: Accoun
     <Stack style={{ gap: 5 }}>
       {(a.apr ?? 0) > 0 ? (
         <Muted>
-          APR: {a.apr}% · Estimated annual interest:{" "}
-          {money(must(d.annualInterest, "annual interest"), a.currency)}
+          {say("APR: {rate}% · Estimated annual interest: {amount}", {
+            rate: a.apr ?? 0,
+            amount: money(must(d.annualInterest, "annual interest"), a.currency),
+          })}
         </Muted>
       ) : null}
       {(a.limit ?? 0) > 0 ? (
         <Muted>
-          Credit utilization: {must(d.utilization, "utilization").toFixed(1)}% of{" "}
-          {money(must(a.limit, "credit limit"), a.currency)}
+          {say("Credit utilization: {percent}% of {amount}", {
+            percent: fixed(must(d.utilization, "utilization"), 1),
+            amount: money(must(a.limit, "credit limit"), a.currency),
+          })}
         </Muted>
       ) : null}
       {(a.cost ?? 0) > 0 ? (
         <Muted>
-          Cost basis: {money(must(a.cost, "cost basis"), a.currency)} · Gain:{" "}
-          {money(must(d.valuation, "valuation"), a.currency)}
+          {say("Cost basis: {cost} · Gain: {gain}", {
+            cost: money(must(a.cost, "cost basis"), a.currency),
+            gain: money(must(d.valuation, "valuation"), a.currency),
+          })}
         </Muted>
       ) : null}
       {a.maturity ? (
         <Muted>
-          Maturity: {formatDate(a.maturity)} · {d.daysRemaining} days
+          {say("Maturity: {date} · {count} days", {
+            date: formatDate(a.maturity),
+            count: d.daysRemaining ?? "",
+          })}
         </Muted>
       ) : null}
       {a.type === "Fixed deposit" && d.maturityValue ? (
         <>
           <Progress value={must(d.termProgress, "term progress")} />
           <Muted>
-            Term completed: {must(d.termProgress, "term progress").toFixed(1)}% · Estimated maturity:{" "}
-            {money(d.maturityValue, a.currency)}
+            {say("Term completed: {percent}% · Estimated maturity: {amount}", {
+              percent: fixed(must(d.termProgress, "term progress"), 1),
+              amount: money(d.maturityValue, a.currency),
+            })}
           </Muted>
           <Muted>
             Simple interest, actual/365. Estimate only; balances are unchanged.
@@ -831,18 +893,19 @@ function AccountTerms({ state, account: a }: { state: Workspace; account: Accoun
             value={(1 - Math.max(0, -a.balance) / must(a.loanOriginal, "loan amount")) * 100}
           />
           <Muted>
-            Original loan: {money(must(a.loanOriginal, "loan amount"), a.currency)} ·{" "}
-            {d.paymentsRemaining || "—"} estimated payments remaining
+            {say("Original loan: {amount} · {count} estimated payments remaining", {
+              amount: money(must(a.loanOriginal, "loan amount"), a.currency),
+              count: d.paymentsRemaining || "—",
+            })}
           </Muted>
         </>
       ) : null}
       <Muted>
-        {
-          state.transactions.filter(
+        {say("{count} recorded transactions", {
+          count: state.transactions.filter(
             (t) => t.accountId === a.id || t.toAccountId === a.id,
-          ).length
-        }{" "}
-        recorded transactions
+          ).length,
+        })}
       </Muted>
     </Stack>
   );

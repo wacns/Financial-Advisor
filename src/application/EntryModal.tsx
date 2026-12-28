@@ -26,7 +26,7 @@ export default function EntryModal({
     id: string | null | undefined,
   ) => Promise<unknown>;
 }) {
-  const { colors, motion, language } = useAppearance();
+  const { colors, motion, language, t } = useAppearance();
   const [values, setValues] = useState(form.values),
     [error, setError] = useState<string | undefined>(""),
     [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export default function EntryModal({
       >
         <View
           testID="entry-dialog"
-          accessibilityLabel={form.title}
+          accessibilityLabel={t(form.title)}
           accessibilityViewIsModal
           style={{
             width: "100%",

@@ -23,6 +23,7 @@ import {
   bahrainDate,
   toFils,
 } from "../locale.ts";
+import { asTyped, categoryName, say } from "../sentences.ts";
 import { dueStatus, projectSpend } from "../planning.ts";
 import { calendarEntries, shiftMonth } from "../reports.ts";
 import { TransactionList } from "./FinancialScreens.tsx";
@@ -70,13 +71,13 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               }}
             >
               <View style={{ flex: 1, minWidth: 180, gap: 5 }}>
-                <Heading>{r.name}</Heading>
+                <Heading>{asTyped(r.name)}</Heading>
                 <Muted style={!r.paused && overdue(r.nextDue, colors)}>
                   {r.paused ? "Paused" : dueStatus(r.nextDue)} ·{" "}
                   {fullDate(r.nextDue)}
                 </Muted>
                 <Muted>
-                  {r.frequency} · {r.type} · {r.category}
+                  {r.frequency} · {r.type} · {categoryName(r.category)}
                 </Muted>
               </View>
               <Amount size={24}>
@@ -92,7 +93,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               </Button>
               <Button
                 secondary
-                label={`Edit ${r.name}`}
+                label={say("Edit {name}", { name: r.name })}
                 onPress={() => open("recurring", r.id)}
               >
                 Edit
@@ -100,7 +101,9 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button
                 secondary
                 disabled={w.saving}
-                label={`${r.paused ? "Resume" : "Pause"} ${r.name}`}
+                label={say(r.paused ? "Resume {name}" : "Pause {name}", {
+                  name: r.name,
+                })}
                 onPress={() => w.toggle("pause", r.id)}
               >
                 {r.paused ? "Resume" : "Pause"}
@@ -127,7 +130,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
   );
 }
 export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
-  const { colors } = useAppearance();
+  const { colors, t: translate } = useAppearance();
   const fit = useAmountFit();
   return (
     <Stack>
@@ -145,23 +148,24 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           >
             <Muted>
               {d.direction === "lent" ? "Money lent · " : "Money borrowed · "}
-              {d.lender || "DEBT TRACKER"}
+              {d.lender ? asTyped(d.lender) : "DEBT TRACKER"}
             </Muted>
-            <Heading>{d.name}</Heading>
+            <Heading>{asTyped(d.name)}</Heading>
             <Amount testID="plan-big-number">
               {money(d.balance, d.currency || "BHD")}
             </Amount>
             <Muted>
-              outstanding · {money(d.installment, d.currency || "BHD")} planned
-              monthly
+              {say("outstanding · {amount} planned monthly", {
+                amount: money(d.installment, d.currency || "BHD"),
+              })}
             </Muted>
             <Progress
-              label={d.name}
+              label={asTyped(d.name)}
               value={(1 - d.balance / d.originalBalance) * 100}
             />
             <Muted style={d.balance > 0 && overdue(d.nextDue, colors)}>
               {d.balance > 0
-                ? `${dueStatus(d.nextDue)} · ${fullDate(d.nextDue)}`
+                ? `${translate(dueStatus(d.nextDue))} · ${fullDate(d.nextDue)}`
                 : "Repaid"}
             </Muted>
             <Button
@@ -200,7 +204,11 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           .filter((t) => t.debtId)
           .map((t) => (
             <Muted key={t.id}>
-              {t.name}: {money(Number(t.principal))} principal · {fullDate(t.date)}
+              {say("{name}: {amount} principal · {date}", {
+                name: t.name,
+                amount: money(Number(t.principal)),
+                date: fullDate(t.date),
+              })}
             </Muted>
           ))}
       </Card>
@@ -216,25 +224,26 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
         return (
           <Card key={p.id} testID="project-card">
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{p.name}</Heading>
+              <Heading>{asTyped(p.name)}</Heading>
               <Muted>{p.archived ? "Archived" : "In progress"}</Muted>
             </Row>
             <Amount testID="plan-big-number">
               {money(spent, p.currency || "BHD")}
             </Amount>
             <Muted>
-              of {money(p.budget, p.currency || "BHD")} ·{" "}
-              {money(
-                (toFils(p.budget) - toFils(spent)) / 1000,
-                p.currency || "BHD",
-              )}{" "}
-              remaining
+              {say("of {budget} · {amount} remaining", {
+                budget: money(p.budget, p.currency || "BHD"),
+                amount: money(
+                  (toFils(p.budget) - toFils(spent)) / 1000,
+                  p.currency || "BHD",
+                ),
+              })}
             </Muted>
-            <Progress label={p.name} value={(spent / p.budget) * 100} />
+            <Progress label={asTyped(p.name)} value={(spent / p.budget) * 100} />
             {p.targetDate ? (
-              <Muted>Target: {fullDate(p.targetDate)}</Muted>
+              <Muted>{say("Target: {date}", { date: fullDate(p.targetDate) })}</Muted>
             ) : null}
-            {p.notes ? <Label>{p.notes}</Label> : null}
+            {p.notes ? <Label>{asTyped(p.notes)}</Label> : null}
             <Row>
               <Button
                 disabled={p.archived}
@@ -244,7 +253,7 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               </Button>
               <Button
                 secondary
-                label={`Edit ${p.name}`}
+                label={say("Edit {name}", { name: p.name })}
                 onPress={() => open("project", p.id)}
               >
                 Edit
@@ -252,7 +261,9 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               <Button
                 secondary
                 disabled={w.saving}
-                label={`${p.archived ? "Reopen" : "Archive"} ${p.name}`}
+                label={say(p.archived ? "Reopen {name}" : "Archive {name}", {
+                  name: p.name,
+                })}
                 onPress={() => w.toggle("archive", p.id)}
               >
                 {p.archived ? "Reopen" : "Archive"}
@@ -352,7 +363,16 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
               <Pressable
                 key={value}
                 accessibilityRole="button"
-                accessibilityLabel={`${fullDate(value)}${count ? `, ${count} ${count === 1 ? "payment" : "payments"}` : ""}`}
+                accessibilityLabel={
+                  count
+                    ? say(
+                        count === 1
+                          ? "{date}, {count} payment"
+                          : "{date}, {count} payments",
+                        { date: fullDate(value), count },
+                      )
+                    : fullDate(value)
+                }
                 accessibilityState={{ selected: value === date }}
                 {...(Platform.OS === "web"
                   ? { "aria-pressed": value === date }
@@ -424,7 +444,7 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
             >
               <Row style={{ justifyContent: "space-between" }}>
                 <View style={{ flex: 1 }}>
-                  <Label style={{ fontWeight: "600" }}>{entry.name}</Label>
+                  <Label style={{ fontWeight: "600" }}>{asTyped(entry.name)}</Label>
                   <Muted>
                     {entry.status === "recorded"
                       ? "Recorded"

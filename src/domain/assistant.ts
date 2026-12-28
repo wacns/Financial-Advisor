@@ -3,6 +3,7 @@ import { commitmentStats } from "./commitments.ts";
 import { convert, recordValue } from "./model.ts";
 import { totalBalance } from "../finance.ts";
 import { bahrainDate, formatMoney as money, toFils } from "../locale.ts";
+import { categoryName, say } from "../sentences.ts";
 import type { Transaction, Workspace } from "./types.ts";
 export function assistantSummary(
   s: Workspace,
@@ -54,23 +55,57 @@ export function assistantSummary(
 export function localAnswer(s: Workspace, question: string, month?: string) {
   const q = question.toLowerCase(),
     summary = assistantSummary(s, month);
+  const totals = {
+    month: summary.month,
+    income: money(summary.income),
+    expenses: money(summary.expenses),
+    net: money(summary.net),
+  };
   if (/subscription|اشتراك/.test(q))
-    return `${summary.subscriptionCount} active subscriptions cost about ${money(summary.monthlySubscriptions)} per month after annualizing their billing intervals. Paused and cancelled plans are excluded.`;
+    return say(
+      "{count} active subscriptions cost about {amount} per month after annualizing their billing intervals. Paused and cancelled plans are excluded.",
+      {
+        count: summary.subscriptionCount,
+        amount: money(summary.monthlySubscriptions),
+      },
+    );
   if (/installment|قسط|أقساط/.test(q))
-    return `Active installment trackers have ${money(summary.installmentsRemaining)} scheduled principal remaining. Amounts marked paid without a transaction update the tracker without creating spending.`;
+    return say(
+      "Active installment trackers have {amount} scheduled principal remaining. Amounts marked paid without a transaction update the tracker without creating spending.",
+      { amount: money(summary.installmentsRemaining) },
+    );
   if (/balance|wealth|available|رصيد/.test(q))
-    return `Your included tracked accounts total ${money(summary.trackedBalance)}. This uses saved account balances and exchange rates; excluded accounts are left out.`;
+    return say(
+      "Your included tracked accounts total {amount}. This uses saved account balances and exchange rates; excluded accounts are left out.",
+      { amount: money(summary.trackedBalance) },
+    );
   if (/income|salary|دخل|راتب/.test(q))
-    return `Recorded income for ${summary.month} is ${money(summary.income)}, spending is ${money(summary.expenses)}, and net cash flow is ${money(summary.net)}. Transfers and balance adjustments are excluded.`;
+    return say(
+      "Recorded income for {month} is {income}, spending is {expenses}, and net cash flow is {net}. Transfers and balance adjustments are excluded.",
+      totals,
+    );
   if (/biggest|largest|categor|أكثر|تصنيف/.test(q)) {
     const first = summary.categoryTotals[0];
     return first
-      ? `Your largest spending category in ${summary.month} is ${first.name}: ${money(first.amount)} out of ${money(summary.expenses)} recorded spending.`
-      : `There are no expenses to categorize for ${summary.month}.`;
+      ? say(
+          "Your largest spending category in {month} is {category}: {amount} out of {expenses} recorded spending.",
+          {
+            ...totals,
+            category: categoryName(first.name ?? ""),
+            amount: money(first.amount),
+          },
+        )
+      : say("There are no expenses to categorize for {month}.", totals);
   }
   if (/spend|spent|expense|مصروف|إنفاق/.test(q))
-    return `You recorded ${money(summary.expenses)} in expenses for ${summary.month}. Net cash flow is ${money(summary.net)}. Use Insights to choose more accounts, dates and groupings.`;
-  return `For ${summary.month}, recorded income is ${money(summary.income)}, expenses are ${money(summary.expenses)}, and net cash flow is ${money(summary.net)}. Ask about spending, income, balances, categories, subscriptions or installments.`;
+    return say(
+      "You recorded {expenses} in expenses for {month}. Net cash flow is {net}. Use Insights to choose more accounts, dates and groupings.",
+      totals,
+    );
+  return say(
+    "For {month}, recorded income is {income}, expenses are {expenses}, and net cash flow is {net}. Ask about spending, income, balances, categories, subscriptions or installments.",
+    totals,
+  );
 }
 export function captureAccount(s: Workspace, currency: unknown) {
   return (

@@ -1,6 +1,7 @@
 import { currencyCodes } from "./model.ts";
 import type { Rates } from "./types.ts";
 import { field } from "../guards.ts";
+import { say } from "../sentences.ts";
 /** Reads an ExchangeRate-API response; anything malformed is rejected below. */
 export function exchangeSnapshot(response: unknown) {
   const updated = field(response, "time_last_update_unix");
@@ -16,7 +17,7 @@ export function exchangeSnapshot(response: unknown) {
   for (const code of currencyCodes) {
     const quote = field(field(response, "rates"), code);
     if (typeof quote !== "number" || !Number.isFinite(quote) || quote <= 0)
-      throw Error(`Missing exchange quote: ${code}`);
+      throw Error(say("Missing exchange quote: {code}", { code }));
     rates[code] = 1 / quote;
   }
   rates.BHD = 1;

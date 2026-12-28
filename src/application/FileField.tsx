@@ -20,6 +20,7 @@ export default function FileField({
   onChange,
   disabled,
 }: FileFieldProps) {
+  const { t } = useAppearance();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | undefined>("");
   async function pick() {
@@ -43,7 +44,7 @@ export default function FileField({
       <Label>{label}</Label>
       {typeof value === "string" && value.startsWith("data:image/") ? (
         <Image
-          accessibilityLabel={label}
+          accessibilityLabel={t(label)}
           source={{ uri: value }}
           style={{ width: "100%", height: 160, resizeMode: "contain" }}
         />

@@ -18,6 +18,7 @@ import TrendChart from "./TrendChart.tsx";
 import { accountReport, shiftMonth, spendingBreakdown } from "../reports.ts";
 import { summary, monthTransactions } from "../finance.ts";
 import { formatMoney as money, formatDate, toFils } from "../locale.ts";
+import { asTyped, categoryName, say } from "../sentences.ts";
 import { exportFile, native } from "../platform/runtime";
 import { CustomReports, ExtendedSettings } from "./ManagementScreens.tsx";
 import { backupText } from "../domain/imports.ts";
@@ -54,7 +55,7 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
         onChange={setAccount}
         options={[
           { value: "all", label: "All accounts" },
-          ...w.state.accounts.map((a) => ({ value: a.id, label: a.name })),
+          ...w.state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
         ]}
       />
       <Row testID="report-stats" style={{ alignItems: "stretch" }}>
@@ -65,7 +66,12 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
           note={
             change === null
               ? "No previous-month baseline"
-              : `${Math.abs(change)}% ${change <= 0 ? "less" : "more"} than the previous month`
+              : say(
+                  change <= 0
+                    ? "{percent}% less than the previous month"
+                    : "{percent}% more than the previous month",
+                  { percent: Math.abs(change) },
+                )
           }
         />
         <Stat
@@ -82,11 +88,11 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
           breakdown.map((row) => (
             <Stack key={row.name} style={{ gap: 8 }}>
               <Row style={{ justifyContent: "space-between" }}>
-                <Label>{row.name}</Label>
+                <Label>{categoryName(row.name)}</Label>
                 <Label>{money(row.amount)}</Label>
               </Row>
               <Progress
-                label={row.name}
+                label={categoryName(row.name)}
                 value={(row.amount / totals.expenses) * 100}
               />
             </Stack>
@@ -101,7 +107,7 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
         {largest.length ? (
           largest.map(([name, fils]) => (
             <Row key={name} style={{ justifyContent: "space-between" }}>
-              <Label style={{ flex: 1 }}>{name}</Label>
+              <Label style={{ flex: 1 }}>{asTyped(name)}</Label>
               <Label>{money(fils / 1000)}</Label>
             </Row>
           ))

@@ -3,6 +3,8 @@ import { Linking } from "react-native";
 import { Button, Label, Muted, NavLink, Stack } from "./ui.tsx";
 import Field from "./Field";
 import type { AIOptions } from "./assistantClient.ts";
+import { useAppearance } from "./appearance.tsx";
+import { say } from "../sentences.ts";
 const openLink = (url: string) => Linking.openURL(url).catch(() => {});
 
 export type AssistantFundingProps = {
@@ -39,6 +41,7 @@ export default function AssistantFunding({
   statusError,
   linkIdentity,
 }: AssistantFundingProps) {
+  const { t } = useAppearance();
   if (mode === "local") return null;
   return (
     <Stack>
@@ -72,10 +75,18 @@ export default function AssistantFunding({
       ) : null}
       {mode === "hosted" ? (
         <>
-          <Label>Prepaid AI credits: {options.balance ?? 0}</Label>
+          <Label>
+            {say("Prepaid AI credits: {credits}", { credits: options.balance ?? 0 })}
+          </Label>
           <Muted>
             {options.hosted.configured
-              ? `Each successfully completed question costs ${options.hosted.priceCredits} credits (price ${options.hosted.pricingVersion}). Credits are reserved before processing; failed requests are refunded when possible. Check recent requests if a response is interrupted.`
+              ? say(
+                  "Each successfully completed question costs {credits} credits (price {version}). Credits are reserved before processing; failed requests are refunded when possible. Check recent requests if a response is interrupted.",
+                  {
+                    credits: options.hosted.priceCredits ?? "",
+                    version: options.hosted.pricingVersion ?? "",
+                  },
+                )
               : "Hosted AI is awaiting pricing and service setup. No credit price has been chosen and purchases are disabled."}
           </Muted>
           <Muted>
@@ -88,8 +99,11 @@ export default function AssistantFunding({
           </Button>
           {(options.recentRequests || []).slice(0, 5).map((request) => (
             <Muted key={request.requestId}>
-              {request.status} · {request.credits} credits ·{" "}
-              {request.requestId.slice(0, 8)}
+              {say("{status} · {credits} credits · {id}", {
+                status: t(request.status),
+                credits: request.credits,
+                id: request.requestId.slice(0, 8),
+              })}
             </Muted>
           ))}
         </>

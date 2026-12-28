@@ -13,6 +13,14 @@ import { currencyCodes } from "../domain/model.ts";
 import { categoryPaths } from "../domain/commands.ts";
 import { cycleKey, splitWeeks } from "../domain/cycles.ts";
 import { bahrainDate } from "../locale.ts";
+import {
+  asTyped,
+  categoryChoices,
+  categoryName,
+  listed,
+  say,
+  unmarked,
+} from "../sentences.ts";
 import { must } from "../guards.ts";
 import type { Workspace } from "../domain/types.ts";
 export const f = (
@@ -63,7 +71,11 @@ export function featureForm(
     note = "",
     values: object | undefined = {};
   const account = () => select("Account", "accountId", accountOptions),
-    category = () => select("Category", "category", categoryOptions);
+    category = () =>
+      select("Category", "category", categoryChoices(categoryOptions));
+  // Categories typed into a text box, by the names the lists show.
+  const typedCategories = (paths: readonly string[]) =>
+    unmarked(listed(paths.map(categoryName)));
   if (kind.startsWith("delete") || kind === "projectDeleteItem") {
     return {
       kind,
@@ -276,7 +288,13 @@ export function featureForm(
   } else if (kind === "category") {
     title = id ? "Rename category" : "New category";
     fields = [
-      f("Category name", "name", id?.split(" / ").at(-1) || ""),
+      f(
+        "Category name",
+        "name",
+        (id?.includes(" / ")
+          ? id.split(" / ").at(-1)
+          : unmarked(categoryName(id ?? ""))) || "",
+      ),
       select(
         "Parent category (optional)",
         "parent",
@@ -284,7 +302,7 @@ export function featureForm(
           { value: "", label: "No parent" },
           ...categoryOptions
             .filter((c) => !c.includes(" / ") && c !== id)
-            .map((c) => ({ value: c, label: c })),
+            .map((c) => ({ value: c, label: categoryName(c) })),
         ],
         id?.includes(" / ") ? id.split(" / ")[0] : "",
       ),
@@ -334,13 +352,16 @@ export function featureForm(
     if (b)
       values = {
         ...b,
-        include: b.include.join(", "),
-        exclude: b.exclude.join(", "),
+        include: typedCategories(b.include),
+        exclude: typedCategories(b.exclude),
         ...Object.fromEntries(
           b.weeks.map((value, i) => [`week${i + 1}`, value]),
         ),
       };
-    note = `Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: ${categoryOptions.join(", ")}. Sub-budgets must fit their parent and cannot overlap categories.`;
+    note = say(
+      "Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: {paths}. Sub-budgets must fit their parent and cannot overlap categories.",
+      { paths: listed(categoryOptions.map(categoryName)) },
+    );
   } else if (kind === "copyCycle") {
     title = "Copy budget to another cycle";
     fields = [f("Destination cycle month", "key", cycleKey(s), "month")];
@@ -380,7 +401,10 @@ export function featureForm(
       select(
         "Project category",
         "categoryId",
-        projectFor().categories.map((c) => ({ value: c.id, label: c.name })),
+        projectFor().categories.map((c) => ({
+          value: c.id,
+          label: asTyped(c.name),
+        })),
       ),
       n("Original contract value", "original"),
       d("Start date (optional)", "startDate", ""),
@@ -402,7 +426,10 @@ export function featureForm(
       select(
         "Agreement",
         "contractId",
-        projectFor().contracts.map((c) => ({ value: c.id, label: c.name })),
+        projectFor().contracts.map((c) => ({
+          value: c.id,
+          label: asTyped(c.name),
+        })),
       ),
       n("Milestone amount", "amount"),
       select("Payment kind", "kind", ["Milestone", "Advance", "Retention"]),
@@ -441,7 +468,10 @@ export function featureForm(
       select(
         "Milestone",
         "milestoneId",
-        projectFor().milestones.map((m) => ({ value: m.id, label: m.name })),
+        projectFor().milestones.map((m) => ({
+          value: m.id,
+          label: asTyped(m.name),
+        })),
       ),
     ];
   } else if (kind === "projectDocument") {
@@ -451,7 +481,10 @@ export function featureForm(
       f("Document file", "file", "", "file"),
       select("Agreement (optional)", "contractId", [
         { value: "", label: "None" },
-        ...projectFor().contracts.map((c) => ({ value: c.id, label: c.name })),
+        ...projectFor().contracts.map((c) => ({
+          value: c.id,
+          label: asTyped(c.name),
+        })),
       ]),
     ];
     note =

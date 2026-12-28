@@ -3,6 +3,7 @@ import { Platform, Pressable } from "react-native";
 import type { NativeSyntheticEvent } from "react-native";
 import { Label, Muted, Row, Stack } from "./ui.tsx";
 import { useAppearance } from "./appearance.tsx";
+import { asTyped, say } from "../sentences.ts";
 import type { Workspace } from "../domain/types.ts";
 export function AccountChoices({
   state,
@@ -16,10 +17,12 @@ export function AccountChoices({
   onChange: (selected: string[]) => void;
   label?: string;
 }) {
-  const { colors } = useAppearance();
+  const { colors, t } = useAppearance();
   return (
     <Stack style={{ gap: 8 }}>
-      <Muted>{label} · none selected means all accounts</Muted>
+      <Muted>
+        {say("{label} · none selected means all accounts", { label: t(label) })}
+      </Muted>
       <Row>
         {state.accounts.map((a) => {
           const checked = selected.includes(a.id);
@@ -31,7 +34,7 @@ export function AccountChoices({
             <Pressable
               key={a.id}
               accessibilityRole="checkbox"
-              accessibilityLabel={`${label}: ${a.name}`}
+              accessibilityLabel={`${t(label)}: ${asTyped(a.name)}`}
               accessibilityState={{ checked }}
               // On the web a checkbox is ticked with the space bar, which Pressable leaves out.
               {...(Platform.OS === "web"
@@ -62,7 +65,7 @@ export function AccountChoices({
             >
               <Label>
                 {checked ? "✓ " : ""}
-                {a.name}
+                {asTyped(a.name)}
               </Label>
             </Pressable>
           );

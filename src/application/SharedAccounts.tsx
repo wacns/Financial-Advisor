@@ -31,6 +31,14 @@ import {
 import Field from "./Field";
 import EntryModal from "./EntryModal.tsx";
 import { bahrainDate, formatMoney as money } from "../locale.ts";
+import {
+  asTyped,
+  categoryName,
+  say,
+  storedCategory,
+  unmarked,
+} from "../sentences.ts";
+import { useAppearance } from "./appearance.tsx";
 import { currencyCodes } from "../domain/model.ts";
 import { exportFile } from "../platform/runtime";
 import type { ScreenProps } from "./screenTypes.ts";
@@ -53,6 +61,7 @@ const field = (
   options,
 });
 export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "workspace">) {
+  const { t: translate } = useAppearance();
   const service = useMemo(() => sharedAccountService(client), []);
   const [accounts, setAccounts] = useState<SharedAccountSummary[]>([]),
     [selected, setSelected] = useState(""),
@@ -179,7 +188,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
           "income",
         ]),
         field(
-          `Shared amount (${shown().currency})`,
+          say("Shared amount ({currency})", { currency: shown().currency }),
           "amount",
           row.amount ?? "",
           "number",
@@ -190,7 +199,11 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
           row.date || bahrainDate(),
           "date",
         ),
-        field("Shared category", "category", row.category || "Other"),
+        field(
+          "Shared category",
+          "category",
+          unmarked(categoryName(row.category || "Other")),
+        ),
         field("Shared payee / payer (optional)", "payee", row.payee || ""),
         field(
           "Shared labels (comma separated)",
@@ -210,7 +223,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
       title = "Rename shared account";
       fields = [field("Shared account name", "name", shown().name)];
     } else if (kind === "set_role") {
-      title = `Change access: ${row.display_name}`;
+      title = say("Change access: {name}", { name: String(row.display_name) });
       fields = [
         field("Member access", "role", row.role, "select", [
           "viewer",
@@ -227,7 +240,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
           : kind === "leave"
             ? "Leave shared account"
             : kind === "remove_member"
-              ? `Remove ${row.display_name}`
+              ? say("Remove {name}", { name: String(row.display_name) })
               : kind === "revoke_invite"
                 ? "Revoke invitation"
                 : "Delete shared transaction";
@@ -268,11 +281,14 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
     setBusy(true);
     try {
       const data = { ...values };
-      if (action === "save_transaction")
+      if (action === "save_transaction") {
         data.labels = String(values.labels || "")
           .split(",")
           .map((v) => v.trim())
           .filter(Boolean);
+        // Members can use different languages, so the category is saved the way both know it.
+        data.category = storedCategory(String(values.category), []);
+      }
       if (action === "accept") data.token = String(data.token || "").trim();
       const result = await service.call(action, data);
       if (action === "invite") setInvite(sharedResult<CreatedInvite>(result));
@@ -374,7 +390,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
             { value: "", label: "Select an account" },
             ...accounts.map((a) => ({
               value: a.id,
-              label: `${a.name} · ${a.role}${a.archived ? " · Archived" : ""}`,
+              label: `${asTyped(a.name)} · ${translate(a.role)}${a.archived ? translate(" · Archived") : ""}`,
             })),
           ]}
         />
@@ -389,7 +405,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
         <>
           <Card testID="shared-account-detail">
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{account.name}</Heading>
+              <Heading>{asTyped(account.name)}</Heading>
               <Muted>
                 {account.role}
                 {account.archived ? " · Archived" : ""}
@@ -438,8 +454,10 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
               <Heading>One-use invitation</Heading>
               <Label selectable>{invite.token}</Label>
               <Muted>
-                {invite.role} access · Expires {invite.expires_at}. Keep this
-                code private. Revoking it prevents further use.
+                {say(
+                  "{role} access · Expires {date}. Keep this code private. Revoking it prevents further use.",
+                  { role: translate(invite.role), date: invite.expires_at },
+                )}
               </Muted>
               <Button
                 secondary
@@ -470,17 +488,17 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
             {must(snapshot, "shared snapshot").transactions.slice(0, limit).map((t) => (
               <View key={t.id} style={{ gap: 8, paddingVertical: 12 }}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Label style={{ flex: 1 }}>{t.name}</Label>
+                  <Label style={{ flex: 1 }}>{asTyped(t.name)}</Label>
                   <Label>
                     {t.type === "income" ? "+" : "−"}
                     {money(Number(t.amount), account.currency)}
                   </Label>
                 </Row>
                 <Muted>
-                  {t.date} · {t.category}
-                  {t.payee ? ` · ${t.payee}` : ""}
+                  {t.date} · {categoryName(t.category)}
+                  {t.payee ? ` · ${asTyped(t.payee)}` : ""}
                 </Muted>
-                {t.note ? <Label>{t.note}</Label> : null}
+                {t.note ? <Label>{asTyped(t.note)}</Label> : null}
                 {canWrite ? (
                   <Row>
                     <Button
@@ -513,7 +531,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
             <Heading>Members & access</Heading>
             {must(snapshot, "shared snapshot").members.map((m) => (
               <Row key={m.user_id} style={{ justifyContent: "space-between" }}>
-                <Label>{m.display_name}</Label>
+                <Label>{asTyped(m.display_name)}</Label>
                 <Muted>
                   {m.role}
                   {m.user_id === must(w.user, "user").id ? " · You" : ""}
@@ -557,10 +575,12 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
             <Heading>Recent shared activity</Heading>
             {must(snapshot, "shared snapshot").activity.map((event) => (
               <Muted key={event.id}>
-                {must(snapshot, "shared snapshot").members.find((m) => m.user_id === event.actor_id)
-                  ?.display_name || "Former member"}{" "}
+                {asTyped(
+                  must(snapshot, "shared snapshot").members.find((m) => m.user_id === event.actor_id)
+                    ?.display_name ?? "",
+                ) || "Former member"}{" "}
                 · {event.action.replaceAll("_", " ")}{" "}
-                {event.detail ? `· ${event.detail}` : ""}
+                {event.detail ? `· ${asTyped(event.detail)}` : ""}
               </Muted>
             ))}
           </Card>
