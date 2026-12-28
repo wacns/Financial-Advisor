@@ -4,8 +4,10 @@
 # problem with the flow. Nothing is signed for release, published or released. Demo mode
 # only: no real account is used.
 #
-# Layout: one build job per platform, then one test job per checklist flow, all running
-# side by side on their own emulator or simulator, then a summary job with one table.
+# Layout: on Android one build job, then one test job per checklist flow, side by side on
+# their own emulators. On iOS one job builds the app and runs every flow in turn, because
+# GitHub is short of Macs: five jobs meant waiting for a Mac five times, and each wait can
+# end without one. Then a summary job with one table.
 #
 # Keeping time and Actions minutes low:
 # - The same content is not tested twice. Git's hash of the whole project names what passed,
@@ -364,17 +366,17 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # Builds the simulator app unless a build of these exact app files is cached. Unlike Android's,
-  # it doesn't run on main for content that passed: iOS is rarely asked for, and its caches
-  # would push Android's out of the repository's 10 GB.
-  ios-build:
+  # Builds the simulator app unless a build of these exact app files is cached, then runs every
+  # flow, all on one Mac. Unlike Android's, the build doesn't run on main for content that
+  # passed: iOS is rarely asked for, and its caches would push Android's out of the
+  # repository's 10 GB. The app and the build caches are saved before the flows, so a rerun after a
+  # failed flow doesn't build again.
+  ios:
     needs: known
     if: needs.known.outputs.ios == 'test'
     runs-on: macos-15
-    timeout-minutes: 60
-    outputs:
-      app-key: ${{ steps.app.outputs.cache-primary-key }}
-      xcode: ${{ steps.xcode.outputs.version }}
+    # About 35 minutes when the app has to be built, and longer without the compiler cache.
+    timeout-minutes: 90
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       # One build fills about 70 MB, so this holds a few; every run saves its own copy.
@@ -396,7 +398,6 @@ jobs:
         with:
           path: build/ios-app
           key: ios-app-adhoc-${{ env.CACHE_VERSION }}-firebase-${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json', 'scripts/verify-ios-inputs.ts') }}
-          lookup-only: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.app.outputs.cache-hit != 'true'
         with: { node-version-file: '.nvmrc', cache: npm }
@@ -466,7 +467,7 @@ jobs:
           test -d "$app"
           mkdir -p build/ios-app
           cp -R "$app" build/ios-app/
-      - name: Save the app for the test jobs and later runs
+      - name: Save the app for later runs
         if: steps.app.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -480,28 +481,6 @@ jobs:
             ios/Pods
             .ccache
           key: ${{ steps.build-caches.outputs.cache-primary-key }}
-
-  ios-test:
-    needs: ios-build
-    runs-on: macos-15
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        flow: [launch-demo, entry-lifecycle, settings, receipt]
-    name: ios (${{ matrix.flow }})
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      # The same Xcode as the build, so the simulator runtime matches.
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with: { xcode-version: latest-stable }
-      - name: Restore the app
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: build/ios-app
-          key: ${{ needs.ios-build.outputs.app-key }}
-          fail-on-cache-miss: true
       # Maestro runs on Java.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with: { distribution: temurin, java-version: '21' }
@@ -524,30 +503,33 @@ jobs:
           echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-      - name: Run ${{ matrix.flow }}
-        run: bash tests/device/run-ios.sh branch "$IOS_APP" "$SIM_UDID" device-results/ios-branch ${{ matrix.flow }}
+      - name: Run the checklist
+        run: bash tests/device/run-ios.sh branch "$IOS_APP" "$SIM_UDID" device-results/ios-branch
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && hashFiles('device-results/**/results.tsv') != ''
         with:
-          name: device-results-ios-${{ matrix.flow }}
+          name: device-results-ios
           path: |
             device-results/
             !device-results/**/*.png
           retention-days: 3
-      - name: Fail unless the flow passed
-        if: always()
-        env: { FLOW: '${{ matrix.flow }}' }
+      # Asks for each flow by name, so that one that never ran counts as failed too.
+      - name: Fail unless every flow passed
         run: |
-          if ! grep -q "^$FLOW"$'\tpass$' device-results/ios-branch/results.tsv 2>/dev/null; then
-            echo "::error::$FLOW did not pass on iOS"
-            exit 1
-          fi
+          ok=true
+          for flow in launch-demo entry-lifecycle settings receipt; do
+            if ! grep -q "^$flow"$'\tpass$' device-results/ios-branch/results.tsv 2>/dev/null; then
+              echo "::error::$flow did not pass on iOS"
+              ok=false
+            fi
+          done
+          [[ $ok == true ]]
 
   # Remembers the pass as soon as every flow of the platform ran and passed; skipped otherwise.
   # A job of its own, so that it doesn't wait for the other platform, and rerunning that one
   # later doesn't renew this pass. overwrite: a rerun uploads it again.
   ios-passed:
-    needs: [known, ios-test]
+    needs: [known, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -566,7 +548,7 @@ jobs:
   # One pass/fail table for the whole checklist, from every test job's results, and the one
   # result that covers them all. It says so itself, as a skipped job would count as passed.
   summary:
-    needs: [known, android-build, android-test, ios-build, ios-test]
+    needs: [known, android-build, android-test, ios]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -574,7 +556,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false, sparse-checkout: tests/device }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.android-test.result != 'skipped' || needs.ios-test.result != 'skipped'
+        if: needs.android-test.result != 'skipped' || needs.ios.result != 'skipped'
         with: { pattern: 'device-results-*', path: all-results }
       - name: Write the summary
         run: |
@@ -593,8 +575,7 @@ jobs:
           ANDROID_BUILD: ${{ needs.android-build.result }}
           ANDROID_TEST: ${{ needs.android-test.result }}
           IOS: ${{ needs.known.outputs.ios }}
-          IOS_BUILD: ${{ needs.ios-build.result }}
-          IOS_TEST: ${{ needs.ios-test.result }}
+          IOS_JOB: ${{ needs.ios.result }}
         run: |
           ok=true
           check() { # platform, what was decided, build result, test result
@@ -605,5 +586,5 @@ jobs:
           }
           [[ $KNOWN == success ]] || { echo "::error::Could not decide what to test: $KNOWN"; ok=false; }
           check Android "$ANDROID" "$ANDROID_BUILD" "$ANDROID_TEST"
-          check iOS "$IOS" "$IOS_BUILD" "$IOS_TEST"
+          check iOS "$IOS" "$IOS_JOB" "$IOS_JOB" # one job does both
           [[ $ok == true ]]
