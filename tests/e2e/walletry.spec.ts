@@ -234,6 +234,38 @@ test("subscription manual payment updates its calendar and history without posti
     "Quarterly storage",
   );
 });
+test("a weekly subscription keeps the subscriptions and forecast pages working", async ({
+  page: p,
+}) => {
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.goto("/#/demo/subscriptions");
+  await p
+    .getByRole("button", { name: "New subscription", exact: true })
+    .click();
+  await p
+    .getByLabel("Subscription name", { exact: true })
+    .fill("Weekly magazine");
+  await p.getByLabel("Payment amount", { exact: true }).fill("1");
+  await p
+    .getByLabel("Payment frequency", { exact: true })
+    .selectOption("weekly");
+  await p.getByLabel("First due date").fill("2026-01-31");
+  await save(p);
+  const card = p.getByTestId("subscription-card");
+  await expect(card).toContainText("Weekly magazine");
+  await expect(card).toContainText("4.348");
+  await expect(
+    p.getByText("MONTHLY SUBSCRIPTION EQUIVALENT", { exact: true }),
+  ).toBeVisible();
+  // The plan is saved, so the page has to open again too.
+  await p.reload();
+  await expect(card).toContainText("Weekly magazine");
+  await p.goto("/#/demo/forecast");
+  await expect(p.getByText("Income committed", { exact: true })).toBeVisible();
+  await expect(p.getByText("Weekly magazine", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 test("installment schedule records a reviewed expense and allows exact reversal", async ({
   page: p,
 }) => {
