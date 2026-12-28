@@ -87,16 +87,19 @@ export function formatMoney(
   }).format(amount);
 }
 
-export function toFils(value: unknown): number {
-  const normalized =
+/** Number(), also reading Arabic and Persian digits and the Arabic decimal mark. */
+export const typedNumber = (value: unknown): number =>
+  Number(
     typeof value === "string"
       ? value
           .trim()
           .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
           .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
           .replace("٫", ".")
-      : value;
-  const amount = Number(normalized);
+      : value,
+  );
+export function toFils(value: unknown): number {
+  const amount = typedNumber(value);
   const fils = Math.round(amount * 1000);
   if (
     !Number.isFinite(amount) ||

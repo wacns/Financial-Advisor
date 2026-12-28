@@ -10,6 +10,7 @@ import {
   amount,
   text,
   date,
+  exchangeRate,
   currencyCodes,
   isCurrencyCode,
 } from "./model.ts";
@@ -312,7 +313,7 @@ export function featureCommand(
     delete s.settings.ratesAsOf;
     delete s.settings.ratesSource;
     for (const code of currencyCodes)
-      s.settings.rates[code] = code === "BHD" ? 1 : positive(data[code]);
+      s.settings.rates[code] = code === "BHD" ? 1 : exchangeRate(data[code]);
   } else if (kind === "category") {
     const typed = text(data.name),
       name = data.parent ? typed : storedCategory(typed, categoryPaths(s));
