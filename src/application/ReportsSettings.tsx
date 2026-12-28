@@ -18,6 +18,7 @@ import TrendChart from "./TrendChart.tsx";
 import { accountReport, shiftMonth, spendingBreakdown } from "../reports.ts";
 import { summary, monthTransactions } from "../finance.ts";
 import { formatMoney as money, formatDate, toFils } from "../locale.ts";
+import { asTyped, categoryName, say } from "../sentences.ts";
 import { exportFile, native } from "../platform/runtime";
 import { CustomReports, ExtendedSettings } from "./ManagementScreens.tsx";
 import { backupText } from "../domain/imports.ts";
@@ -54,7 +55,7 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
         onChange={setAccount}
         options={[
           { value: "all", label: "All accounts" },
-          ...w.state.accounts.map((a) => ({ value: a.id, label: a.name })),
+          ...w.state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
         ]}
       />
       <Row testID="report-stats" style={{ alignItems: "stretch" }}>
@@ -65,7 +66,12 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
           note={
             change === null
               ? "No previous-month baseline"
-              : `${Math.abs(change)}% ${change <= 0 ? "less" : "more"} than the previous month`
+              : say(
+                  change <= 0
+                    ? "{percent}% less than the previous month"
+                    : "{percent}% more than the previous month",
+                  { percent: Math.abs(change) },
+                )
           }
         />
         <Stat
@@ -82,10 +88,13 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
           breakdown.map((row) => (
             <Stack key={row.name} style={{ gap: 8 }}>
               <Row style={{ justifyContent: "space-between" }}>
-                <Label>{row.name}</Label>
+                <Label>{categoryName(row.name)}</Label>
                 <Label>{money(row.amount)}</Label>
               </Row>
-              <Progress value={(row.amount / totals.expenses) * 100} />
+              <Progress
+                label={categoryName(row.name)}
+                value={(row.amount / totals.expenses) * 100}
+              />
             </Stack>
           ))
         ) : (
@@ -98,7 +107,7 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
         {largest.length ? (
           largest.map(([name, fils]) => (
             <Row key={name} style={{ justifyContent: "space-between" }}>
-              <Label style={{ flex: 1 }}>{name}</Label>
+              <Label style={{ flex: 1 }}>{asTyped(name)}</Label>
               <Label>{money(fils / 1000)}</Label>
             </Row>
           ))
@@ -160,9 +169,11 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
       </Card>
       <Card testID="notification-settings">
         <Heading>Notifications</Heading>
-        <Button secondary onPress={() => open("reminderPreferences")}>
-          Reminder preferences
-        </Button>
+        <Row>
+          <Button secondary onPress={() => open("reminderPreferences")}>
+            Reminder preferences
+          </Button>
+        </Row>
         {!native ? (
           <>
             <Label>Mobile app feature</Label>
@@ -221,21 +232,25 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             ? "Demo changes are saved on this device."
             : "Your signed-in workspace is stored privately in Supabase and shared across your devices."}
         </Muted>
-        <Button secondary onPress={download}>
-          Download backup
-        </Button>
-        {w.demo ? (
-          <Button secondary disabled={w.saving} onPress={w.reset}>
-            Reset demo data
+        <Row>
+          <Button secondary onPress={download}>
+            Download backup
           </Button>
-        ) : null}
+          {w.demo ? (
+            <Button secondary danger disabled={w.saving} onPress={w.reset}>
+              Reset demo data
+            </Button>
+          ) : null}
+        </Row>
       </Card>
       <Card>
         <Heading>Personal account</Heading>
         <Label>{w.demo ? "Demo workspace" : w.user?.email}</Label>
-        <Button secondary onPress={w.signout}>
-          {w.demo ? "Leave demo" : "Sign out"}
-        </Button>
+        <Row>
+          <Button secondary onPress={w.signout}>
+            {w.demo ? "Leave demo" : "Sign out"}
+          </Button>
+        </Row>
       </Card>
       <AppUpdates />
     </Stack>

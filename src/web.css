@@ -28,12 +28,22 @@ a,
   -webkit-tap-highlight-color: transparent;
 }
 a:focus-visible,
-[role="button"]:focus-visible {
+[role="button"]:focus-visible,
+[role="checkbox"]:focus-visible {
   outline: 3px solid #bc7949;
   outline-offset: 3px;
 }
+/* Inside a scrolling menu the edges would cut the outline off. */
+[aria-label="Workspace navigation"] a:focus-visible {
+  outline-offset: -3px;
+}
+::selection {
+  background: #193b35;
+  color: #fff;
+}
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: 2px solid #bc7949;
   outline-offset: 2px;
 }
@@ -68,8 +78,10 @@ html[data-theme="dark"] #app {
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto;
-    animation: none !important;
-    transition: none !important;
+    /* Almost no time rather than none: a dialog opens properly only once its animation has ended. */
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 html[data-motion="false"] *,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Card, Heading, Muted, Button, Row } from "./ui.tsx";
 import { updateStatus, checkUpdate, installUpdate, subscribeUpdates } from "../platform/updates";
+import { say } from "../sentences.ts";
 import type { UpdateStatus } from "../platform/contracts.ts";
 export default function AppUpdates() {
   const [status, setStatus] = useState<UpdateStatus>({ state: "loading", message: "Reading update status…" });
@@ -24,7 +25,7 @@ export default function AppUpdates() {
   return <Card>
     <Heading>App updates</Heading>
     <Muted>{status.message}</Muted>
-    {status.version ? <Muted>Version {status.version}</Muted> : null}
+    {status.version ? <Muted>{say("Version {version}", { version: status.version })}</Muted> : null}
     <Row>
       {!["loading", "web", "unconfigured", "unsupported"].includes(status.state) ? <Button secondary disabled={["checking", "downloading", "ready"].includes(status.state)} onPress={check}>Check for updates</Button> : null}
       {status.state === "ready" ? <Button onPress={install}>Restart and install update</Button> : null}

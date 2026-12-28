@@ -10,7 +10,7 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "../platform/safe-area";
-import { Label, Heading, Muted, Button, NavLink, Row, Stack } from "./ui.tsx";
+import { Label, Heading, Muted, Button, NavLink, Row, Stack, sidebarFrom } from "./ui.tsx";
 import Field from "./Field";
 import PrivacyGate from "../platform/PrivacyGate";
 import Login from "./Login.tsx";
@@ -27,7 +27,14 @@ import {
 } from "./FinancialScreens.tsx";
 import { Bills, Debts, Projects, Calendar } from "./PlanningScreens.tsx";
 import { Insights, Settings } from "./ReportsSettings.tsx";
-import { bahrainDate, isCivilDate, setDisplayPreferences } from "../locale.ts";
+import {
+  LANGUAGE_STORAGE_KEY,
+  bahrainDate,
+  isCivilDate,
+  savedLanguage,
+  setDisplayPreferences,
+} from "../locale.ts";
+import * as runtime from "../platform/runtime";
 import {
   AdvancedBudgets,
   Categories,
@@ -53,6 +60,7 @@ import type { ComponentType } from "react";
 import type { FormContext, FormSpec } from "./enhancementForms.ts";
 import type { CaptureRequest, QuickEntry } from "../platform/contracts.ts";
 import type { ScreenProps } from "./screenTypes.ts";
+import type { Settings as WorkspaceSettings } from "../domain/types.ts";
 /** Route id, navigation label and icon for every workspace page. */
 const pages: [string, string, string][] = [
   ["overview", "Overview", "◈"],
@@ -127,10 +135,14 @@ function MonthSelector({
     />
   );
 }
-function WorkspaceApp() {
-  const { colors, setPreferences, language } = useAppearance();
-  const w = useWorkspace(),
-    wide = useWindowDimensions().width >= 1000;
+function WorkspaceApp({
+  startLanguage,
+}: {
+  startLanguage: WorkspaceSettings["language"];
+}) {
+  const { colors, setPreferences, language, t } = useAppearance();
+  const w = useWorkspace(startLanguage),
+    wide = useWindowDimensions().width >= sidebarFrom;
   const { navigate, demo, message, setMessage } = w;
   setDisplayPreferences(w.state.settings);
   useEffect(() => {
@@ -236,7 +248,7 @@ function WorkspaceApp() {
   }, [quickEntry, w]);
   const prefix = w.demo ? "demo" : "app";
   const nav = (
-    <View accessibilityLabel="Workspace navigation" style={{ gap: 2 }}>
+    <View accessibilityLabel={t("Workspace navigation")} style={{ gap: 2 }}>
       {pages.map(([id, label, symbol]) => (
         <NavLink
           key={id}
@@ -294,7 +306,7 @@ function WorkspaceApp() {
       <View
         style={{
           flex: 1,
-          flexDirection: language === "ar" ? "row-reverse" : "row",
+          flexDirection: "row",
           direction: language === "ar" ? "rtl" : "ltr",
         }}
       >
@@ -303,7 +315,12 @@ function WorkspaceApp() {
             style={{
               width: 250,
               padding: 23,
-              borderRightWidth: 1,
+              // The inner edge. Android swaps left and right in Arabic, and the web has no "end".
+              [Platform.OS !== "web"
+                ? "borderEndWidth"
+                : language === "ar"
+                  ? "borderLeftWidth"
+                  : "borderRightWidth"]: 1,
               borderColor: colors.line,
               backgroundColor: colors.white,
             }}
@@ -360,6 +377,7 @@ function WorkspaceApp() {
                 <Button
                   secondary
                   label="Toggle navigation"
+                  expanded={menu}
                   onPress={() => setMenu(!menu)}
                 >
                   ☰
@@ -401,6 +419,8 @@ function WorkspaceApp() {
           ) : (
             <ScrollView
               ref={scroll}
+              // The page gives way to an open menu, so they don't shrink together.
+              style={{ flexBasis: 0 }}
               contentContainerStyle={{
                 padding: wide ? 38 : 18,
                 paddingBottom: 40,
@@ -504,25 +524,32 @@ function WorkspaceApp() {
                     paddingHorizontal: 2,
                     alignItems: "center",
                   }}
+                  textStyle={{ fontSize: 12, lineHeight: 20, textAlign: "center" }}
                 >
-                  <Label style={{ fontSize: 12 }}>
-                    {symbol}
-                    {"\n"}
-                    {label}
-                  </Label>
+                  {symbol}
+                  {"\n"}
+                  {label}
                 </NavLink>
               ))}
               <Button
-                secondary
+                quiet
                 label="More"
+                expanded={menu}
                 onPress={() => setMenu(!menu)}
-                style={{
-                  marginRight: 5,
-                  paddingHorizontal: 10,
-                  borderWidth: 0,
-                }}
+                style={{ flex: 1, paddingHorizontal: 2 }}
               >
-                ☰
+                <Label
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 20,
+                    textAlign: "center",
+                    color: menu ? colors.ink : colors.muted,
+                    fontWeight: menu ? "700" : "500",
+                  }}
+                >
+                  ☰{"\n"}
+                  More
+                </Label>
               </Button>
             </View>
           ) : null}
@@ -565,15 +592,24 @@ function WorkspaceApp() {
   );
 }
 export default function App() {
+  const [language, setLanguage] = useState<WorkspaceSettings["language"]>();
+  useEffect(() => {
+    runtime.preferences
+      .get(LANGUAGE_STORAGE_KEY)
+      .catch(() => null)
+      .then((saved) => setLanguage(savedLanguage(saved)));
+  }, []);
+  // Reading takes a moment. Waiting for it keeps Arabic from starting with a flash of English.
+  if (!language) return null;
   return (
     <SafeAreaProvider>
-      <PrivacyGate>
-        <AppearanceProvider>
+      <AppearanceProvider language={language}>
+        <PrivacyGate>
           <AppBoundary>
-            <WorkspaceApp />
+            <WorkspaceApp startLanguage={language} />
           </AppBoundary>
-        </AppearanceProvider>
-      </PrivacyGate>
+        </PrivacyGate>
+      </AppearanceProvider>
     </SafeAreaProvider>
   );
 }

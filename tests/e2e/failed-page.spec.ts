@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { demoState } from "../../src/finance.ts";
-import { DEMO_STORAGE_KEY } from "../../src/locale.ts";
+import { DEMO_STORAGE_KEY, LANGUAGE_STORAGE_KEY } from "../../src/locale.ts";
 
 const demo = () => normalizeWorkspace(demoState());
 
@@ -162,4 +162,17 @@ test("an app that cannot be drawn shows a message instead of a blank page", asyn
   await again.click();
   await expect(page.getByTestId("balance")).toBeVisible();
   await expect(failure(page)).toHaveCount(0);
+});
+
+test("the message for the whole app is in the language used last", async ({ page }) => {
+  const state = demo();
+  // The records that hold the language are the ones that fail, so it comes from the device.
+  await page.addInitScript((key) => localStorage.setItem(key, "ar"), LANGUAGE_STORAGE_KEY);
+  await startWith(
+    page,
+    JSON.stringify({ ...state, settings: { ...state.settings, language: "ar", base: {} } }),
+  );
+  await page.goto("/#/demo/overview");
+  await expect(failure(page)).toContainText("تعذر عرض FinancialAdvisor.");
+  await expect(failure(page)).toContainText("حاول مرة أخرى. لم تغير هذه المشكلة سجلاتك.");
 });

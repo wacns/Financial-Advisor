@@ -1,7 +1,9 @@
 import { useAppearance } from "./appearance.tsx";
+import type { Colors } from "./appearance.tsx";
 import React, { useState } from "react";
-import { View, Pressable } from "react-native";
+import { View, Platform, Pressable } from "react-native";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -11,6 +13,8 @@ import {
   Row,
   Stack,
   Progress,
+  styles,
+  useAmountFit,
 } from "./ui.tsx";
 import Field from "./Field";
 import {
@@ -19,6 +23,7 @@ import {
   bahrainDate,
   toFils,
 } from "../locale.ts";
+import { asTyped, categoryName, say } from "../sentences.ts";
 import { dueStatus, projectSpend } from "../planning.ts";
 import { calendarEntries, shiftMonth } from "../reports.ts";
 import { TransactionList } from "./FinancialScreens.tsx";
@@ -26,6 +31,12 @@ import ProjectDetails from "./ProjectDetails.tsx";
 import type { ScreenProps } from "./screenTypes.ts";
 const fullDate = (date: string) =>
   formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+/** Sets a missed payment apart from the ones still to come. */
+const overdue = (due: string, colors: Colors) =>
+  dueStatus(due) === "Overdue" && {
+    color: colors.danger,
+    fontWeight: "600" as const,
+  };
 export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
   const { colors } = useAppearance();
   const [filter, setFilter] = useState("all");
@@ -60,18 +71,18 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               }}
             >
               <View style={{ flex: 1, minWidth: 180, gap: 5 }}>
-                <Heading>{r.name}</Heading>
-                <Muted>
+                <Heading>{asTyped(r.name)}</Heading>
+                <Muted style={!r.paused && overdue(r.nextDue, colors)}>
                   {r.paused ? "Paused" : dueStatus(r.nextDue)} ·{" "}
                   {fullDate(r.nextDue)}
                 </Muted>
                 <Muted>
-                  {r.frequency} · {r.type} · {r.category}
+                  {r.frequency} · {r.type} · {categoryName(r.category)}
                 </Muted>
               </View>
-              <Label style={{ fontSize: 24, fontWeight: "600" }}>
+              <Amount size={24}>
                 {money(r.amount, r.currency || "BHD")}
-              </Label>
+              </Amount>
             </Row>
             <Row>
               <Button
@@ -82,7 +93,7 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               </Button>
               <Button
                 secondary
-                label={`Edit ${r.name}`}
+                label={say("Edit {name}", { name: r.name })}
                 onPress={() => open("recurring", r.id)}
               >
                 Edit
@@ -90,12 +101,14 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button
                 secondary
                 disabled={w.saving}
-                label={`${r.paused ? "Resume" : "Pause"} ${r.name}`}
+                label={say(r.paused ? "Resume {name}" : "Pause {name}", {
+                  name: r.name,
+                })}
                 onPress={() => w.toggle("pause", r.id)}
               >
                 {r.paused ? "Resume" : "Pause"}
               </Button>
-              <Button secondary onPress={() => open("deleteSchedule", r.id)}>
+              <Button secondary danger onPress={() => open("deleteSchedule", r.id)}>
                 Delete schedule
               </Button>
             </Row>
@@ -117,7 +130,8 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
   );
 }
 export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
-  const { colors } = useAppearance();
+  const { colors, t: translate } = useAppearance();
+  const fit = useAmountFit();
   return (
     <Stack>
       <Row style={{ alignItems: "stretch" }}>
@@ -125,27 +139,33 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           <Card
             key={d.id}
             testID="debt-card"
-            style={{ flexGrow: 1, flexBasis: 290 }}
+            style={{
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: 290,
+              minWidth: fit.cardWidth(money(d.balance, d.currency || "BHD")),
+            }}
           >
             <Muted>
               {d.direction === "lent" ? "Money lent · " : "Money borrowed · "}
-              {d.lender || "DEBT TRACKER"}
+              {d.lender ? asTyped(d.lender) : "DEBT TRACKER"}
             </Muted>
-            <Heading>{d.name}</Heading>
-            <Label
-              testID="plan-big-number"
-              style={{ fontSize: 30, fontWeight: "600" }}
-            >
+            <Heading>{asTyped(d.name)}</Heading>
+            <Amount testID="plan-big-number">
               {money(d.balance, d.currency || "BHD")}
-            </Label>
+            </Amount>
             <Muted>
-              outstanding · {money(d.installment, d.currency || "BHD")} planned
-              monthly
+              {say("outstanding · {amount} planned monthly", {
+                amount: money(d.installment, d.currency || "BHD"),
+              })}
             </Muted>
-            <Progress value={(1 - d.balance / d.originalBalance) * 100} />
-            <Muted>
+            <Progress
+              label={asTyped(d.name)}
+              value={(1 - d.balance / d.originalBalance) * 100}
+            />
+            <Muted style={d.balance > 0 && overdue(d.nextDue, colors)}>
               {d.balance > 0
-                ? `${dueStatus(d.nextDue)} · ${fullDate(d.nextDue)}`
+                ? `${translate(dueStatus(d.nextDue))} · ${fullDate(d.nextDue)}`
                 : "Repaid"}
             </Muted>
             <Button
@@ -158,7 +178,7 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               <Button secondary onPress={() => open("editDebt", d.id)}>
                 Edit debt
               </Button>
-              <Button secondary onPress={() => open("deleteDebt", d.id)}>
+              <Button secondary danger onPress={() => open("deleteDebt", d.id)}>
                 Delete debt
               </Button>
             </Row>
@@ -184,7 +204,11 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
           .filter((t) => t.debtId)
           .map((t) => (
             <Muted key={t.id}>
-              {t.name}: {money(Number(t.principal))} principal · {fullDate(t.date)}
+              {say("{name}: {amount} principal · {date}", {
+                name: t.name,
+                amount: money(Number(t.principal)),
+                date: fullDate(t.date),
+              })}
             </Muted>
           ))}
       </Card>
@@ -200,28 +224,26 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
         return (
           <Card key={p.id} testID="project-card">
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{p.name}</Heading>
+              <Heading>{asTyped(p.name)}</Heading>
               <Muted>{p.archived ? "Archived" : "In progress"}</Muted>
             </Row>
-            <Label
-              testID="plan-big-number"
-              style={{ fontSize: 29, fontWeight: "600" }}
-            >
+            <Amount testID="plan-big-number">
               {money(spent, p.currency || "BHD")}
-            </Label>
+            </Amount>
             <Muted>
-              of {money(p.budget, p.currency || "BHD")} ·{" "}
-              {money(
-                (toFils(p.budget) - toFils(spent)) / 1000,
-                p.currency || "BHD",
-              )}{" "}
-              remaining
+              {say("of {budget} · {amount} remaining", {
+                budget: money(p.budget, p.currency || "BHD"),
+                amount: money(
+                  (toFils(p.budget) - toFils(spent)) / 1000,
+                  p.currency || "BHD",
+                ),
+              })}
             </Muted>
-            <Progress value={(spent / p.budget) * 100} />
+            <Progress label={asTyped(p.name)} value={(spent / p.budget) * 100} />
             {p.targetDate ? (
-              <Muted>Target: {fullDate(p.targetDate)}</Muted>
+              <Muted>{say("Target: {date}", { date: fullDate(p.targetDate) })}</Muted>
             ) : null}
-            {p.notes ? <Label>{p.notes}</Label> : null}
+            {p.notes ? <Label>{asTyped(p.notes)}</Label> : null}
             <Row>
               <Button
                 disabled={p.archived}
@@ -231,7 +253,7 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               </Button>
               <Button
                 secondary
-                label={`Edit ${p.name}`}
+                label={say("Edit {name}", { name: p.name })}
                 onPress={() => open("project", p.id)}
               >
                 Edit
@@ -239,7 +261,9 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               <Button
                 secondary
                 disabled={w.saving}
-                label={`${p.archived ? "Reopen" : "Archive"} ${p.name}`}
+                label={say(p.archived ? "Reopen {name}" : "Archive {name}", {
+                  name: p.name,
+                })}
                 onPress={() => w.toggle("archive", p.id)}
               >
                 {p.archived ? "Reopen" : "Archive"}
@@ -260,7 +284,8 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
   );
 }
 export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenProps, "workspace" | "month" | "setMonth" | "open">) {
-  const { colors } = useAppearance();
+  const { colors, language } = useAppearance();
+  const [back, forward] = language === "ar" ? ["→", "←"] : ["←", "→"];
   const [selected, setSelected] = useState("");
   const entries = calendarEntries(w.state, month),
     days =
@@ -282,15 +307,25 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
     <Stack>
       <Card>
         <Row style={{ justifyContent: "space-between" }}>
-          <Button secondary label="Previous month" onPress={() => move(-1)}>
-            ←
-          </Button>
-          <Heading>
-            {formatDate(`${month}-15`, { month: "long", year: "numeric" })}
-          </Heading>
-          <Button secondary label="Next month" onPress={() => move(1)}>
-            →
-          </Button>
+          <Row
+            style={{
+              flexWrap: "nowrap",
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: 230,
+              maxWidth: 420,
+            }}
+          >
+            <Button secondary label="Previous month" onPress={() => move(-1)}>
+              {back}
+            </Button>
+            <Heading style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+              {formatDate(`${month}-15`, { month: "long", year: "numeric" })}
+            </Heading>
+            <Button secondary label="Next month" onPress={() => move(1)}>
+              {forward}
+            </Button>
+          </Row>
           <Button
             secondary
             onPress={() => {
@@ -328,26 +363,46 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
               <Pressable
                 key={value}
                 accessibilityRole="button"
-                accessibilityLabel={`${value}${count ? `, ${count} payments` : ""}`}
+                accessibilityLabel={
+                  count
+                    ? say(
+                        count === 1
+                          ? "{date}, {count} payment"
+                          : "{date}, {count} payments",
+                        { date: fullDate(value), count },
+                      )
+                    : fullDate(value)
+                }
                 accessibilityState={{ selected: value === date }}
+                {...(Platform.OS === "web"
+                  ? { "aria-pressed": value === date }
+                  : {})}
                 testID={`calendar-${value}`}
                 onPress={() => setSelected(value)}
-                style={{
-                  width: "14.2857%",
-                  minHeight: 57,
-                  padding: 4,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 8,
-                  backgroundColor: value === date ? colors.ink : "transparent",
-                  borderWidth: 1,
-                  borderColor: colors.line,
-                  gap: 4,
-                }}
+                style={({ pressed, hovered }) => [
+                  {
+                    width: "14.2857%",
+                    minHeight: 57,
+                    padding: 4,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 8,
+                    backgroundColor:
+                      value === date
+                        ? colors.primary
+                        : hovered
+                          ? colors.soft
+                          : "transparent",
+                    borderWidth: 1,
+                    borderColor: colors.line,
+                    gap: 4,
+                  },
+                  pressed && { opacity: 0.7 },
+                ]}
               >
                 <Label
                   style={{
-                    color: value === date ? "white" : colors.ink,
+                    color: value === date ? colors.onPrimary : colors.ink,
                     fontWeight: "600",
                   }}
                 >
@@ -389,7 +444,7 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
             >
               <Row style={{ justifyContent: "space-between" }}>
                 <View style={{ flex: 1 }}>
-                  <Label style={{ fontWeight: "600" }}>{entry.name}</Label>
+                  <Label style={{ fontWeight: "600" }}>{asTyped(entry.name)}</Label>
                   <Muted>
                     {entry.status === "recorded"
                       ? "Recorded"
@@ -399,7 +454,9 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
                     · {entry.type}
                   </Muted>
                 </View>
-                <Label>{money(entry.amount, entry.currency)}</Label>
+                <Label style={styles.amount}>
+                  {money(entry.amount, entry.currency)}
+                </Label>
               </Row>
               {entry.actionable ? (
                 <Button

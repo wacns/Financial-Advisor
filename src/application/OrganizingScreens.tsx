@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View } from "react-native";
 import Field from "./Field";
 import {
+  Amount,
   Button,
   Card,
   Empty,
@@ -15,6 +16,7 @@ import {
 } from "./ui.tsx";
 import { useAppearance } from "./appearance.tsx";
 import { formatMoney as money, formatDate, bahrainDate } from "../locale.ts";
+import { asTyped, say } from "../sentences.ts";
 import { convert } from "../domain/model.ts";
 import { contactSummary } from "../domain/organizing.ts";
 import {
@@ -41,7 +43,7 @@ export function Contacts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
   );
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "flex-end" }}>
         <Button onPress={() => open("payee")}>New payee or payer</Button>
         <Field label="Search contacts" value={search} onChange={setSearch} />
         <Field
@@ -61,14 +63,14 @@ export function Contacts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
         return (
           <Card key={p.id} testID="contact-card">
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{p.name}</Heading>
+              <Heading>{asTyped(p.name)}</Heading>
               <Muted>{p.role}</Muted>
             </Row>
-            {p.note ? <Muted>{p.note}</Muted> : null}
+            {p.note ? <Muted>{asTyped(p.note)}</Muted> : null}
             <Row>
-              <Label>Paid: {money(stats.expenses)}</Label>
-              <Label>Received: {money(stats.income)}</Label>
-              <Muted>{stats.rows.length} transactions</Muted>
+              <Label>{say("Paid: {amount}", { amount: money(stats.expenses) })}</Label>
+              <Label>{say("Received: {amount}", { amount: money(stats.income) })}</Label>
+              <Muted>{say("{count} transactions", { count: stats.rows.length })}</Muted>
             </Row>
             <Row>
               <Button secondary onPress={() => open("payee", p.id)}>
@@ -80,7 +82,7 @@ export function Contacts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               >
                 View contact transactions
               </Button>
-              <Button secondary onPress={() => open("deletePayee", p.id)}>
+              <Button secondary danger onPress={() => open("deletePayee", p.id)}>
                 Delete contact
               </Button>
             </Row>
@@ -115,7 +117,9 @@ export function Tags({ workspace: w, open }: Pick<ScreenProps, "workspace" | "op
   ];
   return (
     <Stack>
-      <Button onPress={() => open("tag")}>New tag</Button>
+      <Row>
+        <Button onPress={() => open("tag")}>New tag</Button>
+      </Row>
       <Muted>
         Use up to five tags per transaction. Existing free-text labels appear
         here too.
@@ -126,7 +130,7 @@ export function Tags({ workspace: w, open }: Pick<ScreenProps, "workspace" | "op
         return (
           <Card key={name}>
             <Row style={{ justifyContent: "space-between" }}>
-              <Heading>{name}</Heading>
+              <Heading>{asTyped(name)}</Heading>
               <View
                 style={{
                   height: 18,
@@ -136,14 +140,14 @@ export function Tags({ workspace: w, open }: Pick<ScreenProps, "workspace" | "op
                 }}
               />
             </Row>
-            <Muted>{rows.length} linked transactions</Muted>
+            <Muted>{say("{count} linked transactions", { count: rows.length })}</Muted>
             <Row>
               {tag ? (
                 <>
                   <Button secondary onPress={() => open("tag", tag.id)}>
                     Edit tag
                   </Button>
-                  <Button secondary onPress={() => open("deleteTag", tag.id)}>
+                  <Button secondary danger onPress={() => open("deleteTag", tag.id)}>
                     Delete tag
                   </Button>
                 </>
@@ -194,7 +198,6 @@ function Plans({
       month || bahrainDate().slice(0, 7),
     );
   const isInstallment = kind === "installment",
-    key = isInstallment ? "installments" : "subscriptions",
     // Each plan is paired with its kind, so the installment and subscription branches below can
     // read their own fields. ref.kind is "installment" exactly when isInstallment is true.
     plans: CommitmentRef[] = isInstallment
@@ -229,7 +232,7 @@ function Plans({
   );
   return (
     <Stack>
-      <Row>
+      <Row style={{ alignItems: "stretch" }}>
         <Stat
           title={
             isInstallment
@@ -245,9 +248,15 @@ function Plans({
         />
         <Stat title="ACTIVE PLANS" value={active.length} />
       </Row>
-      <Row>
-        <Button onPress={() => open(kind)}>New {kind}</Button>
-        <Field label={`Search ${key}`} value={search} onChange={setSearch} />
+      <Row style={{ alignItems: "flex-end" }}>
+        <Button onPress={() => open(kind)}>
+          {isInstallment ? "New installment" : "New subscription"}
+        </Button>
+        <Field
+          label={isInstallment ? "Search installments" : "Search subscriptions"}
+          value={search}
+          onChange={setSearch}
+        />
         <Field
           label="Plan status"
           type="select"
@@ -266,7 +275,7 @@ function Plans({
       {view === "calendar" ? (
         <Card>
           <Heading>
-            {isInstallment ? "Installment" : "Subscription"} calendar
+            {isInstallment ? "Installment calendar" : "Subscription calendar"}
           </Heading>
           <Field
             label="Plan calendar month"
@@ -283,7 +292,7 @@ function Plans({
                 style={{ justifyContent: "space-between" }}
               >
                 <Label>
-                  {row.date} · {row.name}
+                  {row.date} · {asTyped(row.name)}
                 </Label>
                 <Muted>{row.status}</Muted>
                 <Label>{money(row.amount, row.currency)}</Label>
@@ -313,55 +322,86 @@ function Plans({
               <Row style={{ justifyContent: "space-between" }}>
                 <View style={{ flex: 1 }}>
                   <Muted>
-                    {p.provider || "PERSONAL PLAN"} · {p.status}
+                    {p.provider ? asTyped(p.provider) : "PERSONAL PLAN"} · {p.status}
                   </Muted>
-                  <Heading>{p.name}</Heading>
+                  <Heading>{asTyped(p.name)}</Heading>
                 </View>
-                <Label style={{ fontSize: 25, fontWeight: "600" }}>
+                <Amount size={24}>
                   {money(
                     ref.kind === "installment" ? ref.plan.total : ref.plan.amount,
                     p.currency,
                   )}
-                </Label>
+                </Amount>
               </Row>
               {ref.kind === "installment" ? (
                 <>
-                  <Progress value={(p.payments.length / ref.plan.count) * 100} />
+                  <Progress
+                    label={asTyped(p.name)}
+                    value={(p.payments.length / ref.plan.count) * 100}
+                  />
                   <Muted>
-                    {p.payments.length} / {ref.plan.count} paid ·{" "}
-                    {money(stats.paid, p.currency)} paid ·{" "}
-                    {/* Installment stats always carry a remaining amount. */}
-                    {money(must(stats.remaining, "remaining amount"), p.currency)} remaining
+                    {say(
+                      "{number} / {count} paid · {paid} paid · {remaining} remaining",
+                      {
+                        number: p.payments.length,
+                        count: ref.plan.count,
+                        paid: money(stats.paid, p.currency),
+                        // Installment stats always carry a remaining amount.
+                        remaining: money(
+                          must(stats.remaining, "remaining amount"),
+                          p.currency,
+                        ),
+                      },
+                    )}
                   </Muted>
                 </>
               ) : (
                 <Muted>
-                  Every {p.interval} {p.frequency} ·{" "}
-                  {money(stats.monthly, p.currency)} / month equivalent
+                  {say("{repeat} · {amount} / month equivalent", {
+                    repeat: say(`Every {count} ${ref.plan.frequency}` as const, {
+                      count: ref.plan.interval,
+                    }),
+                    amount: money(stats.monthly, p.currency),
+                  })}
                 </Muted>
               )}
               <Label>
                 {stats.complete
                   ? "All installments paid"
-                  : `${stats.overdue ? "Overdue" : "Next payment"}: ${formatDate(stats.due, { day: "2-digit", month: "short", year: "numeric" })} · ${money(stats.amount, p.currency)}`}
+                  : say(
+                      stats.overdue
+                        ? "Overdue: {date} · {amount}"
+                        : "Next payment: {date} · {amount}",
+                      {
+                        date: formatDate(stats.due, {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        }),
+                        amount: money(stats.amount, p.currency),
+                      },
+                    )}
               </Label>
               {trialEnds ? (
                 <Muted>
-                  Trial ends:{" "}
-                  {formatDate(String(trialEnds), {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
+                  {say("Trial ends: {date}", {
+                    date: formatDate(String(trialEnds), {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    }),
                   })}
                 </Muted>
               ) : null}
-              {p.note ? <Muted>{p.note}</Muted> : null}
+              {p.note ? <Muted>{asTyped(p.note)}</Muted> : null}
               <Row>
                 <Button
                   disabled={stats.complete || p.status !== "active" || w.saving}
                   onPress={() => open(`${kind}Payment`, p.id)}
                 >
-                  Record {kind} payment
+                  {isInstallment
+                    ? "Record installment payment"
+                    : "Record subscription payment"}
                 </Button>
                 <Button secondary onPress={() => open(kind, p.id)}>
                   Edit plan
@@ -399,6 +439,7 @@ function Plans({
                 {!p.payments.length ? (
                   <Button
                     secondary
+                    danger
                     onPress={() =>
                       open(
                         isInstallment
@@ -483,8 +524,9 @@ function Plans({
       {view === "list" && !rows.length ? (
         <Card>
           <Empty>
-            No {key} match this view. Create a plan to track its next payment
-            and history.
+            {isInstallment
+              ? "No installments match this view. Create a plan to track its next payment and history."
+              : "No subscriptions match this view. Create a plan to track its next payment and history."}
           </Empty>
         </Card>
       ) : null}

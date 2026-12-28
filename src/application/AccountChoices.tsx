@@ -1,7 +1,9 @@
 import React from "react";
-import { Pressable } from "react-native";
+import { Platform, Pressable } from "react-native";
+import type { NativeSyntheticEvent } from "react-native";
 import { Label, Muted, Row, Stack } from "./ui.tsx";
 import { useAppearance } from "./appearance.tsx";
+import { asTyped, say } from "../sentences.ts";
 import type { Workspace } from "../domain/types.ts";
 export function AccountChoices({
   state,
@@ -15,40 +17,59 @@ export function AccountChoices({
   onChange: (selected: string[]) => void;
   label?: string;
 }) {
-  const { colors } = useAppearance();
+  const { colors, t } = useAppearance();
   return (
     <Stack style={{ gap: 8 }}>
-      <Muted>{label} · none selected means all accounts</Muted>
+      <Muted>
+        {say("{label} · none selected means all accounts", { label: t(label) })}
+      </Muted>
       <Row>
-        {state.accounts.map((a) => (
-          <Pressable
-            key={a.id}
-            accessibilityRole="checkbox"
-            accessibilityLabel={`${label}: ${a.name}`}
-            accessibilityState={{ checked: selected.includes(a.id) }}
-            onPress={() =>
-              onChange(
-                selected.includes(a.id)
-                  ? selected.filter((id) => id !== a.id)
-                  : [...selected, a.id],
-              )
-            }
-            style={{
-              borderWidth: 1,
-              borderColor: colors.line,
-              borderRadius: 20,
-              padding: 10,
-              backgroundColor: selected.includes(a.id)
-                ? colors.soft
-                : colors.white,
-            }}
-          >
-            <Label>
-              {selected.includes(a.id) ? "✓ " : ""}
-              {a.name}
-            </Label>
-          </Pressable>
-        ))}
+        {state.accounts.map((a) => {
+          const checked = selected.includes(a.id);
+          const toggle = () =>
+            onChange(
+              checked ? selected.filter((id) => id !== a.id) : [...selected, a.id],
+            );
+          return (
+            <Pressable
+              key={a.id}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${t(label)}: ${asTyped(a.name)}`}
+              accessibilityState={{ checked }}
+              // On the web a checkbox is ticked with the space bar, which Pressable leaves out.
+              {...(Platform.OS === "web"
+                ? {
+                    "aria-checked": checked,
+                    onKeyDown: (
+                      event: NativeSyntheticEvent<{ key: string; repeat?: boolean }>,
+                    ) => {
+                      if (event.nativeEvent.key !== " ") return;
+                      event.preventDefault();
+                      if (!event.nativeEvent.repeat) toggle();
+                    },
+                  }
+                : {})}
+              onPress={toggle}
+              style={({ pressed, hovered }) => [
+                {
+                  borderWidth: 1,
+                  borderColor: checked ? colors.field : colors.line,
+                  borderRadius: 22,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  backgroundColor:
+                    checked || hovered ? colors.soft : colors.white,
+                },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Label>
+                {checked ? "✓ " : ""}
+                {asTyped(a.name)}
+              </Label>
+            </Pressable>
+          );
+        })}
       </Row>
     </Stack>
   );

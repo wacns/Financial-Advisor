@@ -1,6 +1,13 @@
 import React from "react";
 import type { ReactNode } from "react";
-import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  Platform,
+  useWindowDimensions,
+} from "react-native";
 import type { StyleProp, TextProps, TextStyle, ViewStyle } from "react-native";
 import {
   useAppearance,
@@ -72,7 +79,10 @@ export function Button({
   children,
   onPress,
   secondary = false,
+  quiet = false,
+  danger = false,
   disabled = false,
+  expanded,
   label,
   style,
   testID,
@@ -80,7 +90,13 @@ export function Button({
   children?: ReactNode;
   onPress?: () => void;
   secondary?: boolean;
+  /** Without an outline, for actions repeated on every row of a list. */
+  quiet?: boolean;
+  /** Marks an action that removes something. */
+  danger?: boolean;
   disabled?: boolean;
+  /** For a button that shows or hides something: whether it is shown now. */
+  expanded?: boolean;
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -90,15 +106,23 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t(label)}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       testID={testID}
       style={({ pressed, hovered }) => [
         styles.button,
-        secondary
-          ? { backgroundColor: colors.white, borderColor: colors.line }
-          : { backgroundColor: colors.primary, borderColor: colors.primary },
+        quiet
+          ? {
+              backgroundColor: hovered ? colors.soft : "transparent",
+              borderColor: "transparent",
+              minWidth: 44,
+              paddingHorizontal: 8,
+            }
+          : secondary
+            ? { backgroundColor: colors.white, borderColor: colors.line }
+            : { backgroundColor: colors.primary, borderColor: colors.primary },
         (pressed || hovered) && { opacity: 0.82 },
         disabled && { opacity: 0.42 },
         style,
@@ -107,7 +131,13 @@ export function Button({
       <Text
         style={[
           styles.buttonText,
-          secondary ? { color: colors.ink } : { color: "white" },
+          {
+            color: danger
+              ? colors.danger
+              : secondary || quiet
+                ? colors.ink
+                : colors.onPrimary,
+          },
         ]}
       >
         {translatedChildren(children, t)}
@@ -121,6 +151,7 @@ export function NavLink({
   active = false,
   href,
   style,
+  textStyle,
   label,
 }: {
   children?: ReactNode;
@@ -129,6 +160,7 @@ export function NavLink({
   /** Link target for the web, where the item renders as an anchor. */
   href?: string;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   label?: string;
 }) {
   const { colors, t } = useAppearance();
@@ -136,23 +168,29 @@ export function NavLink({
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={t(label)}
-      {...(Platform.OS === "web" ? { href } : {})}
+      {...(Platform.OS === "web"
+        ? { href, "aria-current": active ? "page" : undefined }
+        : {})}
       accessibilityState={{ selected: active }}
       onPress={(event) => {
         event.preventDefault?.();
         onPress();
       }}
-      style={({ hovered }) => [
+      style={({ hovered, pressed }) => [
         styles.navItem,
-        (active || hovered) && { backgroundColor: colors.soft },
+        (active || hovered || pressed) && { backgroundColor: colors.soft },
+        pressed && { opacity: 0.7 },
         style,
       ]}
     >
       <Label
-        style={{
-          fontWeight: active ? "700" : "500",
-          color: active ? colors.ink : colors.muted,
-        }}
+        style={[
+          {
+            fontWeight: active ? "700" : "500",
+            color: active ? colors.ink : colors.muted,
+          },
+          textStyle,
+        ]}
       >
         {typeof children === "string" && label
           ? children.replace(label, t(label))
@@ -181,17 +219,10 @@ export function Card({ children, style, testID }: BoxProps) {
     </View>
   );
 }
+/** Follows the writing direction set on the page, so it must not be reversed for Arabic as well. */
 export function Row({ children, style, testID }: BoxProps) {
-  const { colors, language, t } = useAppearance();
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.row,
-        { flexDirection: language === "ar" ? "row-reverse" : "row" },
-        style,
-      ]}
-    >
+    <View testID={testID} style={[styles.row, style]}>
       {children}
     </View>
   );
@@ -217,16 +248,18 @@ export function Empty({
 }) {
   return <Muted style={{ paddingVertical: 20 }}>{children}</Muted>;
 }
-export function Progress({ value }: { value?: number }) {
-  const { colors, language, t } = useAppearance();
+export function Progress({ value, label }: { value?: number; label?: string }) {
+  const { colors, t } = useAppearance();
+  const now = Math.max(0, Math.min(100, Math.round(value || 0)));
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityValue={{
-        min: 0,
-        max: 100,
-        now: Math.max(0, Math.min(100, Math.round(value || 0))),
-      }}
+      accessibilityLabel={t(label)}
+      accessibilityValue={{ min: 0, max: 100, now }}
+      // The web version of React Native leaves accessibilityValue out.
+      {...(Platform.OS === "web"
+        ? { "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": now }
+        : {})}
       style={[styles.track, { backgroundColor: colors.soft }]}
     >
       <View
@@ -242,42 +275,124 @@ export function Progress({ value }: { value?: number }) {
     </View>
   );
 }
+/** From this window width on, the sidebar stays open beside the page. */
+export const sidebarFrom = 1000;
+/**
+ * From one account or date to another. In Arabic the direction is set around the whole phrase and
+ * around both names, as a name or date in Latin letters would otherwise swap or reverse them.
+ */
+export const fromTo = (language: string, from: string, to: string) =>
+  language === "ar"
+    ? `\u2067\u2068${from}\u2069 إلى \u2068${to}\u2069\u2069`
+    : `${from} → ${to}`;
+/** The most room an amount can need on one line, in any of the fonts the app falls back to. */
+const amountWidth = (text: string, size: number) =>
+  // Arabic amounts start with marks that set the direction and take no room.
+  [...text.replace(/[\u200e\u200f\u061c]/g, "")].reduce(
+    (width, letter) =>
+      width +
+      size * (/[\d٠-٩+−-]/.test(letter) ? 0.64 : /[\s.,٫٬]/.test(letter) ? 0.3 : 0.75) +
+      styles.number.letterSpacing,
+    0,
+  );
+/**
+ * Room for amounts, which must never wrap in the middle of a number: a card is at least as wide as
+ * its amount, and an amount too long for the whole page gets smaller instead. The inset is the
+ * padding of a card around the amount's own card.
+ */
+export function useAmountFit(inset = 0) {
+  const { width, fontScale } = useWindowDimensions();
+  // Page padding, the sidebar, and the scroll bar of a desktop browser.
+  const page =
+    width -
+    (width >= sidebarFrom ? 250 + 76 : 36) -
+    (Platform.OS === "web" ? 17 : 0) -
+    inset;
+  return {
+    page,
+    cardWidth: (text: string, size = styles.number.fontSize) =>
+      Math.min(page, Math.ceil(amountWidth(text, size * fontScale)) + 48),
+    fontSize: (text: string, size = styles.number.fontSize) =>
+      Math.min(
+        size,
+        Math.floor((size * (page - 48)) / amountWidth(text, size * fontScale)),
+      ),
+  };
+}
+export function Amount({
+  children,
+  size,
+  inset,
+  style,
+  testID,
+}: {
+  children: string;
+  size?: number;
+  inset?: number;
+  style?: StyleProp<TextStyle>;
+  testID?: string;
+}) {
+  const fontSize = useAmountFit(inset).fontSize(children, size);
+  return (
+    <Label
+      testID={testID}
+      style={[
+        styles.number,
+        { fontSize, lineHeight: Math.round(fontSize * 1.35) },
+        style,
+      ]}
+    >
+      {children}
+    </Label>
+  );
+}
 export function Stat({
   title,
   value,
   note,
   dark = false,
+  inset,
   testID,
 }: {
   title?: ReactNode;
   value?: ReactNode;
   note?: ReactNode;
   dark?: boolean;
+  /** Set to 48 inside another card. */
+  inset?: number;
   testID?: string;
 }) {
-  const { colors, language, t } = useAppearance();
+  const { colors } = useAppearance();
+  const fit = useAmountFit(inset),
+    text = typeof value === "number" ? String(value) : value;
   return (
     <Card
       testID={testID}
       style={[
-        { flex: 1, minWidth: 185 },
+        {
+          flex: 1,
+          minWidth: Math.max(
+            185,
+            typeof text === "string" ? fit.cardWidth(text) : 0,
+          ),
+        },
         dark && {
           backgroundColor: colors.primary,
           borderColor: colors.primary,
         },
       ]}
     >
-      <Muted style={dark && { color: "#b7c9bd" }}>{title}</Muted>
-      <Label
-        style={[
-          styles.number,
-          { color: colors.ink },
-          dark && { color: "white" },
-        ]}
-      >
-        {value}
-      </Label>
-      <Muted style={dark && { color: "#c0d0c6" }}>{note}</Muted>
+      <Muted style={dark && { color: colors.onPrimaryMuted }}>{title}</Muted>
+      {typeof text === "string" ? (
+        <Amount inset={inset} style={dark && { color: colors.onPrimary }}>
+          {text}
+        </Amount>
+      ) : (
+        <Label style={[styles.number, dark && { color: colors.onPrimary }]}>
+          {text}
+        </Label>
+      )}
+      <Muted style={dark && { color: colors.onPrimaryMuted }}>{note}</Muted>
     </Card>
   );
 }
@@ -304,6 +419,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     flexWrap: "wrap",
     gap: 12,
+    maxWidth: "100%",
   },
   stack: { gap: 18 },
   card: {
@@ -322,6 +438,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+    maxWidth: "100%",
   },
   primary: { backgroundColor: colors.ink, borderColor: colors.ink },
   secondary: { backgroundColor: colors.white, borderColor: colors.line },
@@ -332,7 +449,10 @@ export const styles = StyleSheet.create({
     lineHeight: 39,
     fontWeight: "600",
     letterSpacing: -0.8,
+    fontVariant: ["tabular-nums"],
   },
+  /** An amount in running text or a list, whose digits line up with the ones above and below. */
+  amount: { fontVariant: ["tabular-nums"] },
   track: {
     height: 7,
     borderRadius: 8,

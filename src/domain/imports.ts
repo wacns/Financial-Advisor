@@ -8,6 +8,7 @@ import {
 import { validateCycleBudgets } from "./cycles.ts";
 import { validateProjects } from "./projects.ts";
 import { saveTransaction } from "./ledger.ts";
+import { say } from "../sentences.ts";
 import type { Rates, Workspace } from "./types.ts";
 export function backupText(s: Workspace): string {
   return JSON.stringify(
@@ -170,7 +171,7 @@ export function parseBackup(content: string): Workspace {
       ...t,
       accountId: t.account,
       toAccountId: t.to,
-      name: t.note || t.name || t.category || "Imported entry",
+      name: t.note || t.name || t.category || say("Imported entry"),
       amount: t.amount / 1000,
       received: t.received == null ? undefined : t.received / 1000,
       currency: accounts.find((a) => a.id === t.account)?.currency || "BHD",

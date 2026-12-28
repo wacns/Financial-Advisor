@@ -9,7 +9,7 @@ import type { FeatureInput } from "../domain/commands.ts";
 import { projectCommand, validateProjects } from "../domain/projects.ts";
 import type { ProjectInput } from "../domain/projects.ts";
 import { saveTransaction } from "../domain/ledger.ts";
-import { addTransaction, addTransfer } from "../finance.ts";
+import { addTransaction, addTransfer, blankState } from "../finance.ts";
 import {
   saveRecurring,
   recordRecurring,
@@ -26,7 +26,24 @@ import type {
 } from "../planning.ts";
 import { toFils } from "../locale.ts";
 import { checkedLater } from "../guards.ts";
-import type { Account, Budget, Transaction, Workspace } from "../domain/types.ts";
+import { say } from "../sentences.ts";
+import type {
+  Account,
+  Budget,
+  Settings,
+  StoredWorkspace,
+  Transaction,
+  Workspace,
+} from "../domain/types.ts";
+/** A workspace that was never saved, in the language used until then. */
+export function newWorkspace(
+  language: Settings["language"],
+  contents: StoredWorkspace = blankState(),
+): Workspace {
+  const next = normalizeWorkspace(contents);
+  next.settings.language = language;
+  return next;
+}
 /**
  * Everything an entry form can submit. Each entry kind reads its own fields; values are
  * unchecked until the command for that kind and validateWorkspace check them.
@@ -55,7 +72,9 @@ const nonnegative = (value: unknown) => {
 function name(value: unknown, max = 80): string {
   const text = String(value || "").trim();
   if (!text || text.length > max)
-    throw Error(`Enter a name between 1 and ${max} characters.`);
+    throw Error(
+      say("Enter a name between 1 and {limit} characters.", { limit: max }),
+    );
   return text;
 }
 // Both clients use exactly the same mutations. Clone before validation so failed

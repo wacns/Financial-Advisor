@@ -8,7 +8,7 @@ import { aiOptions } from "./assistantClient.ts";
 import { errorMessage } from "../guards.ts";
 import type { WorkspaceController } from "./useWorkspace.ts";
 export default function Login({ workspace }: { workspace: WorkspaceController }) {
-  const { colors } = useAppearance();
+  const { colors, language } = useAppearance();
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [busy, setBusy] = useState(false);
@@ -45,7 +45,13 @@ export default function Login({ workspace }: { workspace: WorkspaceController })
       contentContainerStyle={{ flexGrow: 1, backgroundColor: colors.cream }}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
+      <View
+        style={{
+          flex: 1,
+          flexDirection: wide ? "row" : "column",
+          direction: language === "ar" ? "rtl" : "ltr",
+        }}
+      >
         <View
           style={{
             ...half,

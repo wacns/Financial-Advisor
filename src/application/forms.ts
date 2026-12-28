@@ -10,6 +10,7 @@ import { categoryPaths } from "../domain/commands.ts";
 import { normalizeWorkspace, currencyCodes } from "../domain/model.ts";
 import { categories } from "../finance.ts";
 import { bahrainDate } from "../locale.ts";
+import { asTyped, categoryChoices, say } from "../sentences.ts";
 import { frequencies } from "../planning.ts";
 import { must } from "../guards.ts";
 export type { FormField, FormSpec } from "./enhancementForms.ts";
@@ -37,14 +38,23 @@ export function entryForm(
   const state = normalizeWorkspace(input);
   const feature = featureForm(kind, id, state, context);
   if (feature) return feature;
-  const accounts = state.accounts.map((a) => ({ value: a.id, label: a.name }));
+  const accounts = state.accounts.map((a) => ({
+    value: a.id,
+    label: asTyped(a.name),
+  }));
   const account = (
     label = "Account",
     name = "accountId",
     value: unknown = state.settings.defaultAccountId || accounts[0]?.value || "",
   ) => field(label, name, "select", value, accounts);
   const category = () =>
-    field("Category", "category", "select", "Shopping", categoryPaths(state));
+    field(
+      "Category",
+      "category",
+      "select",
+      "Shopping",
+      categoryChoices(categoryPaths(state)),
+    );
   const date = (label = "Date", name = "date", value = bahrainDate()) =>
     field(label, name, "date", value);
   let title = "",
@@ -79,7 +89,7 @@ export function entryForm(
         { value: "", label: "No project" },
         ...state.projects
           .filter((p) => !p.archived)
-          .map((p) => ({ value: p.id, label: p.name })),
+          .map((p) => ({ value: p.id, label: asTyped(p.name) })),
       ]),
     ];
   } else if (kind === "transfer") {
@@ -90,7 +100,7 @@ export function entryForm(
       account("To account", "toAccountId", must(accounts[1], "account").value),
       amount("Amount (BHD)", "amount"),
       date(),
-      field("Description", "name", "text", "Account transfer"),
+      field("Description", "name", "text", say("Account transfer")),
     ];
     note =
       "Record a transfer you have already made. This updates both account balances and stays out of income, spending and budgets. FinancialAdvisor does not move real money.";
@@ -128,7 +138,9 @@ export function entryForm(
     fields = [
       {
         ...category(),
-        options: categoryPaths(state).filter((c) => c !== "Income"),
+        options: categoryChoices(
+          categoryPaths(state).filter((c) => c !== "Income"),
+        ),
       },
       amount("Monthly spending limit (BHD)", "limit"),
     ];
@@ -150,7 +162,7 @@ export function entryForm(
   } else if (kind === "fund") {
     const goal = state.goals.find((g) => g.id === id);
     if (!goal) throw Error("This goal no longer exists.");
-    title = `Progress: ${goal.name}`;
+    title = say("Progress: {name}", { name: goal.name });
     values.currency = goal.currency;
     fields = [amount("Total saved so far (BHD)", "saved", goal.saved)];
     note = "This updates your goal tracker only; no money is moved.";

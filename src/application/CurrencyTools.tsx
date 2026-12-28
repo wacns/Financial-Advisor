@@ -2,10 +2,20 @@ import { requestJSON } from "../platform/http.ts";
 import React, { useState } from "react";
 import { Linking } from "react-native";
 import Field from "./Field";
-import { Button, Card, Heading, Label, Muted, Row, Stack } from "./ui.tsx";
+import {
+  Amount,
+  Button,
+  Card,
+  Heading,
+  Label,
+  Muted,
+  Row,
+  Stack,
+} from "./ui.tsx";
 import { currencyCodes, convert } from "../domain/model.ts";
 import { exchangeSnapshot } from "../domain/currency-tools.ts";
 import { formatMoney as money, bahrainDate } from "../locale.ts";
+import { fixed, say } from "../sentences.ts";
 import { must } from "../guards.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import { errorMessage } from "../guards.ts";
@@ -16,7 +26,7 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
     [preview, setPreview] = useState<ReturnType<typeof exchangeSnapshot> | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | undefined>("");
-  const [area, setArea] = useState("Manama, Bahrain");
+  const [area, setArea] = useState(() => say("Manama, Bahrain"));
   let result, conversionError;
   try {
     result = convert(w.state, amount, from, to);
@@ -55,17 +65,19 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       <Card>
         <Heading>Find an ATM</Heading>
         <Field label="ATM search area" value={area} onChange={setArea} />
-        <Button
-          secondary
-          disabled={!area.trim()}
-          onPress={() =>
-            Linking.openURL(
-              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
-            ).catch(() => setError("Unable to open maps on this device."))
-          }
-        >
-          Open ATM map
-        </Button>
+        <Row>
+          <Button
+            secondary
+            disabled={!area.trim()}
+            onPress={() =>
+              Linking.openURL(
+                `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`ATMs near ${area.trim().slice(0, 200)}`)}`,
+              ).catch(() => setError("Unable to open maps on this device."))
+            }
+          >
+            Open ATM map
+          </Button>
+        </Row>
         <Muted>
           Opens Google Maps with the area you enter. No account or transaction
           data is shared. Check the bank's fees and opening hours in Maps.
@@ -73,7 +85,7 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
       </Card>
       <Card>
         <Heading>Currency calculator</Heading>
-        <Row>
+        <Row style={{ alignItems: "flex-end" }}>
           <Field
             label="Convert amount"
             type="number"
@@ -98,10 +110,8 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
         {conversionError ? (
           <Muted>{conversionError}</Muted>
         ) : (
-          <Label style={{ fontSize: 30, fontWeight: "600" }}>
-            {/* Number() turns a missing result into NaN, as formatting undefined did. */}
-            {money(Number(result), to)}
-          </Label>
+          // Number() turns a missing result into NaN, as formatting undefined did.
+          <Amount>{money(Number(result), to)}</Amount>
         )}
         <Muted>
           Uses your saved BHD-per-unit rates. Calculations do not post
@@ -112,7 +122,10 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
         <Heading>Exchange rate tracker</Heading>
         <Muted>
           {w.state.settings.ratesAsOf
-            ? `${w.state.settings.ratesSource} · Quote date ${w.state.settings.ratesAsOf}`
+            ? say("{source} · Quote date {date}", {
+                source: String(w.state.settings.ratesSource),
+                date: w.state.settings.ratesAsOf,
+              })
             : "Your saved rates are manual or illustrative defaults."}
         </Muted>
         <Row>
@@ -144,14 +157,17 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
           <Stack>
             <Heading>Review exchange quotes</Heading>
             <Label>
-              Quote date: {preview.asOf}
+              {say("Quote date: {date}", { date: preview.asOf })}
               {preview.asOf < bahrainDate() ? " · Earlier quote date" : ""}
             </Label>
             {currencyCodes.map((code) => (
               <Row key={code} style={{ justifyContent: "space-between" }}>
                 <Label>{code}</Label>
                 <Muted>
-                  1 {code} = {must(preview.rates[code], "quote").toFixed(6)} BHD
+                  {say("1 {code} = {rate} BHD", {
+                    code,
+                    rate: fixed(must(preview.rates[code], "quote"), 6),
+                  })}
                 </Muted>
               </Row>
             ))}
@@ -178,8 +194,11 @@ export default function CurrencyTools({ workspace: w, open }: Pick<ScreenProps, 
           .reverse()
           .map((row) => (
             <Muted key={`${row.asOf}-${row.savedAt}`}>
-              {row.asOf} · {row.source} · 1 USD ={" "}
-              {must(row.rates.USD, "USD quote").toFixed(6)} BHD
+              {say("{date} · {source} · 1 USD = {rate} BHD", {
+                date: row.asOf,
+                source: row.source,
+                rate: fixed(must(row.rates.USD, "USD quote"), 6),
+              })}
             </Muted>
           ))}
         {!w.state.settings.rateHistory?.length ? (

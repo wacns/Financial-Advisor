@@ -8,6 +8,7 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSecureStorage } from "./secure-storage.ts";
+import { say } from "../sentences.ts";
 import publicClient from "../public-client.json";
 import {
   startGoogleSignIn,
@@ -202,11 +203,11 @@ export async function exportFile(content: string, type: string, name: string): P
 export function confirmReset(): Promise<boolean> {
   return new Promise((resolve) =>
     Alert.alert(
-      "Reset demo?",
-      "Restore the sample workspace and remove your demo changes.",
+      say("Reset demo?"),
+      say("Restore the sample workspace and remove your demo changes."),
       [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Reset", style: "destructive", onPress: () => resolve(true) },
+        { text: say("Cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: say("Reset"), style: "destructive", onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     ),

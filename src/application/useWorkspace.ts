@@ -6,26 +6,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { client } from "./client.ts";
 import type { User } from "@supabase/supabase-js";
 import type { NotificationStatus } from "../notifications.ts";
-import type { Workspace } from "../domain/types.ts";
+import type { Settings, Workspace } from "../domain/types.ts";
 import type { EntryInput } from "./workspace.ts";
 import { errorMessage } from "../guards.ts";
 import * as runtime from "../platform/runtime";
-import { blankState, demoState } from "../finance.ts";
+import { demoState } from "../finance.ts";
 import { normalizePlanning } from "../planning.ts";
-import { DEMO_STORAGE_KEY, requireBahrainWorkspace } from "../locale.ts";
+import {
+  DEMO_STORAGE_KEY,
+  LANGUAGE_STORAGE_KEY,
+  displayLanguage,
+  requireBahrainWorkspace,
+} from "../locale.ts";
+import { say } from "../sentences.ts";
+import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
 import { finishNativeAuth } from "../auth.ts";
-import { applyEntry, togglePlan } from "./workspace.ts";
+import { applyEntry, newWorkspace, togglePlan } from "./workspace.ts";
 import { aiOptions } from "./assistantClient.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
   Partial<NotificationStatus>;
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
-export function useWorkspace() {
+/** An empty workspace for the sign-in screen, which stays in the language used until then. */
+const signedOutState = (previous: Workspace) =>
+  newWorkspace(previous.settings.language);
+export function useWorkspace(startLanguage: Settings["language"]) {
   const [route, setRoute] = useState(runtime.currentRoute),
     [ready, setReady] = useState(false),
     [loading, setLoading] = useState(true);
   // Screens can render once more while navigation is pending after sign-out.
-  const [state, setState] = useState(() => normalizeWorkspace(blankState())),
+  const [state, setState] = useState(() => newWorkspace(startLanguage)),
     [user, setUser] = useState<User | null>(null),
     [message, setMessage] = useState<string | undefined>(""),
     [saving, setSaving] = useState(false);
@@ -38,6 +48,14 @@ export function useWorkspace() {
     stateRef = useRef(state),
     writeLock = useRef(false),
     generation = useRef(0);
+  const lastLanguage = useRef(startLanguage),
+    { language } = state.settings;
+  useEffect(() => {
+    if (language === lastLanguage.current) return;
+    lastLanguage.current = language;
+    // Only the next start needs it, so the workspace works on if the device can't save it.
+    runtime.preferences.set(LANGUAGE_STORAGE_KEY, language).catch(() => {});
+  }, [language]);
   const demo = route.startsWith("demo/");
   const notifyRef = useRef<ReturnType<typeof createNotifications> | null>(null);
   if (!notifyRef.current)
@@ -96,7 +114,7 @@ export function useWorkspace() {
       ) {
         identity.current = null;
         setUser(null);
-        stateRef.current = normalizeWorkspace(blankState());
+        stateRef.current = signedOutState(stateRef.current);
         setState(stateRef.current);
         notifications.reset();
         runtime.navigate("login");
@@ -129,9 +147,9 @@ export function useWorkspace() {
           } catch {
             saved = null;
           }
-          const next = normalizeWorkspace(
-            requireBahrainWorkspace(saved || demoState()),
-          );
+          const next = saved
+            ? normalizeWorkspace(requireBahrainWorkspace(saved))
+            : newWorkspace(stateRef.current.settings.language, demoState());
           if (active && attempt === generation.current) {
             stateRef.current = next;
             setState(next);
@@ -158,9 +176,9 @@ export function useWorkspace() {
           if (result.error) throw result.error;
           if (!active || attempt !== generation.current) return;
           const stored: unknown = result.data?.data;
-          const next = normalizeWorkspace(
-            requireBahrainWorkspace(stored || blankState()),
-          );
+          const next = stored
+            ? normalizeWorkspace(requireBahrainWorkspace(stored))
+            : newWorkspace(stateRef.current.settings.language);
           identity.current = verifiedUser;
           setUser(verifiedUser);
           stateRef.current = next;
@@ -169,12 +187,16 @@ export function useWorkspace() {
         } else {
           identity.current = null;
           setUser(null);
-          stateRef.current = normalizeWorkspace(blankState());
+          stateRef.current = signedOutState(stateRef.current);
           setState(stateRef.current);
         }
       } catch (error) {
         if (active) {
-          setMessage(`Unable to load your workspace: ${errorMessage(error)}`);
+          setMessage(
+            say("Unable to load your workspace: {problem}", {
+              problem: translate(String(errorMessage(error)), displayLanguage()),
+            }),
+          );
           runtime.navigate("login");
         }
       } finally {
@@ -264,7 +286,7 @@ export function useWorkspace() {
       }
       identity.current = null;
       setUser(null);
-      stateRef.current = normalizeWorkspace(blankState());
+      stateRef.current = signedOutState(stateRef.current);
       setState(stateRef.current);
       notifications.reset();
       runtime.navigate("login");
@@ -275,7 +297,9 @@ export function useWorkspace() {
   async function reset() {
     if (await runtime.confirmReset()) {
       try {
-        await persist(normalizeWorkspace(demoState()));
+        await persist(
+          newWorkspace(stateRef.current.settings.language, demoState()),
+        );
         setMessage("Sample data restored.");
       } catch (error) {
         setMessage(errorMessage(error));

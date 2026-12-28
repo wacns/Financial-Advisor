@@ -1,4 +1,5 @@
 import { must } from "../guards.ts";
+import { say } from "../sentences.ts";
 import type { Satisfies, Speech } from "./contracts.ts";
 import type * as Self from "./speech.web.ts";
 // The browser speech API; Chrome and Safari still ship it under the webkit prefix.
@@ -61,7 +62,10 @@ export async function recognizeSpeech(language = "en-BH"): Promise<string> {
     recognition.onerror = (event) =>
       finish(
         new Error(
-          `Speech capture failed (${event.error}). Use text entry if permission is unavailable.`,
+          say(
+            "Speech capture failed ({problem}). Use text entry if permission is unavailable.",
+            { problem: event.error },
+          ),
         ),
       );
     recognition.onend = () => finish(null, "");
