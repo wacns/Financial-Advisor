@@ -46,7 +46,7 @@ export async function startWith(page: Page, state: Workspace) {
     localStorage.setItem("northline-bh-demo-v1", state);
   }, JSON.stringify(state));
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (request) =>
-    request.request().url().includes("open.er-api.com")
+    new URL(request.request().url()).hostname === "open.er-api.com"
       ? request.fulfill({ json: quotes, headers: { "access-control-allow-origin": "*" } })
       : request.abort(),
   );
