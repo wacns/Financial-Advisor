@@ -5,6 +5,10 @@ import { must } from "../../src/guards.ts";
 import { emptyWorkspace, fullWorkspace, withTypedText } from "./full-workspace.ts";
 import { everyText, readTexts, routes, settle, startWith, visit } from "./visible-texts.ts";
 
+/** Typed as every name and note. The app has these words too, so a typed name it translates is found. */
+const typed = "Former member",
+  typedInArabic = "عضو سابق";
+
 /** Names, codes and formats that are written the same way in Arabic. Anything else is a text to translate. */
 const sameInArabic = [
   ...["FinancialAdvisor", "ExchangeRate-API", "open.er-api.com", "Google", "Supabase"],
@@ -14,6 +18,7 @@ const sameInArabic = [
   // What a file or a link has to contain.
   ...["YYYY-MM-DD", "date,type,amount", "category,name,note,time"],
   "com.wacns.financialadvisor://capture?amount=4.250&currency=BHD&name=Coffee",
+  typed,
 ].sort((a, b) => b.length - a.length);
 const inEnglish = (texts: Iterable<string>) =>
   [...texts].filter((text) => {
@@ -21,7 +26,6 @@ const inEnglish = (texts: Iterable<string>) =>
     return /[a-z]/i.test(rest.replace(/#[0-9a-f]{6}\b/gi, ""));
   });
 
-const typed = "نص";
 function inArabic(state: Workspace) {
   state.settings.language = "ar";
   return state;
@@ -32,7 +36,9 @@ test.describe("every text is in Arabic", () => {
   for (const route of routes) {
     test(`on ${route} with records`, async ({ page }) => {
       const state = inArabic(withTypedText(fullWorkspace(), typed));
-      expect(inEnglish(await everyText(page, route, state))).toEqual([]);
+      const texts = await everyText(page, route, state);
+      expect(inEnglish(texts)).toEqual([]);
+      expect([...texts].filter((text) => text.includes(typedInArabic))).toEqual([]);
     });
     test(`on ${route} without records`, async ({ page }) => {
       expect(inEnglish(await everyText(page, route, inArabic(emptyWorkspace())))).toEqual([]);
@@ -75,7 +81,7 @@ test.describe("every text is in Arabic", () => {
   });
 });
 
-test("a name someone typed stays as typed, even when the app uses the same word", async ({ page }) => {
+test("names stay as typed when they are also the name of an account type or a category", async ({ page }) => {
   const state = inArabic(fullWorkspace()),
     account = must(state.accounts[0], "first account"),
     transaction = must(state.transactions[0], "first transaction");

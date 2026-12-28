@@ -287,7 +287,7 @@ export default function SharedAccounts({ workspace: w }: Pick<ScreenProps, "work
           .map((v) => v.trim())
           .filter(Boolean);
         // Members can use different languages, so the category is saved the way both know it.
-        data.category = storedCategory(String(values.category), []);
+        data.category = storedCategory(String(values.category ?? ""), []);
       }
       if (action === "accept") data.token = String(data.token || "").trim();
       const result = await service.call(action, data);
