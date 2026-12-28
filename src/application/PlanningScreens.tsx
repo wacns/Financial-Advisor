@@ -61,12 +61,6 @@ export function Bills({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
             (filter === "paused" && r.paused) ||
             (filter === r.type && !r.paused),
         )
-        // What is due next comes first, and paused schedules last.
-        .sort(
-          (a, b) =>
-            Number(Boolean(a.paused)) - Number(Boolean(b.paused)) ||
-            a.nextDue.localeCompare(b.nextDue),
-        )
         .map((r) => (
           <Card testID="schedule-row" key={r.id}>
             <Row

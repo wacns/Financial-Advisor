@@ -261,18 +261,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
                     {dueStatus(r.nextDue)} · {formatDate(r.nextDue)}
                   </Muted>
                 </View>
-                <Label
-                  style={[
-                    styles.amount,
-                    {
-                      fontWeight: "600",
-                      color: r.type === "income" ? colors.income : colors.ink,
-                    },
-                  ]}
-                >
-                  {r.type === "income" ? "+" : r.type === "expense" ? "−" : ""}
-                  {money(r.amount, r.currency)}
-                </Label>
+                <Label style={styles.amount}>{money(r.amount, r.currency)}</Label>
               </Row>
             ))
           ) : (
