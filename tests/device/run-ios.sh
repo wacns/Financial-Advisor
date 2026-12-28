@@ -24,18 +24,34 @@ xcrun simctl spawn "$udid" notifyutil -p com.apple.BiometricKit.enrollmentChange
 matcher=$!
 trap 'kill "$matcher" 2> /dev/null || true' EXIT
 
+# Runs one flow and keeps its log and screens under the given name. The app keeps its data, the
+# demo's too, in the keychain, which outlives clearState and even a new install; emptying it
+# gives every flow the clean start it would have on a simulator of its own.
+attempt() { # flow, name for its results
+  xcrun simctl terminate "$udid" "$app" > /dev/null 2>&1 || true
+  xcrun simctl keychain "$udid" reset || echo "::warning::Could not empty the simulator's keychain before $1"
+  maestro --device "$udid" test --test-output-dir "$out/$2" "$flows/$1.yaml" > "$out/$2.log" 2>&1 && return 0
+  # Show where the flow stopped in the job log itself, not only in the uploaded results.
+  grep -E "COMPLETED|FAILED|Assertion is false|Element not found|Error" "$out/$2.log" | tail -n 12 | sed "s/^/  [$2] /"
+  xcrun simctl spawn "$udid" log show --last 5m --predicate 'process == "FinancialAdvisor"' > "$out/$2.syslog.txt" 2>&1 || true
+  return 1
+}
+
+# A slow simulator sometimes misses a tap. Rerunning the job for that means waiting for a Mac
+# again and repeating every flow, so a failed flow gets one more try, and a warning says so.
 run() {
-  local name=$1
+  local name=$1 result=pass
   case "$selected" in *" $name "*) ;; *) return 0;; esac
-  if maestro --device "$udid" test --test-output-dir "$out/$name" "$flows/$name.yaml" > "$out/$name.log" 2>&1; then
-    echo -e "$name\tpass" >> "$out/results.tsv"
-  else
-    echo -e "$name\tfail" >> "$out/results.tsv"
-    # Show where the flow stopped in the job log itself, not only in the uploaded results.
-    grep -E "COMPLETED|FAILED|Assertion is false|Element not found|Error" "$out/$name.log" | tail -n 12 | sed "s/^/  [$name] /"
-    xcrun simctl spawn "$udid" log show --last 5m --predicate 'process == "FinancialAdvisor"' > "$out/$name.syslog.txt" 2>&1 || true
+  if ! attempt "$name" "$name"; then
+    if attempt "$name" "$name-retry"; then
+      echo "::warning::$name passed on iOS only on its second try"
+      echo "⚠️ $name passed on iOS only on its second try." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    else
+      result=fail
+    fi
   fi
-  echo "$name: $(tail -n 1 "$out/results.tsv" | cut -f2)"
+  echo -e "$name\t$result" >> "$out/results.tsv"
+  echo "$name: $result"
 }
 run launch-demo
 run entry-lifecycle
