@@ -21,7 +21,7 @@ const config: { expo: ExpoConfig } = {
     owner: "financial-advisor",
     icon: "./assets/app-icon.png",
     slug: "financial-advisor",
-    version: "1.7.2",
+    version: "1.8.0",
     runtimeVersion: { policy: "fingerprint" },
     updates: easProjectId
       ? {
@@ -38,7 +38,7 @@ const config: { expo: ExpoConfig } = {
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.wacns.financialadvisor",
-      buildNumber: "7",
+      buildNumber: "8",
       supportsTablet: true,
       ...(iosFirebase ? { googleServicesFile: iosFirebaseFile } : {}),
       infoPlist: {
@@ -50,7 +50,7 @@ const config: { expo: ExpoConfig } = {
     },
     android: {
       package: "com.wacns.financialadvisor",
-      versionCode: 7,
+      versionCode: 8,
       ...(androidFirebase ? { googleServicesFile: androidFirebaseFile } : {}),
       permissions: ["POST_NOTIFICATIONS", "RECORD_AUDIO"],
       allowBackup: false,
