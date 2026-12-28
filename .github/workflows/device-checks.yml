@@ -377,7 +377,8 @@ jobs:
       xcode: ${{ steps.xcode.outputs.version }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 2G
+      # One build fills about 70 MB, so this holds a few; every run saves its own copy.
+      CCACHE_MAXSIZE: 300M
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -440,8 +441,14 @@ jobs:
         working-directory: ios
         env: { USE_CCACHE: '1' }
         run: |
+          set -euo pipefail
           brew install ccache
           ccache --zero-stats
+          # React Native passes ccache's path on as an Xcode setting, which Xcode doesn't give to the
+          # compiler: its wrapper script then runs plain clang and nothing is ever cached. The build
+          # inherits the environment, so set it there. Can go once React Native finds ccache itself
+          # (react/react-native pull request 60199).
+          echo "CCACHE_BINARY=$(command -v ccache)" >> "$GITHUB_ENV"
           pod install
       # Signed ad hoc ("Sign to Run Locally"), which needs no Apple account. Turning signing off
       # entirely also drops the entitlements, and the keychain (expo-secure-store) then fails
