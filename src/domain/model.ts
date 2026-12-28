@@ -1,5 +1,5 @@
 import { validateEnhancements } from "./enhancement-validation.ts";
-import { isCivilDate, toFils } from "../locale.ts";
+import { isCivilDate, toFils, typedNumber } from "../locale.ts";
 import { must } from "../guards.ts";
 import type {
   CollectionKey,
@@ -162,6 +162,16 @@ export function amount(value: unknown, positive = false): number {
   const n = toFils(value) / 1000;
   if (positive && n <= 0) throw Error("Amount must be greater than zero.");
   return n;
+}
+/** Rates are not money: they keep every decimal, within the limits validateWorkspace sets. */
+export function exchangeRate(value: unknown): number {
+  const rate =
+    typeof value === "string" || typeof value === "number"
+      ? typedNumber(value)
+      : NaN;
+  if (!(rate > 0 && rate <= 1e9))
+    throw Error("Exchange rates must be positive.");
+  return rate;
 }
 export function date(value: unknown, optional = false): string {
   if (optional && !value) return "";
