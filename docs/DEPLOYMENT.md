@@ -25,7 +25,7 @@ Google's provider callback remains `https://srwzgwodlpylezdaipce.supabase.co/aut
 
 ## Build settings
 
-- Framework: Vite; Node.js: 24.x.
+- Framework: Vite; Node.js: 26.x, set by `engines.node` in `package.json`, which overrides the Vercel project setting. Change it together with `.nvmrc`.
 - Install: `npm ci`.
 - Build: `npm test && npm run build` (defined in root `vercel.json`).
 - Output: `dist`.

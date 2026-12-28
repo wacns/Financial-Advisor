@@ -123,7 +123,11 @@ function statsFor(ref: CommitmentRef, today: string) {
       ref.kind === "installment"
         ? (toFils(ref.plan.total) - toFils(paid)) / 1000
         : null,
-    monthly: ref.kind === "subscription" ? (ref.plan.amount * annual) / 12 : amount,
+    // Whole fils, like every other amount: convert rejects anything finer.
+    monthly:
+      ref.kind === "subscription"
+        ? Math.round(((ref.plan.amount * annual) / 12) * 1000) / 1000
+        : amount,
     overdue:
       !complete &&
       plan.status === "active" &&
