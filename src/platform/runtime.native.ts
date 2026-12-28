@@ -71,21 +71,27 @@ export function subscribeActive(callback: (active: boolean) => void): () => void
   );
   return () => subscription.remove();
 }
+// The app can be drawn from the start more than once, but the link that opened it is used once.
+let openingLinkRead = false;
 export function subscribeAuthLinks(callback: (url: string) => void): () => void {
   const accepted = (url: string | null) => {
     if (url?.startsWith("com.wacns.financialadvisor://auth/callback"))
       callback(url);
   };
   const sub = Linking.addEventListener("url", ({ url }) => accepted(url));
-  Linking.getInitialURL()
-    .then(accepted)
-    .catch(() => {});
+  if (!openingLinkRead) {
+    openingLinkRead = true;
+    Linking.getInitialURL()
+      .then(accepted)
+      .catch(() => {});
+  }
   return () => sub.remove();
 }
 export async function finishRedirect(client: SupabaseClient | null): Promise<boolean> {
   if (client) {
     const { data } = await client.auth.getSession();
-    if (data.session) navigate("app/overview");
+    // Someone who already chose a page stays there when the app is drawn again after a failure.
+    if (data.session && route === "login") navigate("app/overview");
   }
   return false;
 }
