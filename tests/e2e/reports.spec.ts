@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import type { Workspace } from "../../src/domain/types.ts";
+import { watchErrors } from "./watch-errors.ts";
 
 const fixture = {
   currency: "BHD",
@@ -68,8 +69,7 @@ test.beforeEach(async ({ page }) => {
 test("recording a transfer persists both balances, appears for both accounts and exports its destination", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(page);
   await page.goto("/#/demo/accounts");
   await page
     .getByRole("button", { name: "Record transfer", exact: true })
@@ -219,6 +219,7 @@ test("new screens and transfer entry remain usable on small phones", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
+  const errors = watchErrors(page);
   for (const route of [
     "overview",
     "calendar",
@@ -234,6 +235,7 @@ test("new screens and transfer entry remain usable on small phones", async ({
       ),
     ).toBe(true);
   }
+  expect(errors).toEqual([]);
   await page
     .getByRole("button", { name: "Record transfer", exact: true })
     .click();

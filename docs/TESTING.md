@@ -19,6 +19,7 @@ npm run build
 - `tests/unit/native-crypto.test.ts`: the real Supabase client on the phone crypto polyfill, with Node standing in for `expo-crypto`. It does not run Hermes.
 - `tests/unit/native-auth.test.ts`, `notifications.test.ts`, `push-server.test.ts`: native callback, device-consent and push-server contracts without real provider sends.
 - `tests/e2e/mobile-shell.spec.ts`: Shared React mobile tabs and web notification availability.
+- `tests/e2e/failed-page.spec.ts`: The message shown when a page, a form or the whole app cannot be drawn, and the way from it to a backup. A caught error raises no `pageerror`, so tests that should notice a failed page use `watchErrors` from `tests/e2e/watch-errors.ts`.
 - `artifacts/`, `test-results/`, and `playwright-report/`: generated and ignored by Git.
 
 On Linux hosts with system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium` for the browser commands instead of downloading a browser. On fresh Linux CI images, use `npx playwright install --with-deps chromium` to install required system libraries too.

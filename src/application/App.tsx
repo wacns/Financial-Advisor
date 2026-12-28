@@ -14,6 +14,7 @@ import { Label, Heading, Muted, Button, NavLink, Row, Stack } from "./ui.tsx";
 import Field from "./Field";
 import PrivacyGate from "../platform/PrivacyGate";
 import Login from "./Login.tsx";
+import { AppBoundary, PageBoundary } from "./ErrorBoundary.tsx";
 import EntryModal from "./EntryModal.tsx";
 import { useWorkspace } from "./useWorkspace.ts";
 import { entryForm } from "./forms.ts";
@@ -458,15 +459,16 @@ function WorkspaceApp() {
                     })()}
                   </View>
                 </Row>
-                <Screen
-                  capture={page === "capture" ? capture : null}
-                  onCaptureConsumed={consumeCapture}
-                  key={page}
-                  workspace={w}
-                  month={month}
-                  setMonth={setMonth}
-                  open={open}
-                />
+                <PageBoundary key={page} page={page} navigate={w.navigate}>
+                  <Screen
+                    capture={page === "capture" ? capture : null}
+                    onCaptureConsumed={consumeCapture}
+                    workspace={w}
+                    month={month}
+                    setMonth={setMonth}
+                    open={open}
+                  />
+                </PageBoundary>
                 <Muted style={{ textAlign: "center" }}>
                   A little intention today. A brighter horizon
                   tomorrow.　·　FinancialAdvisor
@@ -567,7 +569,9 @@ export default function App() {
     <SafeAreaProvider>
       <PrivacyGate>
         <AppearanceProvider>
-          <WorkspaceApp />
+          <AppBoundary>
+            <WorkspaceApp />
+          </AppBoundary>
         </AppearanceProvider>
       </PrivacyGate>
     </SafeAreaProvider>

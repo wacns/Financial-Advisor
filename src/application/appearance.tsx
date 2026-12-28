@@ -76,6 +76,15 @@ const ar: Record<string, string> = {
   Copy: "نسخ",
   Template: "قالب",
   "Confirm deletion": "تأكيد الحذف",
+  // Shown in place of a page, or of the whole app, that cannot be drawn.
+  "This page could not be shown.": "تعذر عرض هذه الصفحة.",
+  "Try again, or choose another page from the menu. This problem did not change your records.":
+    "حاول مرة أخرى أو اختر صفحة أخرى من القائمة. لم تغير هذه المشكلة سجلاتك.",
+  "FinancialAdvisor could not be shown.": "تعذر عرض FinancialAdvisor.",
+  "Try again. This problem did not change your records.":
+    "حاول مرة أخرى. لم تغير هذه المشكلة سجلاتك.",
+  "Try again": "إعادة المحاولة",
+  "Go to backup": "الانتقال إلى النسخ الاحتياطي",
   "Add transaction": "إضافة حركة",
   "Add account": "إضافة حساب",
   "Account name": "اسم الحساب",

@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
+import { watchErrors } from "./watch-errors.ts";
 test("protected route redirects; demo entry, transaction persistence, budgets, goals, and export work", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(page);
   await page.goto("/#/app/overview");
   await expect(page).toHaveURL(/login/);
   await expect(

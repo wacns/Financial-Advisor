@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { must } from "../../src/guards.ts";
+import { watchErrors } from "./watch-errors.ts";
 const dialog = (p: Page) => p.getByTestId("entry-dialog");
 async function save(p: Page) {
   await dialog(p).getByRole("button", { name: "Save", exact: true }).click();
@@ -9,8 +10,7 @@ async function save(p: Page) {
 test("transaction edit, template reuse and deletion persist exact balance changes", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/transactions");
   await p.getByRole("button", { name: "Add transaction", exact: true }).click();
   await p.getByLabel("Description", { exact: true }).fill("Feature purchase");
@@ -179,8 +179,7 @@ test("warranty, CSV import and full backup restore require explicit review", asy
 test("Arabic RTL, dark theme and reporting currency survive reload", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/settings");
   await p
     .getByRole("button", { name: "Workspace preferences", exact: true })
@@ -250,8 +249,7 @@ test("local OCR reads an image and opens a review draft without recording automa
 test("all additional workspaces remain usable on a small phone", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.setViewportSize({ width: 360, height: 800 });
   for (const route of [
     "advanced-budgets",
