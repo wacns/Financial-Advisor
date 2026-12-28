@@ -11,6 +11,23 @@ on:
         description: Describe the compatible JavaScript/assets change
         type: string
         required: true
+      platform:
+        description: Which phones
+        type: choice
+        options: [all, ios, android]
+        default: all
+  # Application releases sends an iPhone update this way when no new iPhone file is needed.
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        required: true
+      message:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
 permissions: { contents: read }
 concurrency:
   group: mobile-update-${{ inputs.channel }}
@@ -50,5 +67,5 @@ jobs:
             echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
           fi
       - name: Publish compatible mobile update
-        env: { UPDATE_MESSAGE: '${{ inputs.message }}', UPDATE_CHANNEL: '${{ inputs.channel }}' }
-        run: npx --yes eas-cli@25.2.0 update --channel "$UPDATE_CHANNEL" --message "$UPDATE_MESSAGE" --environment "$UPDATE_CHANNEL" --non-interactive
+        env: { UPDATE_MESSAGE: '${{ inputs.message }}', UPDATE_CHANNEL: '${{ inputs.channel }}', UPDATE_PLATFORM: '${{ inputs.platform }}' }
+        run: npx --yes eas-cli@25.2.0 update --channel "$UPDATE_CHANNEL" --message "$UPDATE_MESSAGE" --platform "$UPDATE_PLATFORM" --environment "$UPDATE_CHANNEL" --non-interactive

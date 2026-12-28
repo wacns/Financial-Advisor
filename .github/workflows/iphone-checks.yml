@@ -1,0 +1,209 @@
+# Runs the device checklist on an iPhone simulator, after a merge to main that changes the app.
+# In the background: no pull request, merge or release waits for it, because GitHub is short of
+# Macs and a run can wait for hours, or end without one. The Android emulator runs the same flows
+# on every pull request (device-checks.yml).
+#
+# A red result here can mean two things:
+# - A flow failed: main has a problem on iPhones. Fix it in a new pull request.
+# - "The job was not acquired by Runner": GitHub had no Mac. Rerun it, or leave it to the next merge.
+# To test a branch before merging it, start this workflow by hand on that branch.
+#
+# At most one run works and one waits per branch: a newer merge replaces the waiting one. Demo mode
+# only. Nothing is signed, published or released. Results are kept 3 days, without the
+# screenshots (the app blocks screen capture, so they are black).
+# Bump CACHE_VERSION to force a fresh build, for example after changing a build step or adding a
+# secret or variable that the app is built with: neither is part of the hash.
+name: iPhone checks
+run-name: iPhone checks — ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'tests/device/**'
+      - 'app.config.ts'
+      - 'native-entry.ts'
+      - 'plugins/**'
+      - 'modules/**'
+      - 'native/**'
+      - 'eas.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/iphone-checks.yml'
+permissions:
+  contents: read
+concurrency:
+  group: iphone-checks-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CACHE_VERSION: v1
+  MAESTRO_VERSION: cli-2.10.0
+  MAESTRO_SHA256: 29b675e10cc12080e445e9bfb2e2b4e4dfb9c0f2e30d5884120d258b5e1cd991
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  # The iOS driver is built and started on first use; a cold CI simulator needs longer than the default.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000'
+  EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+  EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+  APP_UPDATE_CHANNEL: preview
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  # Builds the simulator app unless a build of these exact app files is cached, then runs every
+  # flow in turn on the same Mac. The app and the build caches are saved before the flows, so a
+  # rerun after a failed flow doesn't build again.
+  ios:
+    runs-on: macos-15
+    # About 20 minutes with a warm compiler cache, and longer without one.
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      # One build fills about 70 MB, so this holds a few; every run saves its own copy.
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with: { xcode-version: latest-stable }
+      # Part of the build cache keys: a new Xcode means a fresh build.
+      - name: Read the Xcode version
+        id: xcode
+        # "Xcode 26.2" and "Build version 17C52" become "26.2-17C52".
+        run: echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
+      # The key covers everything the simulator app is built from: the app files, Xcode and Firebase.
+      - name: Look for an app built from these app files
+        id: app
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: build/ios-app
+          key: ios-app-adhoc-${{ env.CACHE_VERSION }}-firebase-${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 != '' }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('src/**', 'assets/**', 'modules/**', 'native/**', 'plugins/**', 'app.config.ts', 'native-entry.ts', 'package.json', 'package-lock.json', 'eas.json', 'firebase.json', 'tsconfig*.json', 'scripts/verify-ios-inputs.ts') }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.app.outputs.cache-hit != 'true'
+        with: { node-version-file: '.nvmrc', cache: npm }
+      - if: steps.app.outputs.cache-hit != 'true'
+        run: npm ci
+      # This test fails only on Windows (path separators); a Mac runs it for real.
+      - if: steps.app.outputs.cache-hit != 'true'
+        run: npx tsc -p desktop/tsconfig.policy.json && node --test tests/unit/ios-inputs.test.ts
+      - name: Restore optional Firebase iOS client configuration
+        if: steps.app.outputs.cache-hit != 'true'
+        env: { FIREBASE_IOS_CONFIG_B64: '${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}' }
+        run: |
+          set -euo pipefail
+          if [ -n "$FIREBASE_IOS_CONFIG_B64" ]; then
+            printf '%s' "$FIREBASE_IOS_CONFIG_B64" | base64 --decode > "$RUNNER_TEMP/GoogleService-Info.plist"
+            plutil -lint "$RUNNER_TEMP/GoogleService-Info.plist"
+            echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
+          fi
+      - name: Generate and check the iOS project
+        if: steps.app.outputs.cache-hit != 'true'
+        env: { CI: '1' }
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform ios --no-install
+          node scripts/verify-ios-inputs.ts ios
+          xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 native/ios/FinancialAdvisorIntents.swift
+      - name: Restore CocoaPods and the compiler cache
+        if: steps.app.outputs.cache-hit != 'true'
+        id: build-caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ios/Pods
+            .ccache
+          key: ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('package-lock.json', 'app.config.ts', 'plugins/**', 'modules/**') }}-${{ github.sha }}
+          restore-keys: |
+            ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('package-lock.json', 'app.config.ts', 'plugins/**', 'modules/**') }}-
+            ios-build-caches-${{ env.CACHE_VERSION }}-xcode${{ steps.xcode.outputs.version }}-
+      # USE_CCACHE makes React Native's pod setup compile through ccache.
+      - name: Install pods with ccache
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: ios
+        env: { USE_CCACHE: '1' }
+        run: |
+          set -euo pipefail
+          brew install ccache
+          ccache --zero-stats
+          # React Native passes ccache's path on as an Xcode setting, which Xcode doesn't give to the
+          # compiler: its wrapper script then runs plain clang and nothing is ever cached. The build
+          # inherits the environment, so set it there. Can go once React Native finds ccache itself
+          # (react/react-native pull request 60199).
+          echo "CCACHE_BINARY=$(command -v ccache)" >> "$GITHUB_ENV"
+          pod install
+      # Signed ad hoc ("Sign to Run Locally"), which needs no Apple account. Turning signing off
+      # entirely also drops the entitlements, and the keychain (expo-secure-store) then fails
+      # with "A required entitlement isn't present".
+      - name: Build the release app for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          workspace=$(ls -d ios/*.xcworkspace | head -n 1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build | tail -n 50
+          ccache --show-stats || true
+          app=$(ls -d build/ios/Build/Products/Release-iphonesimulator/*.app | head -n 1)
+          test -d "$app"
+          mkdir -p build/ios-app
+          cp -R "$app" build/ios-app/
+      - name: Save the app for later runs
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: build/ios-app
+          key: ${{ steps.app.outputs.cache-primary-key }}
+      - name: Save CocoaPods and the compiler cache
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ios/Pods
+            .ccache
+          key: ${{ steps.build-caches.outputs.cache-primary-key }}
+      # Maestro runs on Java.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21' }
+      # An iPhone on the newest installed iOS runtime, which is the one the selected Xcode tests against.
+      - name: Pick and boot an iPhone simulator
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "Runtime: $runtime"
+          udid=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '[(.devices[$r] // [])[] | select(.name | startswith("iPhone"))][0].udid')
+          test -n "$udid" && test "$udid" != null
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          echo "IOS_APP=$(ls -d build/ios-app/*.app | head -n 1)" >> "$GITHUB_ENV"
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Run the checklist
+        run: bash tests/device/run-ios.sh branch "$IOS_APP" "$SIM_UDID" device-results/ios-branch
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && hashFiles('device-results/**/results.tsv') != ''
+        with:
+          name: device-results-ios
+          path: |
+            device-results/
+            !device-results/**/*.png
+          retention-days: 3
+      - name: Write the summary
+        if: always() && hashFiles('device-results/**/results.tsv') != ''
+        run: bash tests/device/summary.sh "iOS simulator" "This commit=device-results/ios-branch" >> "$GITHUB_STEP_SUMMARY"
+      # Asks for each flow by name, so that one that never ran counts as failed too.
+      - name: Fail unless every flow passed
+        run: |
+          ok=true
+          for flow in launch-demo entry-lifecycle settings receipt; do
+            if ! grep -q "^$flow"$'\tpass$' device-results/ios-branch/results.tsv 2>/dev/null; then
+              echo "::error::$flow did not pass on iOS"
+              ok=false
+            fi
+          done
+          [[ $ok == true ]]

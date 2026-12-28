@@ -50,7 +50,7 @@ const desktopFeed = process.env.DESKTOP_UPDATE_URL || trustedJson<{ url: string 
     const base = new URL(desktopFeed);
     if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw Error("Invalid feed");
     if (!base.pathname.endsWith("/")) base.pathname += "/";
-    const files = ["latest.yml", "latest-linux.yml", "latest-mac.yml"];
+    const files = ["latest.yml", "latest-linux.yml"];
     const checks = await Promise.all(files.map(async (file) => {
       const response = await fetch(new URL(file, base), { signal: AbortSignal.timeout(30000) });
       const content = await response.text();
