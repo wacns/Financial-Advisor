@@ -12,6 +12,8 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **New in 1.7.2:** working Google sign-in and email sign-up in the phone apps, a sign-in page that fits narrow screens, a Settings crash fix, Electron 45 and updated dependencies. See the [1.7.2 notes](docs/releases/1.7.2.md).
 
+**New in 1.8.0:** the whole app in Arabic, starting in the language used last, a tidier layout on every page, a message instead of a blank app when a page fails, and fixes for subscriptions and manual exchange rates. See the [1.8.0 notes](docs/releases/1.8.0.md).
+
 ## Quick start
 
 The repository root is the application root. Use Node.js 26 (`nvm use` reads `.nvmrc`).
