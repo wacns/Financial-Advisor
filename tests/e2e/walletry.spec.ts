@@ -236,8 +236,7 @@ test("subscription manual payment updates its calendar and history without posti
 test("a weekly subscription keeps the subscriptions and forecast pages working", async ({
   page: p,
 }) => {
-  const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  const errors = watchErrors(p);
   await p.goto("/#/demo/subscriptions");
   await p
     .getByRole("button", { name: "New subscription", exact: true })
