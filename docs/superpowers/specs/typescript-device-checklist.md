@@ -40,7 +40,7 @@ parallel job. The iPhone has its own workflow, **iPhone checks**, so that nothin
   also covers the iOS project generation that Windows can't do, and the Xcode path test that
   fails only on Windows.
 - **Results:** a pass/fail table in the run summary. Logs and screen hierarchies
-  upload as `device-results-*` artifacts only when something fails, and are kept 3 days.
+  upload as `device-results-*` artifacts and are kept 3 days.
   The app blocks screen capture, so screenshots are black and are not uploaded; the flows
   check on-screen text instead.
 

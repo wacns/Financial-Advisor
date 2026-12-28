@@ -8,7 +8,7 @@ const platforms = {
   android: { files: "android-(?:preview|release)\\.(?:apk|aab)", needs: ".apk", checksumFile: "MOBILE-SHA256SUMS.txt" },
   ios: { files: "ios-unsigned\\.ipa", needs: ".ipa", checksumFile: "IOS-SHA256SUMS.txt" },
 };
-/** The private release's lists. Up to 1.8.0 the first one covers the iPhone file as well. */
+/** The private release's lists. In older releases the first one covers the iPhone file as well. */
 const sourceLists = ["SHA256SUMS.txt", "IOS-SHA256SUMS.txt"];
 /** "all" is the Android files, plus the iPhone file if the release already has it. */
 export type MobileSelection = "android" | "ios" | "all";

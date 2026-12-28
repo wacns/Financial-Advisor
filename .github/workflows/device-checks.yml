@@ -331,9 +331,8 @@ jobs:
           done
           exit $status
 
-  # Remembers the pass as soon as every flow of the platform ran and passed; skipped otherwise.
-  # A job of its own, so that it doesn't wait for the other platform, and rerunning that one
-  # later doesn't renew this pass. overwrite: a rerun uploads it again.
+  # Remembers the pass as soon as every flow ran and passed; skipped otherwise. overwrite: a
+  # rerun uploads it again.
   android-passed:
     needs: [known, android-test]
     runs-on: ubuntu-24.04

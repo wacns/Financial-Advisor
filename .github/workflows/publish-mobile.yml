@@ -71,7 +71,10 @@ jobs:
           PUBLIC_RELEASE_VERSION: ${{ inputs.release_version }}
           MOBILE_PLATFORM: ${{ inputs.platform }}
         run: node scripts/publish-mobile.ts mobile-installers
+      # Not for a late iPhone file: it runs from its release's tag, which lacks the notes of any
+      # newer release, and the Android files have published this version's notes already.
       - name: Publish changelog and release notes
+        if: inputs.platform != 'ios'
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           RELEASE_NOTES_VERSION: ${{ inputs.release_version }}
