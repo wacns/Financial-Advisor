@@ -85,7 +85,10 @@ export function Insights({ workspace: w, month, open }: Pick<ScreenProps, "works
                 <Label>{row.name}</Label>
                 <Label>{money(row.amount)}</Label>
               </Row>
-              <Progress value={(row.amount / totals.expenses) * 100} />
+              <Progress
+                label={row.name}
+                value={(row.amount / totals.expenses) * 100}
+              />
             </Stack>
           ))
         ) : (

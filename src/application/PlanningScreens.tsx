@@ -1,7 +1,7 @@
 import { useAppearance } from "./appearance.tsx";
 import type { Colors } from "./appearance.tsx";
 import React, { useState } from "react";
-import { View, Pressable } from "react-native";
+import { View, Platform, Pressable } from "react-native";
 import {
   Amount,
   Button,
@@ -161,7 +161,10 @@ export function Debts({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               outstanding · {money(d.installment, d.currency || "BHD")} planned
               monthly
             </Muted>
-            <Progress value={(1 - d.balance / d.originalBalance) * 100} />
+            <Progress
+              label={d.name}
+              value={(1 - d.balance / d.originalBalance) * 100}
+            />
             <Muted style={d.balance > 0 && overdue(d.nextDue, colors)}>
               {d.balance > 0
                 ? `${dueStatus(d.nextDue)} · ${fullDate(d.nextDue)}`
@@ -233,7 +236,7 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               )}{" "}
               remaining
             </Muted>
-            <Progress value={(spent / p.budget) * 100} />
+            <Progress label={p.name} value={(spent / p.budget) * 100} />
             {p.targetDate ? (
               <Muted>Target: {fullDate(p.targetDate)}</Muted>
             ) : null}
@@ -354,23 +357,33 @@ export function Calendar({ workspace: w, month, setMonth, open }: Pick<ScreenPro
               <Pressable
                 key={value}
                 accessibilityRole="button"
-                accessibilityLabel={`${value}${count ? `, ${count} payments` : ""}`}
+                accessibilityLabel={`${fullDate(value)}${count ? `, ${count} ${count === 1 ? "payment" : "payments"}` : ""}`}
                 accessibilityState={{ selected: value === date }}
+                {...(Platform.OS === "web"
+                  ? { "aria-pressed": value === date }
+                  : {})}
                 testID={`calendar-${value}`}
                 onPress={() => setSelected(value)}
-                style={{
-                  width: "14.2857%",
-                  minHeight: 57,
-                  padding: 4,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 8,
-                  backgroundColor:
-                    value === date ? colors.primary : "transparent",
-                  borderWidth: 1,
-                  borderColor: colors.line,
-                  gap: 4,
-                }}
+                style={({ pressed, hovered }) => [
+                  {
+                    width: "14.2857%",
+                    minHeight: 57,
+                    padding: 4,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 8,
+                    backgroundColor:
+                      value === date
+                        ? colors.primary
+                        : hovered
+                          ? colors.soft
+                          : "transparent",
+                    borderWidth: 1,
+                    borderColor: colors.line,
+                    gap: 4,
+                  },
+                  pressed && { opacity: 0.7 },
+                ]}
               >
                 <Label
                   style={{

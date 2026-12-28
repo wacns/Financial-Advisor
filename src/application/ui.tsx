@@ -82,6 +82,7 @@ export function Button({
   quiet = false,
   danger = false,
   disabled = false,
+  expanded,
   label,
   style,
   testID,
@@ -94,6 +95,8 @@ export function Button({
   /** Marks an action that removes something. */
   danger?: boolean;
   disabled?: boolean;
+  /** For a button that shows or hides something: whether it is shown now. */
+  expanded?: boolean;
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -103,7 +106,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t(label)}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       testID={testID}
@@ -163,15 +167,18 @@ export function NavLink({
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={t(label)}
-      {...(Platform.OS === "web" ? { href } : {})}
+      {...(Platform.OS === "web"
+        ? { href, "aria-current": active ? "page" : undefined }
+        : {})}
       accessibilityState={{ selected: active }}
       onPress={(event) => {
         event.preventDefault?.();
         onPress();
       }}
-      style={({ hovered }) => [
+      style={({ hovered, pressed }) => [
         styles.navItem,
-        (active || hovered) && { backgroundColor: colors.soft },
+        (active || hovered || pressed) && { backgroundColor: colors.soft },
+        pressed && { opacity: 0.7 },
         style,
       ]}
     >
@@ -247,16 +254,18 @@ export function Empty({
 }) {
   return <Muted style={{ paddingVertical: 20 }}>{children}</Muted>;
 }
-export function Progress({ value }: { value?: number }) {
-  const { colors, language, t } = useAppearance();
+export function Progress({ value, label }: { value?: number; label?: string }) {
+  const { colors, t } = useAppearance();
+  const now = Math.max(0, Math.min(100, Math.round(value || 0)));
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityValue={{
-        min: 0,
-        max: 100,
-        now: Math.max(0, Math.min(100, Math.round(value || 0))),
-      }}
+      accessibilityLabel={t(label)}
+      accessibilityValue={{ min: 0, max: 100, now }}
+      // The web version of React Native leaves accessibilityValue out.
+      {...(Platform.OS === "web"
+        ? { "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": now }
+        : {})}
       style={[styles.track, { backgroundColor: colors.soft }]}
     >
       <View

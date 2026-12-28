@@ -371,7 +371,7 @@ export function Forecast({ workspace: w }: Pick<ScreenProps, "workspace">) {
             ? `${f.percent.toFixed(1)}%`
             : "Add recurring income to calculate"}
         </Label>
-        <Progress value={f.percent} />
+        <Progress label="Income committed" value={f.percent} />
         <Muted>
           Monthly amounts count once. Daily × 365 ÷ 12; weekly × 52 ÷ 12; yearly
           ÷ 12. Transfers count as outgoing commitments without counting the

@@ -313,7 +313,7 @@ export function Overview({ workspace: w, month, open }: Pick<ScreenProps, "works
                 <Label>{g.name}</Label>
                 <Muted>{Math.round((g.saved / g.target) * 100)}%</Muted>
               </Row>
-              <Progress value={(g.saved / g.target) * 100} />
+              <Progress label={g.name} value={(g.saved / g.target) * 100} />
             </Stack>
           ))}
           <Button secondary onPress={() => w.navigate("goals")}>
@@ -706,7 +706,7 @@ export function Budgets({ workspace: w, month, open }: Pick<ScreenProps, "worksp
                   {money(convert(w.state, b.limit, b.currency || "BHD"))}
                 </Label>
               </Row>
-              <Progress value={percentage} />
+              <Progress label={b.category} value={percentage} />
               <Muted>
                 {daysLeft} days left · {money(dailyAllowance)} per day available
                 {percentage >= 100
@@ -768,7 +768,7 @@ export function Goals({ workspace: w, open }: Pick<ScreenProps, "workspace" | "o
               of {money(g.target, g.currency || "BHD")} ·{" "}
               {Math.round((g.saved / g.target) * 100)}%
             </Muted>
-            <Progress value={(g.saved / g.target) * 100} />
+            <Progress label={g.name} value={(g.saved / g.target) * 100} />
             <Button
               secondary
               label={`Update ${g.name} progress`}

@@ -329,7 +329,10 @@ function Plans({
               </Row>
               {ref.kind === "installment" ? (
                 <>
-                  <Progress value={(p.payments.length / ref.plan.count) * 100} />
+                  <Progress
+                    label={p.name}
+                    value={(p.payments.length / ref.plan.count) * 100}
+                  />
                   <Muted>
                     {p.payments.length} / {ref.plan.count} paid ·{" "}
                     {money(stats.paid, p.currency)} paid ·{" "}

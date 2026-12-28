@@ -359,6 +359,7 @@ function WorkspaceApp() {
                 <Button
                   secondary
                   label="Toggle navigation"
+                  expanded={menu}
                   onPress={() => setMenu(!menu)}
                 >
                   ☰
@@ -514,6 +515,7 @@ function WorkspaceApp() {
               <Button
                 quiet
                 label="More"
+                expanded={menu}
                 onPress={() => setMenu(!menu)}
                 style={{ flex: 1, paddingHorizontal: 2 }}
               >

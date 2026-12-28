@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable } from "react-native";
+import { Platform, Pressable } from "react-native";
+import type { NativeSyntheticEvent } from "react-native";
 import { Label, Muted, Row, Stack } from "./ui.tsx";
 import { useAppearance } from "./appearance.tsx";
 import type { Workspace } from "../domain/types.ts";
@@ -20,35 +21,50 @@ export function AccountChoices({
     <Stack style={{ gap: 8 }}>
       <Muted>{label} · none selected means all accounts</Muted>
       <Row>
-        {state.accounts.map((a) => (
-          <Pressable
-            key={a.id}
-            accessibilityRole="checkbox"
-            accessibilityLabel={`${label}: ${a.name}`}
-            accessibilityState={{ checked: selected.includes(a.id) }}
-            onPress={() =>
-              onChange(
-                selected.includes(a.id)
-                  ? selected.filter((id) => id !== a.id)
-                  : [...selected, a.id],
-              )
-            }
-            style={{
-              borderWidth: 1,
-              borderColor: colors.line,
-              borderRadius: 20,
-              padding: 10,
-              backgroundColor: selected.includes(a.id)
-                ? colors.soft
-                : colors.white,
-            }}
-          >
-            <Label>
-              {selected.includes(a.id) ? "✓ " : ""}
-              {a.name}
-            </Label>
-          </Pressable>
-        ))}
+        {state.accounts.map((a) => {
+          const checked = selected.includes(a.id);
+          const toggle = () =>
+            onChange(
+              checked ? selected.filter((id) => id !== a.id) : [...selected, a.id],
+            );
+          return (
+            <Pressable
+              key={a.id}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${label}: ${a.name}`}
+              accessibilityState={{ checked }}
+              // On the web a checkbox is ticked with the space bar, which Pressable leaves out.
+              {...(Platform.OS === "web"
+                ? {
+                    "aria-checked": checked,
+                    onKeyDown: (event: NativeSyntheticEvent<{ key: string }>) => {
+                      if (event.nativeEvent.key !== " ") return;
+                      event.preventDefault();
+                      toggle();
+                    },
+                  }
+                : {})}
+              onPress={toggle}
+              style={({ pressed, hovered }) => [
+                {
+                  borderWidth: 1,
+                  borderColor: checked ? colors.field : colors.line,
+                  borderRadius: 22,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  backgroundColor:
+                    checked || hovered ? colors.soft : colors.white,
+                },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Label>
+                {checked ? "✓ " : ""}
+                {a.name}
+              </Label>
+            </Pressable>
+          );
+        })}
       </Row>
     </Stack>
   );
