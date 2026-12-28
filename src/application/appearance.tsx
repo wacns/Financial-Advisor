@@ -363,6 +363,15 @@ const ar: Record<string, string> = {
   "SMALL STEPS. BRIGHTER HORIZONS.": "خطوات صغيرة. آفاق أوسع.",
   "Leave demo workspace": "مغادرة المساحة التجريبية",
   "Sign out of workspace": "تسجيل الخروج من مساحة العمل",
+  "Your workspace is locked.": "مساحة عملك مقفلة.",
+  "Unlock workspace": "فتح قفل مساحة العمل",
+  "Unlock FinancialAdvisor": "فتح قفل FinancialAdvisor",
+  "Use device passcode": "استخدام رمز دخول الجهاز",
+  "Unlocking…": "جارٍ فتح القفل…",
+  "Unlock with your device credentials to continue.":
+    "افتح القفل بالطريقة التي تفتح بها جهازك للمتابعة.",
+  "Device authentication is unavailable. Try unlocking again.":
+    "تعذر التحقق من الهوية على هذا الجهاز. حاول فتح القفل مرة أخرى.",
   "Opening your FinancialAdvisor workspace…":
     "جارٍ فتح مساحة عملك في FinancialAdvisor…",
   "A little intention today. A brighter horizon tomorrow.　·　FinancialAdvisor":
@@ -1581,8 +1590,15 @@ const Context = createContext<Appearance>({
 export function useAppearance(): Appearance {
   return useContext(Context);
 }
-export function AppearanceProvider({ children }: { children?: ReactNode }) {
-  const [preferences, setPreferences] = useState<AppearancePreferences>({}),
+export function AppearanceProvider({
+  language = "en",
+  children,
+}: {
+  /** The language until a workspace sets its own. */
+  language?: string;
+  children?: ReactNode;
+}) {
+  const [preferences, setPreferences] = useState<AppearancePreferences>({ language }),
     system = useColorScheme();
   const dark =
     preferences.theme === "dark" ||

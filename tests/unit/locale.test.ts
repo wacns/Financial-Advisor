@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bahrainDate,formatDate,formatMoney,requireBahrainWorkspace,DEMO_STORAGE_KEY} from '../../src/locale.ts';
+import {bahrainDate,formatDate,formatMoney,requireBahrainWorkspace,savedLanguage,DEMO_STORAGE_KEY} from '../../src/locale.ts';
 import {blankState,demoState} from '../../src/finance.ts';
 
 test('Bahrain civil date crosses midnight and month boundary at UTC+3',()=>{
@@ -15,4 +15,8 @@ test('all workspaces use BHD and money always includes three decimal places',()=
  assert.match(formatMoney(-0.001),/0\.001/);
  assert.notEqual(DEMO_STORAGE_KEY,'northline-demo');
  assert.throws(()=>requireBahrainWorkspace({...blankState(),currency:'USD'}),/preserved/);
+});
+test('the saved start language is English unless it is exactly Arabic',()=>{
+ assert.equal(savedLanguage('ar'),'ar');
+ for(const value of ['en',null,undefined,'','AR','"ar"','fr',1])assert.equal(savedLanguage(value),'en');
 });

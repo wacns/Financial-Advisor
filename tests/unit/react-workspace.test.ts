@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyEntry,
+  newWorkspace,
   togglePlan,
   transactionCSV,
 } from "../../src/application/workspace.ts";
 import { entryForm } from "../../src/application/forms.ts";
-import { blankState } from "../../src/finance.ts";
+import { blankState, demoState } from "../../src/finance.ts";
+import { normalizeWorkspace } from "../../src/domain/model.ts";
 import { createSecureStorage } from "../../src/platform/secure-storage.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import type { Recurring, Transaction, Workspace } from "../../src/domain/types.ts";
@@ -137,4 +139,12 @@ test("native auth storage splits large sessions, replaces them atomically and re
   assert.equal(store.values.size, 2);
   await storage.removeItem("sb-project-auth-token");
   assert.equal(store.values.size, 0);
+});
+test("a new workspace starts in the given language and is otherwise the same", () => {
+  assert.deepEqual(newWorkspace("en"), normalizeWorkspace(blankState()));
+  assert.deepEqual(newWorkspace("en", demoState()), normalizeWorkspace(demoState()));
+  const arabic = newWorkspace("ar", demoState());
+  assert.equal(arabic.settings.language, "ar");
+  arabic.settings.language = "en";
+  assert.deepEqual(arabic, normalizeWorkspace(demoState()));
 });

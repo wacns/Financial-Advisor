@@ -26,7 +26,14 @@ import {
 } from "./FinancialScreens.tsx";
 import { Bills, Debts, Projects, Calendar } from "./PlanningScreens.tsx";
 import { Insights, Settings } from "./ReportsSettings.tsx";
-import { bahrainDate, isCivilDate, setDisplayPreferences } from "../locale.ts";
+import {
+  LANGUAGE_STORAGE_KEY,
+  bahrainDate,
+  isCivilDate,
+  savedLanguage,
+  setDisplayPreferences,
+} from "../locale.ts";
+import * as runtime from "../platform/runtime";
 import {
   AdvancedBudgets,
   Categories,
@@ -52,6 +59,7 @@ import type { ComponentType } from "react";
 import type { FormContext, FormSpec } from "./enhancementForms.ts";
 import type { CaptureRequest, QuickEntry } from "../platform/contracts.ts";
 import type { ScreenProps } from "./screenTypes.ts";
+import type { Settings as WorkspaceSettings } from "../domain/types.ts";
 /** Route id, navigation label and icon for every workspace page. */
 const pages: [string, string, string][] = [
   ["overview", "Overview", "◈"],
@@ -126,9 +134,13 @@ function MonthSelector({
     />
   );
 }
-function WorkspaceApp() {
+function WorkspaceApp({
+  startLanguage,
+}: {
+  startLanguage: WorkspaceSettings["language"];
+}) {
   const { colors, setPreferences, language, t } = useAppearance();
-  const w = useWorkspace(),
+  const w = useWorkspace(startLanguage),
     wide = useWindowDimensions().width >= sidebarFrom;
   const { navigate, demo, message, setMessage } = w;
   setDisplayPreferences(w.state.settings);
@@ -578,13 +590,22 @@ function WorkspaceApp() {
   );
 }
 export default function App() {
+  const [language, setLanguage] = useState<WorkspaceSettings["language"]>();
+  useEffect(() => {
+    runtime.preferences
+      .get(LANGUAGE_STORAGE_KEY)
+      .catch(() => null)
+      .then((saved) => setLanguage(savedLanguage(saved)));
+  }, []);
+  // Reading takes a moment. Waiting for it keeps Arabic from starting with a flash of English.
+  if (!language) return null;
   return (
     <SafeAreaProvider>
-      <PrivacyGate>
-        <AppearanceProvider>
-          <WorkspaceApp />
-        </AppearanceProvider>
-      </PrivacyGate>
+      <AppearanceProvider language={language}>
+        <PrivacyGate>
+          <WorkspaceApp startLanguage={language} />
+        </PrivacyGate>
+      </AppearanceProvider>
     </SafeAreaProvider>
   );
 }

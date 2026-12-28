@@ -3,10 +3,15 @@ import { AppState, View, Text, Pressable, StyleSheet } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import type { ReactNode } from "react";
+import { useAppearance } from "../application/appearance.tsx";
 import type { PrivacyGateModule, Satisfies } from "./contracts.ts";
 import type * as Self from "./PrivacyGate.native.tsx";
 export default function PrivacyGate({ children }: { children?: ReactNode }) {
   usePreventScreenCapture("financial-advisor");
+  const { t } = useAppearance();
+  // unlock reads the language here, because a new unlock would ask the person to unlock again.
+  const latest = useRef(t);
+  latest.current = t;
   const [unlocked, setUnlocked] = useState(false),
     [covered, setCovered] = useState(true),
     [opened, setOpened] = useState(false),
@@ -30,10 +35,10 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
         return;
       }
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: "Unlock FinancialAdvisor",
-        cancelLabel: "Cancel",
+        promptMessage: latest.current("Unlock FinancialAdvisor"),
+        cancelLabel: latest.current("Cancel"),
         disableDeviceFallback: false,
-        fallbackLabel: "Use device passcode",
+        fallbackLabel: latest.current("Use device passcode"),
       });
       if (result.success) {
         authorized.current = true;
@@ -86,21 +91,21 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
       {covered || !unlocked ? (
         <View style={styles.cover}>
           <Text style={styles.title}>FinancialAdvisor</Text>
-          <Text style={styles.text}>Your workspace is locked.</Text>
+          <Text style={styles.text}>{t("Your workspace is locked.")}</Text>
           {error ? (
             <Text accessibilityRole="alert" style={styles.text}>
-              {error}
+              {t(error)}
             </Text>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Unlock workspace"
+            accessibilityLabel={t("Unlock workspace")}
             disabled={busy}
             onPress={unlock}
             style={styles.button}
           >
             <Text style={styles.text}>
-              {busy ? "Unlocking…" : "Unlock workspace"}
+              {t(busy ? "Unlocking…" : "Unlock workspace")}
             </Text>
           </Pressable>
         </View>

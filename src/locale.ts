@@ -5,6 +5,10 @@ export const CURRENCY = "BHD";
 export const TIME_ZONE = "Asia/Bahrain";
 export const LOCALE = "en-BH";
 export const DEMO_STORAGE_KEY = "northline-bh-demo-v1";
+/** Where the device keeps the language used last, for the screens before a workspace has loaded. */
+export const LANGUAGE_STORAGE_KEY = "financial-advisor-language-v1";
+export const savedLanguage = (value: unknown): Settings["language"] =>
+  value === "ar" ? "ar" : "en";
 
 export function bahrainDate(date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
