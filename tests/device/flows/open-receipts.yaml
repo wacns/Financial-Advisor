@@ -1,6 +1,6 @@
 # Shared step: open the receipt scanner from the phone navigation drawer ("More"), swiping
 # inside the drawer and counting the item only once it sits inside the drawer's window,
-# as open-settings.yaml explains.
+# as open-settings.yaml explains. Swipes slowly, as a flick could pass this item.
 appId: com.wacns.financialadvisor
 ---
 - tapOn: "More"
