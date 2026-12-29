@@ -1,0 +1,82 @@
+# Builds the unsigned iPhone file on Codemagic's Macs, for when GitHub has none free.
+# It runs the same commands as .github/workflows/ios-build.yml does for this app: change both together.
+# It starts only by hand, publishes nothing and needs no secrets. See docs/IOS-BUILDER.md.
+workflows:
+  iphone-file:
+    name: iPhone file (unsigned)
+    # The only Mac covered by the free minutes, and the time limit keeps a stuck build from using them up.
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      # The Xcode that GitHub's build uses. Codemagic's "latest" is a newer one.
+      xcode: 26.6
+      node: 26
+      vars:
+        APP_UPDATE_CHANNEL: preview
+        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    cache:
+      # Plain downloads only: Codemagic's cache drops symbolic links, which node_modules and Pods contain.
+      cache_paths:
+        - $HOME/.npm
+        - $HOME/Library/Caches/ReactNative
+    scripts:
+      - name: Check the tools
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          echo "Commit $(git rev-parse HEAD)"
+          xcodebuild -version
+          echo "CocoaPods $(pod --version)"
+          echo "Node $(node --version), .nvmrc asks for $(cat .nvmrc)"
+          case "$(node --version)" in
+            "v$(tr -d '[:space:]' < .nvmrc)".*) ;;
+            *) echo "This build needs the Node version in .nvmrc." >&2; exit 1 ;;
+          esac
+      - name: Install dependencies
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          npm ci
+      - name: Create the Xcode project
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          CI=1 npx expo prebuild --platform ios --no-install
+          node scripts/verify-ios-inputs.ts ios
+          xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 native/ios/FinancialAdvisorIntents.swift
+      - name: Install the iPhone libraries
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd ios
+          pod install
+      - name: Build the app
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          root=$PWD
+          cd ios
+          xcodebuild -workspace FinancialAdvisor.xcworkspace -scheme FinancialAdvisor -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$root/DerivedData" \
+            COMPILER_INDEX_STORE_ENABLE=NO -quiet CODE_SIGNING_ALLOWED=NO build
+      - name: Check and pack the iPhone file
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          app=DerivedData/Build/Products/Release-iphoneos/FinancialAdvisor.app
+          for part in main.jsbundle Assets.car SplashScreen.storyboardc/Info.plist Metadata.appintents/extract.actionsdata EXUpdates.bundle/fingerprint; do
+            [ -s "$app/$part" ] || { echo "The app is missing $part." >&2; exit 1; }
+          done
+          wanted=$(node -p 'require("./package.json").version')
+          version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")
+          [ "$version" = "$wanted" ] || { echo "The app says version $version, but package.json says $wanted." >&2; exit 1; }
+          file=FinancialAdvisor-$version-ios-unsigned.ipa
+          echo "Version $version, fingerprint for internet updates: $(cat "$app/EXUpdates.bundle/fingerprint")"
+          mkdir -p build DerivedData/package/Payload
+          cp -R "$app" DerivedData/package/Payload/
+          (cd DerivedData/package && zip -rq "../../build/$file" Payload)
+          cd build
+          shasum -a 256 "$file" | tee IOS-SHA256SUMS.txt
+    artifacts:
+      - build/*.ipa
+      - build/IOS-SHA256SUMS.txt
