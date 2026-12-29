@@ -9,8 +9,7 @@ import { validateCycleBudgets } from "./cycles.ts";
 import { validateProjects } from "./projects.ts";
 import { saveTransaction } from "./ledger.ts";
 import { say } from "../sentences.ts";
-import { displayLanguage } from "../locale.ts";
-import { field } from "../guards.ts";
+import { errorMessage, field } from "../guards.ts";
 import type { Rates, Workspace } from "./types.ts";
 export function backupText(s: Workspace): string {
   return JSON.stringify(
@@ -112,9 +111,8 @@ export function parseBackup(content: string): Workspace {
     return readBackup(content);
   } catch (error) {
     // The checks throw a plain Error. Any other, such as a SyntaxError, is the browser's own, met
-    // when a file is cut off or is not a backup, and is always in English.
-    if (displayLanguage() === "ar" && field(error, "name") !== "Error")
-      throw Error("Invalid backup. Nothing was changed.");
+    // when a file is cut off or is not a backup.
+    if (field(error, "name") !== "Error") throw Error("Invalid backup. Nothing was changed.");
     throw error;
   }
 }
@@ -336,7 +334,7 @@ export function importCSV(
       );
   if (!header || !["date", "type", "amount"].every((c) => header.includes(c)))
     throw Error(
-      "CSV requires date,type,amount columns; category,name/note,time are optional.",
+      "The first row must name the columns date, type and amount. Category, name, note and time are optional.",
     );
   if (!rows.length || rows.length > 5000)
     throw Error("Import between 1 and 5,000 rows.");
@@ -353,9 +351,8 @@ export function importCSV(
       ]),
     known = new Set(next.transactions.map(key));
   let added = 0;
-  for (const cells of rows) {
-    if (cells.length !== header.length)
-      throw Error("A CSV row has the wrong number of columns.");
+  function read(cells: string[]) {
+    if (cells.length !== header?.length) throw Error("It does not have as many columns as the first row.");
     const r: Record<string, string | undefined> = Object.fromEntries(
       header.map((h, i) => [h, cells[i]]),
     );
@@ -368,10 +365,10 @@ export function importCSV(
       .toUpperCase());
     if (currency && currency !== accountCurrency(next, accountId))
       throw Error(
-        "CSV currency must match the destination account. Choose a matching account or convert the amounts explicitly.",
+        "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
       );
     if (!["expense", "income"].includes(type))
-      throw Error("CSV imports support income and expenses only.");
+      throw Error("Its type must be expense or income.");
     const t = {
       ...r,
       accountId,
@@ -379,11 +376,19 @@ export function importCSV(
       name: r.name || r.description || r.note || r.category || "Imported entry",
       category: r.category || "Other",
     };
-    if (known.has(key(t))) continue;
+    if (known.has(key(t))) return;
     saveTransaction(next, t, undefined, uuid);
     known.add(key(t));
     added++;
   }
+  for (const [index, cells] of rows.entries())
+    try {
+      read(cells);
+    } catch (error) {
+      // The names of the columns are the first row.
+      const row = `Row ${index + 2}`;
+      throw Error(`${row}: ${errorMessage(error)}`);
+    }
   validateWorkspace(next);
   return { state: next, added, skipped: rows.length - added };
 }

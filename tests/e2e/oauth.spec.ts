@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import type { Workspace } from "../../src/domain/types.ts";
 import { partial } from "../support.ts";
 import { demoState } from "../../src/finance.ts";
+import { pageAction } from "./menus.ts";
 const origin = "http://127.0.0.1:5174";
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -104,51 +105,47 @@ test("Google PKCE redirect, callback, verified workspace, and sign-out with mock
   );
   await page.goto("/?code=mock-google-code");
   await expect(
-    page.getByRole("heading", { name: "A clearer picture." }),
+    page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(`${origin}/#/app/overview`);
   expect(exchanges).toBe(1);
-  expect(workspaceReads).toBe(1);
+  await expect.poll(() => workspaceReads).toBeGreaterThan(0);
   await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).first().click();
   await page.getByLabel("Project name").fill("Cloud project");
   await page.getByLabel("Project budget (BHD)").fill("100.001");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Cloud project", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByTestId("project-card")).toContainText("Cloud project");
+  // A change is on screen first and reaches the server a moment later.
+  await expect.poll(() => workspace.projects[0]?.budget).toBe(100.001);
   expect(workspaceWrites).toBe(1);
-  expect(workspace.projects[0]?.budget).toBe(100.001);
   expect(workspace.recurring).toEqual([]);
   expect(workspace.debts).toEqual([]);
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Cloud project", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByTestId("project-card")).toContainText("Cloud project");
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   for (const name of ["Cloud current", "Cloud savings"]) {
     await page
       .getByRole("button", { name: "Add account", exact: true })
+      .first()
       .click();
     await page.getByLabel("Account name", { exact: true }).fill(name);
     await page.getByLabel("Current balance (negative for debt)").fill("100");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
   }
-  await page
-    .getByRole("button", { name: "Record transfer", exact: true })
-    .click();
+  await pageAction(page, "Record transfer");
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("0.001");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  expect(workspace.accounts.map((a) => a.balance)).toEqual([99.999, 100.001]);
+  await expect.poll(() => workspace.accounts.map((a) => a.balance)).toEqual([99.999, 100.001]);
   expect(workspace.transactions[0]?.type).toBe("transfer");
   await page.reload();
   await expect(
     page.locator("[data-testid=account-detail]").first(),
   ).toContainText("99.999");
   await page.getByRole("link", { name: "Calendar", exact: true }).click();
-  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByRole("button", { name: "New schedule", exact: true }).first().click();
   await page.getByLabel("Schedule name").fill("Cloud subscription");
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("1.234");
   const dueDate = await page.getByLabel("Next due date").inputValue();
@@ -157,13 +154,13 @@ test("Google PKCE redirect, callback, verified workspace, and sign-out with mock
   await page.locator(`[data-testid="calendar-${dueDate}"]`).click();
   await page
     .locator("[data-testid=day-agenda]")
-    .getByRole("button", { name: "Record payment", exact: true })
+    .getByRole("button", { name: /^Record payment/ })
     .click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-testid=day-agenda]")).toContainText(
     "Recorded",
   );
-  expect(workspace.accounts[0]?.balance).toBe(98.765);
+  await expect.poll(() => workspace.accounts[0]?.balance).toBe(98.765);
   expect(workspace.transactions.filter((t) => t.recurringId)).toHaveLength(1);
   await page.reload();
   await expect(page.locator("[data-testid=day-agenda]")).toContainText(

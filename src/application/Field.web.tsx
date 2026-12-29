@@ -1,9 +1,28 @@
-import React, { useId } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { useAppearance } from "./appearance.tsx";
 import { must } from "../guards.ts";
+import { choicesOf, typingProblem } from "./fieldOptions.ts";
+import { radius } from "./theme.ts";
 import type { FieldModule, FieldProps } from "./fieldTypes.ts";
 import type { Satisfies } from "../platform/contracts.ts";
 import type * as Self from "./Field.web.tsx";
+/**
+ * Waits until the pointer is let go. A message that appears sooner moves the button someone is
+ * pressing out from under the pointer, and the click is lost.
+ */
+function afterPress(run: () => void) {
+  if (!document.querySelector(":active")) return run();
+  const over = new AbortController();
+  for (const end of ["pointerup", "pointercancel"])
+    window.addEventListener(
+      end,
+      () => {
+        over.abort();
+        setTimeout(run);
+      },
+      { signal: over.signal },
+    );
+}
 // React stringifies a controlled value itself; null and undefined leave the control uncontrolled.
 const domValue = (value: unknown) => (value == null ? undefined : String(value));
 export default function Field({
@@ -15,18 +34,33 @@ export default function Field({
   options,
   disabled = false,
   autoComplete,
+  autoFocus,
+  bare = false,
+  error,
+  onSubmit,
 }: FieldProps) {
   const id = useId();
   const { colors, t, language } = useAppearance();
+  const box = useRef<HTMLLabelElement>(null),
+    [left, setLeft] = useState("");
   label = t(label);
+  const problem = error || (left && typingProblem(type, String(value ?? ""))),
+    said = problem ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {},
+    border = `1px solid ${problem ? colors.danger : colors.field}`;
+  // Whoever just pressed Save is taken to what has to change.
+  useEffect(() => {
+    if (error) box.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  }, [error]);
   return (
     <label
+      ref={box}
       htmlFor={id}
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 7,
-        fontSize: 13,
+        gap: 6,
+        fontSize: 14,
+        lineHeight: "20px",
         fontWeight: 600,
         color: colors.ink,
         // Wide enough for a choice such as "Selected month" or a whole date.
@@ -34,11 +68,12 @@ export default function Field({
         flex: 1,
       }}
     >
-      {label}
+      {bare ? null : label}
       {type === "select" ? (
         <select
           id={id}
           aria-label={label}
+          {...said}
           name={name}
           value={domValue(value)}
           onChange={(e) => onChange(e.target.value)}
@@ -47,30 +82,25 @@ export default function Field({
             // iPhones zoom the page in on a smaller font when the field is tapped.
             fontSize: 16,
             fontWeight: 400,
-            padding: "9px 12px",
-            borderRadius: 9,
+            padding: "10px 12px",
+            borderRadius: radius.control,
             minHeight: 44,
             background: colors.white,
             color: colors.ink,
-            border: `1px solid ${colors.field}`,
+            border,
           }}
         >
-          {must(options, "select options").map((option) => {
-            const row =
-              typeof option === "string"
-                ? { value: option, label: option }
-                : option;
-            return (
-              <option key={row.value} value={row.value}>
-                {t(row.label)}
-              </option>
-            );
-          })}
+          {choicesOf(must(options, "select options"), t).map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
         </select>
       ) : type === "textarea" ? (
         <textarea
           id={id}
           aria-label={label}
+          {...said}
           name={name}
           value={domValue(value)}
           disabled={disabled}
@@ -80,18 +110,19 @@ export default function Field({
             fontSize: 16,
             fontWeight: 400,
             padding: 12,
-            borderRadius: 9,
+            borderRadius: radius.control,
             width: "100%",
             boxSizing: "border-box",
             background: colors.white,
             color: colors.ink,
-            border: `1px solid ${colors.field}`,
+            border,
           }}
         />
       ) : (
         <input
           id={id}
           aria-label={label}
+          {...said}
           name={name}
           value={domValue(value)}
           dir={
@@ -101,18 +132,29 @@ export default function Field({
                 ? "rtl"
                 : "ltr"
           }
-          type={type}
-          step={type === "number" ? "0.001" : undefined}
+          // The browser's own number field drops the Arabic decimal mark, which turns 12٫5 into
+          // 125, and changes the amount when the page is scrolled over it.
+          type={type === "number" ? "text" : type}
+          inputMode={type === "number" ? "decimal" : undefined}
+          placeholder={bare ? label : undefined}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={({ target }) => afterPress(() => setLeft(target.value))}
+          onKeyDown={(e) => {
+            // An input method uses Enter to choose a word.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || !onSubmit) return;
+            e.preventDefault();
+            onSubmit();
+          }}
           disabled={disabled}
           autoComplete={autoComplete}
+          autoFocus={autoFocus}
           style={{
             width: "100%",
             minWidth: 0,
-            border: `1px solid ${colors.field}`,
-            borderRadius: 9,
+            border,
+            borderRadius: radius.control,
             fontSize: 16,
-            padding: "9px 12px",
+            padding: "10px 12px",
             minHeight: 44,
             background: colors.white,
             color: colors.ink,
@@ -120,6 +162,11 @@ export default function Field({
           }}
         />
       )}
+      {problem ? (
+        <span id={`${id}-problem`} role="alert" style={{ color: colors.danger, fontWeight: 500 }}>
+          {t(problem)}
+        </span>
+      ) : null}
     </label>
   );
 }

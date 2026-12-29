@@ -1,26 +1,18 @@
-# Shared step: open the receipt scanner from the phone navigation drawer ("More"), swiping
-# inside the drawer and counting the item only once it sits inside the drawer's window,
-# as open-settings.yaml explains. Swipes slowly, as a flick could pass this item.
+# Shared step: open the receipt scanner from the sheet with all pages ("More"). Scrolls slowly,
+# as a flick could pass this item.
 appId: com.wacns.financialadvisor
 ---
-- tapOn: "More"
-- repeat:
-    while:
-      notVisible:
-        text: "Receipt scanner"
-        below: "Toggle navigation"
-        above: "YOUR MONEY.*"
-    times: 15
-    commands:
-      - swipe:
-          start: 50%, 34%
-          end: 50%, 17%
-          duration: 1500
-- swipe:
-    start: 50%, 34%
-    end: 50%, 17%
-    duration: 1500
 - tapOn:
-    text: "Receipt scanner"
-    below: "Toggle navigation"
-    above: "YOUR MONEY.*"
+    id: "tab-more"
+- extendedWaitUntil:
+    visible: "Search pages"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Receipt scanner"
+    speed: 20
+    centerElement: true
+    timeout: 60000
+- tapOn: "Receipt scanner"
+- extendedWaitUntil:
+    notVisible: "Search pages"
+    timeout: 20000

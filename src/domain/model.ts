@@ -42,7 +42,7 @@ export const isCurrencyCode = (value: unknown): value is CurrencyCode =>
   currencyCodes.some((code) => code === value);
 // TS-ESCAPE: a JSON round trip returns the same shape it was given (functions and undefined fields aside, as before).
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-const collectionKeys: CollectionKey[] = [
+export const collectionKeys: CollectionKey[] = [
   "accounts",
   "transactions",
   "budgets",
@@ -80,7 +80,7 @@ export function normalizeWorkspace(input: unknown): Workspace {
   const settings: Settings = {
     base: "BHD",
     language: "en",
-    theme: "light",
+    theme: "system",
     motion: true,
     cycleStartDay: 1,
     rates: { ...defaultRates },
@@ -299,7 +299,7 @@ export function validateWorkspace(s: Workspace | null | undefined): Workspace {
           (l) => typeof l !== "string" || !l.trim() || l.length > 40,
         ))
     )
-      throw Error("Invalid labels.");
+      throw Error("Invalid tags.");
     if (t.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(t.time))
       throw Error("Invalid transaction time.");
     if (

@@ -1,18 +1,28 @@
-import { useAppearance } from "./appearance.tsx";
 import React, { useEffect, useState } from "react";
-import { View, ScrollView, useWindowDimensions } from "react-native";
-import { Button, Card, Heading, Label, Muted, NavLink, Stack } from "./ui.tsx";
-import Field from "./Field";
-import * as runtime from "../platform/runtime";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { useAppearance } from "./appearance.tsx";
+import { reading } from "./kit/reading.ts";
 import { aiOptions } from "./assistantClient.ts";
-import { errorMessage } from "../guards.ts";
+import Field from "./Field";
+import FormScroll from "./FormScroll";
+import { even } from "./Label.tsx";
+import Icon from "./kit/Icon";
+import { radius, space, type } from "./theme.ts";
+import { Button, Heading, Label, Muted, NavLink } from "./ui.tsx";
 import type { WorkspaceController } from "./useWorkspace.ts";
-export default function Login({ workspace }: { workspace: WorkspaceController }) {
-  const { colors, language } = useAppearance();
+import { errorMessage } from "../guards.ts";
+import * as runtime from "../platform/runtime";
+type Way = "google" | "chatgpt" | "email" | "new";
+export default function Login({ workspace: w }: { workspace: WorkspaceController }) {
+  const { colors, language } = useAppearance(),
+    { height } = useWindowDimensions();
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
-    [busy, setBusy] = useState(false);
-  const [chatgptReady, setChatgptReady] = useState(false);
+    // The way in that was tried last. What came of it shows beside it.
+    [way, setWay] = useState<Way>("google"),
+    [busy, setBusy] = useState(false),
+    // Unknown until the service answers.
+    [chatgptReady, setChatgptReady] = useState<boolean>();
   useEffect(() => {
     let active = true;
     aiOptions()
@@ -24,165 +34,196 @@ export default function Login({ workspace }: { workspace: WorkspaceController })
       active = false;
     };
   }, []);
-  const wide = useWindowDimensions().width > 800;
-  // Side by side, the halves share the width. Stacked, flex: 1 would split the height evenly on the
-  // web, and the taller form would slide under the panel, so each keeps the height of its content.
-  const half = wide ? { flex: 1 } : { flexGrow: 1 };
-  async function run(action: () => Promise<unknown>) {
-    if (busy) return;
+  const ready = w.clientConfigured,
+    withEmail = way === "email" || way === "new";
+  async function run(next: Way, action: () => Promise<unknown>) {
+    if (busy || !ready) return;
+    setWay(next);
     setBusy(true);
-    workspace.setMessage("");
+    w.setNotice(null);
     try {
       await action();
     } catch (error) {
-      workspace.setMessage(errorMessage(error));
+      w.setNotice({
+        text: errorMessage(error) || "The request could not be completed. Please try again.",
+        tone: "problem",
+      });
     } finally {
       setBusy(false);
     }
   }
+  const signIn = () => void run("email", () => w.authenticate(email, password)),
+    outcome = <Outcome workspace={w} />;
   return (
-    <ScrollView
-      contentContainerStyle={{ flexGrow: 1, backgroundColor: colors.cream }}
-      keyboardShouldPersistTaps="handled"
+    <FormScroll
+      contentContainerStyle={[
+        styles.page,
+        {
+          backgroundColor: colors.cream,
+          // About in the middle, by the window and not by the content: a message that appears must
+          // not move the buttons above it.
+          paddingTop: Math.max(space.section, (height - 740) / 2),
+        },
+      ]}
     >
-      <View
-        style={{
-          flex: 1,
-          flexDirection: wide ? "row" : "column",
-          direction: language === "ar" ? "rtl" : "ltr",
-        }}
-      >
-        <View
-          style={{
-            ...half,
-            backgroundColor: colors.ink,
-            padding: wide ? 64 : 30,
-            justifyContent: "space-between",
-            gap: 60,
-          }}
-        >
-          <Label style={{ color: "white", fontSize: 23, fontWeight: "700" }}>
-            ↗ FinancialAdvisor
-          </Label>
-          <Stack>
-            <Muted style={{ color: "#b9c9b6", letterSpacing: 2 }}>
-              A LITTLE INTENTION. A BRIGHTER TOMORROW.
-            </Muted>
-            <Heading
-              level={1}
-              style={{
-                color: "white",
-                fontSize: wide ? 56 : 36,
-                lineHeight: wide ? 65 : 44,
-              }}
-            >
-              Your money,{`\n`}at home.
-            </Heading>
-            <Label
-              style={{
-                color: "#cfdbcf",
-                maxWidth: 400,
-                fontSize: 17,
-                lineHeight: 28,
-              }}
-            >
-              A calmer way to see your accounts, everyday spending, and the
-              plans that matter to you.
-            </Label>
-          </Stack>
-          <Muted style={{ color: "#b9c9b6" }}>
-            Made for your financial life in Bahrain · BHD
+      <View {...reading(language).props} style={[styles.column, reading(language).style]}>
+        <View style={styles.intro}>
+          <View style={[styles.mark, { backgroundColor: colors.primary }]}>
+            <Icon name="wallet" size={28} color={colors.onPrimary} />
+          </View>
+          <Heading level={1} style={styles.center}>
+            Welcome to FinancialAdvisor.
+          </Heading>
+          <Muted {...even} style={styles.center}>
+            Your accounts, spending, bills and plans in one place.
           </Muted>
         </View>
-        <View
-          style={{
-            ...half,
-            justifyContent: "center",
-            alignItems: "center",
-            padding: wide ? 60 : 22,
-          }}
-        >
-          <Stack style={{ width: "100%", maxWidth: 420 }}>
-            <Muted>YOUR NEXT CHAPTER STARTS HERE</Muted>
-            <Heading level={1}>Welcome to FinancialAdvisor.</Heading>
-            <Muted>Sign in to your personal financial workspace.</Muted>
+        <View style={styles.group}>
+          <Button
+            busy={busy && way === "google"}
+            disabled={busy || !ready}
+            onPress={() => void run("google", w.googleSignIn)}
+          >
+            Continue with Google
+          </Button>
+          {chatgptReady ? (
             <Button
               secondary
-              disabled={busy || !workspace.clientConfigured}
-              onPress={() => run(workspace.googleSignIn)}
-            >
-              Continue with Google
-            </Button>
-            <Button
-              secondary
-              disabled={busy || !chatgptReady}
-              onPress={() => run(() => workspace.chatgptSignIn())}
+              busy={busy && way === "chatgpt"}
+              disabled={busy || !ready}
+              onPress={() => void run("chatgpt", () => w.chatgptSignIn())}
             >
               Continue with ChatGPT
             </Button>
-            {!chatgptReady ? (
-              <Muted>
-                ChatGPT sign-in is awaiting OpenAI approval and setup. Google
-                and email are available.
-              </Muted>
-            ) : null}
-            <Muted style={{ textAlign: "center" }}>
-              OR CONTINUE WITH EMAIL
-            </Muted>
-            <Field
-              label="Email address"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={setEmail}
-              disabled={busy}
-            />
-            <Field
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={setPassword}
-              disabled={busy}
-            />
-            <Button
-              disabled={busy || !workspace.clientConfigured}
-              onPress={() => run(() => workspace.authenticate(email, password))}
-            >
-              {busy ? "Please wait…" : "Sign in"}
-            </Button>
-            <Button
-              secondary
-              disabled={busy || !workspace.clientConfigured}
-              onPress={() =>
-                run(() => workspace.authenticate(email, password, true))
-              }
-            >
-              Create an account
-            </Button>
-            <View nativeID="auth-message">
-              <Label
-                accessibilityRole="status"
-                style={{ fontSize: 13, color: colors.danger }}
-              >
-                {workspace.message ||
-                  (!workspace.clientConfigured
-                    ? "Live sign-in is pending Supabase project setup. Explore the working demo below."
-                    : "")}
-              </Label>
-            </View>
-            <NavLink
-              href="#/demo/overview"
-              onPress={() => runtime.navigate("demo/overview")}
-            >
-              <Label style={{ fontWeight: "700" }}>Explore the demo ↗</Label>
-            </NavLink>
-            <Muted>Your space. Your pace. Your financial life.</Muted>
-          </Stack>
+          ) : null}
+          {withEmail ? null : outcome}
         </View>
+        <View style={styles.or}>
+          <View style={[styles.rule, { backgroundColor: colors.line }]} />
+          <Muted>or with email</Muted>
+          <View style={[styles.rule, { backgroundColor: colors.line }]} />
+        </View>
+        <View style={styles.group}>
+          <Field
+            label="Email address"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={setEmail}
+            onSubmit={signIn}
+            disabled={busy}
+          />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={setPassword}
+            onSubmit={signIn}
+            disabled={busy}
+          />
+          {withEmail ? outcome : null}
+          <Button
+            secondary
+            busy={busy && way === "email"}
+            disabled={busy || !ready}
+            onPress={signIn}
+          >
+            {busy && way === "email" ? "Please wait…" : "Sign in"}
+          </Button>
+          <Button
+            quiet
+            busy={busy && way === "new"}
+            disabled={busy || !ready}
+            onPress={() => void run("new", () => w.authenticate(email, password, true))}
+          >
+            Create an account
+          </Button>
+        </View>
+        <View style={[styles.demo, { borderTopColor: colors.line }]}>
+          <Muted style={styles.center}>Not ready to sign in? Look around with sample records.</Muted>
+          <NavLink
+            href="#/demo/overview"
+            style={styles.link}
+            onPress={() => {
+              // What went wrong here is of no use in the demo.
+              w.setNotice(null);
+              runtime.navigate("demo/overview");
+            }}
+          >
+            <Label style={[type.headline, { color: colors.tint }]}>Explore the demo</Label>
+          </NavLink>
+        </View>
+        {chatgptReady === false ? (
+          <Muted style={[type.caption, styles.center]}>
+            ChatGPT sign-in is awaiting OpenAI approval and setup. Google and email are available.
+          </Muted>
+        ) : null}
       </View>
-    </ScrollView>
+    </FormScroll>
   );
 }
+/** What came of the last try. It is there before it has a text, so screen readers notice the text. */
+function Outcome({ workspace: { clientConfigured, notice } }: { workspace: WorkspaceController }) {
+  const { colors } = useAppearance(),
+    text =
+      notice?.text ||
+      (clientConfigured
+        ? ""
+        : "Live sign-in is pending Supabase project setup. Explore the working demo below."),
+    problem = notice?.tone === "problem",
+    color = problem ? colors.danger : colors.ink;
+  return (
+    <View
+      style={
+        text
+          ? [styles.outcome, { backgroundColor: problem ? colors.dangerSoft : colors.soft }]
+          : styles.none
+      }
+    >
+      {text ? <Icon name={problem ? "error" : "info"} size={20} color={color} /> : null}
+      <View nativeID="auth-message" style={styles.message}>
+        <Label accessibilityRole="status" style={[type.subhead, { color }]}>
+          {text}
+        </Label>
+      </View>
+    </View>
+  );
+}
+const styles = StyleSheet.create({
+  page: {
+    flexGrow: 1,
+    alignItems: "center",
+    paddingHorizontal: space.xl,
+    paddingBottom: space.section,
+  },
+  column: { width: "100%", maxWidth: 400, gap: space.xxl },
+  intro: { alignItems: "center", gap: space.s },
+  mark: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  center: { textAlign: "center" },
+  group: { gap: space.s },
+  or: { flexDirection: "row", alignItems: "center", gap: space.s },
+  rule: { flex: 1, height: 1 },
+  outcome: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    padding: space.s,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+  },
+  // Takes no room, and no gap either.
+  none: { position: "absolute" },
+  message: { flexShrink: 1, minWidth: 0 },
+  demo: { alignItems: "center", gap: space.xxs, paddingTop: space.l, borderTopWidth: 1 },
+  link: { minHeight: 48, paddingHorizontal: space.l },
+});

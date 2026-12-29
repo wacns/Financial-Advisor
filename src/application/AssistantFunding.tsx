@@ -2,6 +2,7 @@ import React from "react";
 import { Linking } from "react-native";
 import { Button, Label, Muted, NavLink, Stack } from "./ui.tsx";
 import Field from "./Field";
+import Problem from "./Problem.tsx";
 import type { AIOptions } from "./assistantClient.ts";
 import { useAppearance } from "./appearance.tsx";
 import { say } from "../sentences.ts";
@@ -45,9 +46,7 @@ export default function AssistantFunding({
   if (mode === "local") return null;
   return (
     <Stack>
-      {statusError ? (
-        <Label accessibilityRole="alert">{statusError}</Label>
-      ) : null}
+      <Problem>{statusError}</Problem>
       {mode === "chatgpt" ? (
         <>
           <Muted>
@@ -64,12 +63,13 @@ export default function AssistantFunding({
             Continue with ChatGPT
           </Button>
           <NavLink
+            icon="open-outside"
             href="https://developers.openai.com/siwc/quickstart"
             onPress={() =>
               openLink("https://developers.openai.com/siwc/quickstart")
             }
           >
-            <Label>About ChatGPT plan usage ↗</Label>
+            About ChatGPT plan usage
           </NavLink>
         </>
       ) : null}
@@ -155,6 +155,7 @@ export default function AssistantFunding({
             financial records or backups.
           </Muted>
           <NavLink
+            icon="open-outside"
             href={
               provider === "openai"
                 ? "https://openai.com/api/pricing/"
@@ -168,11 +169,13 @@ export default function AssistantFunding({
               )
             }
           >
-            <Label>Check provider pricing ↗</Label>
+            Check provider pricing
           </NavLink>
-          <Button secondary disabled={busy} onPress={() => setApiKey("")}>
-            Clear API key
-          </Button>
+          {apiKey ? (
+            <Button secondary disabled={busy} onPress={() => setApiKey("")}>
+              Clear API key
+            </Button>
+          ) : null}
         </>
       ) : null}
       {mode === "hosted" || mode === "byok" ? (

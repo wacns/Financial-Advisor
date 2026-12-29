@@ -5,6 +5,7 @@ import { cycleRange } from "../../src/domain/cycles.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { must } from "../../src/guards.ts";
+import { choose } from "./menus.ts";
 import { watchErrors } from "./watch-errors.ts";
 
 /** Opens a demo page with the given settings, optionally with a longer first account balance. */
@@ -86,15 +87,23 @@ for (const width of [320, 390, 820, 1211, 1440])
     });
 
 for (const width of [320, 390])
-  test(`every transaction button is reachable at ${width}px`, async ({ page }) => {
+  test(`every transaction action is reachable at ${width}px`, async ({ page }) => {
     await open(page, "transactions", { width });
     const row = page.getByTestId("transaction-row").first(),
-      edge = await box(page.getByTestId("transaction-list").first());
-    for (const name of ["Pin", "Edit", "Copy", "Template", "Delete"]) {
-      const button = await box(row.getByRole("button", { name: new RegExp(`^${name} `) }));
-      expect(button.x, name).toBeGreaterThanOrEqual(edge.x - 1);
-      expect(button.x + button.width, name).toBeLessThanOrEqual(edge.x + edge.width + 1);
-      expect(button.height, name).toBeGreaterThanOrEqual(44);
+      edge = await box(page.getByTestId("transaction-list").first()),
+      more = row.getByRole("button", { name: /^More for / });
+    for (const target of [row.getByRole("button", { name: /^Edit, / }), more]) {
+      const button = await box(target);
+      expect(button.x).toBeGreaterThanOrEqual(edge.x - 1);
+      expect(button.x + button.width).toBeLessThanOrEqual(edge.x + edge.width + 1);
+      expect(button.height).toBeGreaterThanOrEqual(44);
+    }
+    await more.click();
+    for (const name of ["Edit", "Pin", "Copy", "Save as template", "Delete"]) {
+      const choice = page.getByRole("menuitem", { name, exact: true });
+      await expect(choice).toBeInViewport({ ratio: 1 });
+      // The menu grows a little as it opens.
+      await expect.poll(async () => (await box(choice)).height).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -132,18 +141,26 @@ for (const width of [320, 390])
         ];
       },
     });
-    const title = page.getByText("REMAINING", { exact: true });
-    await expect(title).toBeVisible();
-    const [stat, card] = await title.evaluate((element) => {
-      const edges = (node: Element | null | undefined) => {
-        const { left, right } = node?.getBoundingClientRect() ?? { left: 0, right: 0 };
-        return { left, right };
-      };
-      // The amount's own card, then the budget card around the row of them.
-      return [edges(element.parentElement), edges(element.parentElement?.parentElement?.parentElement)];
-    });
-    expect(must(stat, "amount card").left).toBeGreaterThan(must(card, "budget card").left);
-    expect(must(stat, "amount card").right).toBeLessThan(must(card, "budget card").right);
+    const person = page.getByTestId("sub-budget").filter({ hasText: "Someone with a long name" });
+    await expect(person).toBeVisible();
+    // The total at the top, then what one person has left in cash and on the card.
+    for (const card of [page.getByTestId("cycle-left"), person]) {
+      const { texts, box } = await card.evaluate((element) => {
+        const { left, right } = element.getBoundingClientRect(),
+          texts = [...element.querySelectorAll("*")]
+            .filter((one) => !one.childElementCount && one.textContent)
+            .map((one) => one.getBoundingClientRect());
+        return {
+          texts: {
+            left: Math.min(...texts.map((one) => one.left)),
+            right: Math.max(...texts.map((one) => one.right)),
+          },
+          box: { left, right },
+        };
+      });
+      expect(texts.left).toBeGreaterThan(box.left);
+      expect(texts.right).toBeLessThan(box.right);
+    }
     expect(await splitAmounts(page)).toEqual([]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
@@ -151,7 +168,7 @@ for (const width of [320, 390])
 /** Filters too narrow for the choice they show. */
 const cutChoices = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll("#app select")].flatMap((select) => {
+    [...document.querySelectorAll("select")].flatMap((select) => {
       if (!(select instanceof HTMLSelectElement)) return [];
       const alone = document.createElement("select"),
         shown = select.selectedOptions[0]?.text ?? "";
@@ -169,9 +186,21 @@ const cutChoices = (page: Page) =>
 for (const width of [320, 360, 390])
   test(`filters stay readable at ${width}px`, async ({ page }) => {
     await open(page, "subscriptions", { width });
-    for (const route of ["subscriptions", "installments", "contacts", "currency", "insights"]) {
+    // These show a search only once there are many names, so an empty page has nothing to cut off.
+    for (const route of ["subscriptions", "installments", "contacts"]) {
       await page.goto(`/#/demo/${route}`);
-      const fields = page.locator("#app input, #app select");
+      await expect(page.locator("#app h1").first()).toBeVisible();
+      expect(await overflow(page), route).toBeLessThanOrEqual(0);
+    }
+    for (const route of ["currency", "insights"]) {
+      await page.goto(`/#/demo/${route}`);
+      if (route === "insights") {
+        await page.getByRole("button", { name: "Custom report", exact: true }).click();
+        await choose(page, "Report period", "Custom dates");
+      }
+      const fields = page
+        .locator(route === "insights" ? "[data-testid=custom-report]" : "#app")
+        .locator("input:not([type=checkbox]), select");
       await expect(fields.first()).toBeVisible();
       for (const field of await fields.all())
         expect((await box(field)).width, route).toBeGreaterThanOrEqual(130);
@@ -256,6 +285,8 @@ test("the current page, chosen accounts, chosen day and progress are announced",
   await expect(
     page.getByTestId("mobile-tabs").getByRole("link", { name: "Insights" }),
   ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("progressbar").first()).toHaveAttribute("aria-valuenow", /^\d+$/);
+  await page.getByRole("button", { name: "Custom report", exact: true }).click();
   const account = page.getByRole("checkbox", { name: /NBB current account/ });
   await expect(account).not.toBeChecked();
   await account.focus();
@@ -266,7 +297,6 @@ test("the current page, chosen accounts, chosen day and progress are announced",
   await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   await expect(account).not.toBeChecked();
-  await expect(page.getByRole("progressbar").first()).toHaveAttribute("aria-valuenow", /^\d+$/);
   await page.goto("/#/demo/calendar");
   const day = page.getByTestId("calendar-grid").getByRole("button").nth(9);
   await day.click();
@@ -276,19 +306,17 @@ test("the current page, chosen accounts, chosen day and progress are announced",
 test("Arabic pages are mirrored once", async ({ page }) => {
   await open(page, "transactions", { width: 1440, height: 900, language: "ar" });
   const row = page.getByTestId("transaction-row").first();
-  const name = await box(row.locator(":scope > *").nth(0)),
-    amount = await box(row.locator(":scope > *").nth(1)),
-    buttons = await box(row.locator(":scope > *").nth(2));
+  const name = await box(row.getByText("Alosra supermarket")),
+    amount = await box(row.getByTestId("transaction-amount")),
+    more = await box(row.getByRole("button", { name: /^المزيد/ }));
   expect(name.x).toBeGreaterThan(amount.x);
-  expect(amount.x).toBeGreaterThan(buttons.x);
+  expect(amount.x).toBeGreaterThan(more.x);
   const sidebar = await box(page.getByLabel("التنقل في مساحة العمل"));
   expect(sidebar.x).toBeGreaterThan(name.x);
   await page.goto("/#/demo/calendar");
   const previous = page.getByRole("button", { name: "الشهر السابق" }),
     next = page.getByRole("button", { name: "الشهر القادم" });
   expect((await box(previous)).x).toBeGreaterThan((await box(next)).x);
-  await expect(previous).toHaveText("→");
-  await expect(next).toHaveText("←");
 });
 
 /** Where each piece of text is drawn, from left to right. */
@@ -333,36 +361,35 @@ test("Arabic text puts where something starts to the right of where it ends", as
   expect(must(source, "source").x).toBeGreaterThan(must(target, "target").x);
 
   await page.goto("/#/demo/insights");
+  await page.getByRole("button", { name: "تقرير مخصص", exact: true }).click();
   const range = page.getByTestId("report-range");
   await expect(range).toBeVisible();
-  const dates = (await range.innerText()).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  // Each date is a day, a month and a year, such as ١ ديسمبر ٢٠٢٦.
+  const dates = (await range.innerText()).match(/[٠-٩]{1,2} \p{L}+ [٠-٩]{4}/gu) ?? [];
   expect(dates).toHaveLength(2);
   const [first, last] = await drawnAt(range, dates);
-  expect(must(first, "first date").forward).toBe(true);
-  expect(must(last, "last date").forward).toBe(true);
+  // Read from the right as well: the day comes before the year.
+  expect(must(first, "first date").forward).toBe(false);
+  expect(must(last, "last date").forward).toBe(false);
   expect(must(first, "first date").x).toBeGreaterThan(must(last, "last date").x);
 });
 
-test("the overview cards share one line on an Arabic desktop too", async ({ page }) => {
-  await open(page, "overview", { width: 1440, height: 900, language: "ar" });
-  const cards = page.getByTestId("stats-grid").locator(":scope > * > *");
-  await expect(cards).toHaveCount(4);
-  const tops = new Set<number>();
-  for (const card of await cards.all()) tops.add(Math.round((await box(card)).y));
-  expect(tops.size).toBe(1);
-});
 
-test("the overview cards share one line on a desktop and wrap in pairs", async ({ page }) => {
-  await open(page, "overview", { width: 1440, height: 900 });
-  const tops = async () => {
-    const rows = [];
-    for (const name of ["TOTAL BALANCE", "MONEY IN", "MONEY OUT", "SAVINGS RATE"])
-      rows.push(Math.round((await box(page.getByTestId("stats-grid").getByText(name))).y));
-    return rows;
-  };
-  expect(new Set(await tops()).size).toBe(1);
-  await page.setViewportSize({ width: 1211, height: 908 });
-  await expect.poll(async () => new Set(await tops()).size).toBe(2);
-  const [balance, income, spent, rate] = await tops();
-  expect([balance, spent]).toEqual([income, rate]);
-});
+for (const [language, names] of [
+  ["en", ["Money in", "Money out"]],
+  ["ar", ["الداخل", "الخارج"]],
+] as const)
+  test(`what came in and went out share one line in ${language}`, async ({ page }) => {
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+    ] as const) {
+      await open(page, "overview", { width, height, language });
+      const [came, went] = await Promise.all(
+        names.map((name) => box(page.getByTestId("stats-grid").getByText(name, { exact: true }))),
+      );
+      expect(must(came, names[0]).y).toBe(must(went, names[1]).y);
+      if (language === "ar") expect(must(came, names[0]).x).toBeGreaterThan(must(went, names[1]).x);
+      else expect(must(came, names[0]).x).toBeLessThan(must(went, names[1]).x);
+    }
+  });

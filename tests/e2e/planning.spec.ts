@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { pageAction } from "./menus.ts";
 import { watchErrors } from "./watch-errors.ts";
 
 test("bills and salary can be scheduled, recorded, paused, edited and restored on reload", async ({
@@ -12,26 +13,25 @@ test("bills and salary can be scheduled, recorded, paused, edited and restored o
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("12.345");
   await page.getByLabel("Next due date").fill("2027-01-31");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const bill = page.locator("[data-testid=schedule-row]").filter({
-    has: page.getByRole("heading", { name: "Test internet", exact: true }),
-  });
-  await bill
-    .getByRole("button", { name: "Record payment", exact: true })
-    .click();
+  const bill = page.getByTestId("schedule-row").filter({ hasText: "Test internet" }),
+    detail = page.getByTestId("detail");
+  await bill.getByRole("button", { name: /^Record payment/ }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(bill).toContainText("28 Feb 2027");
-  await page
-    .getByRole("button", { name: "Pause Test internet", exact: true })
-    .click();
-  await expect(
-    bill.getByRole("button", { name: "Record payment", exact: true }),
-  ).toBeDisabled();
-  await page
-    .getByRole("button", { name: "Resume Test internet", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit Test internet", exact: true })
-    .click();
+  await pageAction(page, "Pause", "More for Test internet");
+  // Nothing can be recorded for a paused schedule: not from its row, its menu or its details.
+  await expect(page.getByRole("heading", { name: "Paused", exact: true })).toBeVisible();
+  await expect(bill.getByRole("button", { name: /^Record payment/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "More for Test internet", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Resume", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Record payment" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+  await expect(detail.getByRole("button", { name: "Record payment", exact: true })).toHaveCount(0);
+  await detail.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(detail.getByRole("button", { name: "Record payment", exact: true })).toBeEnabled();
+  await detail.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(detail).toBeHidden();
+  await pageAction(page, "Edit schedule", "More for Test internet");
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("15.001");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.reload();
@@ -49,12 +49,8 @@ test("bills and salary can be scheduled, recorded, paused, edited and restored o
   await page.getByLabel("Direction").selectOption("income");
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("1000.001");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const salary = page.locator("[data-testid=schedule-row]").filter({
-    has: page.getByRole("heading", { name: "Test salary", exact: true }),
-  });
-  await salary
-    .getByRole("button", { name: "Record income", exact: true })
-    .click();
+  const salary = page.getByTestId("schedule-row").filter({ hasText: "Test salary" });
+  await salary.getByRole("button", { name: /^Record income/ }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("link", { name: "Transactions", exact: true }).click();
   await page.getByLabel("Search transactions").fill("Test salary");
@@ -74,12 +70,10 @@ test("loan repayments validate principal, preserve balances on failure, and pers
   await page.getByLabel("Outstanding principal (BHD)").fill("500");
   await page.getByLabel("Planned monthly payment (BHD)").fill("100");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const card = page.locator("[data-testid=debt-card]").filter({
-    has: page.getByRole("heading", { name: "Test finance", exact: true }),
-  });
-  await card
-    .getByRole("button", { name: "Record repayment", exact: true })
-    .click();
+  const card = page.getByTestId("debt-card").filter({ hasText: "Test finance" }),
+    detail = page.getByTestId("detail");
+  await card.getByRole("button").click();
+  await detail.getByRole("button", { name: "Record repayment", exact: true }).click();
   await page.getByLabel("Principal portion (BHD)").fill("101");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
@@ -112,31 +106,29 @@ test("project expenses count once, archived history remains, and mobile planning
   await page.getByLabel("Project name").fill("Test home");
   await page.getByLabel("Project budget (BHD)").fill("100");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const card = page.locator("[data-testid=project-card]").filter({
-    has: page.getByRole("heading", { name: "Test home", exact: true }),
-  });
-  await card.getByRole("button", { name: "Add expense", exact: true }).click();
+  const card = page.getByTestId("project-card").filter({ hasText: "Test home" }),
+    detail = page.getByTestId("project-detail"),
+    add = detail.getByRole("button", { name: "Add expense", exact: true });
+  await card.getByRole("button").click();
+  await add.click();
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("25.125");
   await page.getByLabel("Description").fill("New paint");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  // The number is what is left, and what was spent is beside the name.
   await expect(card.locator("[data-testid=plan-big-number]")).toContainText(
-    "25.125",
+    "74.875",
   );
-  await expect(card).toContainText("74.875");
-  await page
-    .getByRole("button", { name: "Archive Test home", exact: true })
-    .click();
-  await expect(
-    card.getByRole("button", { name: "Add expense", exact: true }),
-  ).toBeDisabled();
+  await expect(card).toContainText("25.125");
+  await detail.getByRole("button", { name: "Archive project", exact: true }).click();
+  // An archived project takes no more expenses.
+  await expect(detail.getByRole("button", { name: "Reopen Test home", exact: true })).toBeVisible();
+  await expect(add).toHaveCount(0);
   await page.reload();
   await expect(card).toContainText("25.125");
-  await page
-    .getByRole("button", { name: "Reopen Test home", exact: true })
-    .click();
-  await expect(
-    card.getByRole("button", { name: "Add expense", exact: true }),
-  ).toBeEnabled();
+  await card.getByRole("button").click();
+  await expect(add).toHaveCount(0);
+  await detail.getByRole("button", { name: "Reopen Test home", exact: true }).click();
+  await expect(add).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   const errors = watchErrors(page);
   for (const route of ["bills", "debts", "projects"]) {
@@ -179,9 +171,8 @@ test("an existing workspace with no planning arrays keeps its accounts and gains
     ),
   );
   await page.goto("/#/demo/projects");
-  await expect(
-    page.getByRole("heading", { name: "A budget for your next chapter." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await expect(page.getByText("No projects yet", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   await expect(page.locator("[data-testid=account-detail]")).toContainText(
     "123.456",

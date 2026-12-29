@@ -57,10 +57,12 @@ export async function pickFile({
     size: file.size,
   };
 }
-export async function scanReceipt(camera = false): Promise<string | null> {
+export async function scanReceipt(
+  camera = false,
+): Promise<{ text: string; photo: string } | null> {
   const file = await pickFile({ image: true, camera });
   if (!file) return null;
-  return await nativeModule().recognize(file.uri);
+  return { text: await nativeModule().recognize(file.uri), photo: file.uri };
 }
 export async function downloadAttachment(data: string, name: string): Promise<void> {
   const file = new File(Paths.cache, name.replace(/[\\/]/g, "_"));

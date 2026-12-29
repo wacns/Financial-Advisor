@@ -97,14 +97,14 @@ test("commands against missing records fail and leave the input workspace unchan
 test("malformed CSV imports fail with today's messages and change nothing", () => {
   const input = base();
   const before = JSON.stringify(input);
-  const columns = { message: "CSV requires date,type,amount columns; category,name/note,time are optional." };
+  const columns = { message: "The first row must name the columns date, type and amount. Category, name, note and time are optional." };
   const cases: [string, { message: string }][] = [
     ["date,type,name\n2026-01-01,expense,x", columns],
     ["", columns],
-    ["date,type,amount\n2026-13-01,expense,4", { message: "Choose a valid date." }],
-    ["date,type,amount\n2026-01-01,expense", { message: "A CSV row has the wrong number of columns." }],
-    ["date,type,amount\n2026-01-01,expense,abc", { message: "Enter an amount with no more than three decimal places." }],
-    ["date,type,amount\n2026-01-01,expense,4\n2026-01-02,expense,", { message: "Amount must be greater than zero." }],
+    ["date,type,amount\n2026-13-01,expense,4", { message: "Row 2: Choose a valid date." }],
+    ["date,type,amount\n2026-01-01,expense", { message: "Row 2: It does not have as many columns as the first row." }],
+    ["date,type,amount\n2026-01-01,expense,abc", { message: "Row 2: Enter an amount with no more than three decimal places." }],
+    ["date,type,amount\n2026-01-01,expense,4\n2026-01-02,expense,", { message: "Row 3: Amount must be greater than zero." }],
   ];
   for (const [csv, error] of cases) assert.throws(() => importCSV(input, csv, "a", () => "u"), error, csv);
   assert.equal(JSON.stringify(input), before);
@@ -114,7 +114,7 @@ test("backups are checked with today's messages", () => {
   const backup = (data: unknown, extra = {}) =>
     JSON.stringify({ format: "financial-advisor-partner", version: 2, data, ...extra });
   assert.deepEqual(parseBackup(backup({ currency: "BHD", accounts: [] })).transactions, []);
-  assert.throws(() => parseBackup("{"), SyntaxError);
+  assert.throws(() => parseBackup("{"), { message: "Invalid backup. Nothing was changed." });
   assert.throws(() => parseBackup(JSON.stringify({ format: "other", data: {} })), {
     message: "Unsupported backup format.",
   });

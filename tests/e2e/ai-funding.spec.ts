@@ -90,17 +90,27 @@ async function signedIn(page: Page) {
   return seen;
 }
 
+/** The assistant's service, key, permission and charges are chosen in a sheet of their own. */
+const openSettings = (page: Page) =>
+  page.getByRole("button", { name: "Assistant settings", exact: true }).click();
+async function closeSettings(page: Page) {
+  const sheet = page.getByTestId("assistant-settings");
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(sheet).toBeHidden();
+}
 test("BYOK requires consent, leaves no stored key and cannot write a financial record", async ({
   page,
 }) => {
   const seen = await signedIn(page);
+  await openSettings(page);
   await page.getByLabel("Assistant mode").selectOption("byok");
   await page
     .getByLabel("Your API key (this session only)")
     .fill("sk-session-test-key-never-store-000000");
   await page.getByLabel("Your model ID").fill("account-model");
-  await page.getByLabel("Ask the money assistant").fill("Explain my budget");
   await page.getByLabel("Permission for cloud processing").selectOption("yes");
+  await closeSettings(page);
+  await page.getByLabel("Ask the money assistant").fill("Explain my budget");
   await page
     .getByRole("button", { name: "Ask assistant", exact: true })
     .click();
@@ -108,7 +118,12 @@ test("BYOK requires consent, leaves no stored key and cannot write a financial r
     "Accept the selected AI usage charges",
   );
   expect(seen.asks).toHaveLength(0);
+  await openSettings(page);
   await page.getByLabel("Accept AI usage charges").selectOption("yes");
+  await closeSettings(page);
+  await expect(
+    page.getByText("No financial summary is sent with it.", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Ask assistant", exact: true })
     .click();
@@ -126,6 +141,8 @@ test("BYOK requires consent, leaves no stored key and cannot write a financial r
       JSON.stringify({ ...localStorage, ...sessionStorage }),
     ),
   ).not.toContain("sk-session-test-key");
+  expect(await page.locator("body").innerText()).not.toContain("sk-session-test-key");
+  await openSettings(page);
   await page.getByLabel("Assistant mode").selectOption("local");
   await page.getByLabel("Assistant mode").selectOption("byok");
   await expect(page.getByLabel("Your API key (this session only)")).toHaveValue(
@@ -138,6 +155,7 @@ test("hosted price changes reset acceptance and ChatGPT setup never falls back t
   page,
 }) => {
   const seen = await signedIn(page);
+  await openSettings(page);
   await page.getByLabel("Assistant mode").selectOption("hosted");
   await expect(
     page.getByText("Prepaid AI credits: 12", { exact: true }),
@@ -150,11 +168,14 @@ test("hosted price changes reset acceptance and ChatGPT setup never falls back t
     .click();
   await expect(page.getByLabel("Accept AI usage charges")).toHaveValue("no");
   await page.getByLabel("Permission for cloud processing").selectOption("yes");
-  await page.getByLabel("Ask the money assistant").fill("Explain income");
   await page.getByLabel("Accept AI usage charges").selectOption("yes");
+  await closeSettings(page);
+  await page.getByLabel("Ask the money assistant").fill("Explain income");
   await page
     .getByRole("button", { name: "Ask assistant", exact: true })
     .click();
+  await expect(page.getByTestId("assistant-answer")).toBeVisible();
+  await openSettings(page);
   await expect(
     page.getByText("Prepaid AI credits: 8", { exact: true }),
   ).toBeVisible();
@@ -166,6 +187,8 @@ test("hosted price changes reset acceptance and ChatGPT setup never falls back t
   await expect(
     page.getByRole("button", { name: "Continue with ChatGPT", exact: true }),
   ).toBeDisabled();
+  await closeSettings(page);
+  await page.getByLabel("Ask the money assistant").fill("Explain income again");
   await expect(
     page.getByRole("button", { name: "Ask assistant", exact: true }),
   ).toBeDisabled();
@@ -173,23 +196,24 @@ test("hosted price changes reset acceptance and ChatGPT setup never falls back t
   expect(seen.writes).toBe(0);
 });
 
-test("login offers the ChatGPT foundation with an honest unavailable state", async ({
-  page,
-}) => {
+test("login offers ChatGPT only once it is set up, and says so until then", async ({ page }) => {
+  let signInConfigured = false;
   await page.route("**/functions/v1/financial-assistant", (route) =>
-    route.fulfill({ json: { chatgpt: { signInConfigured: false } } }),
+    route.fulfill({ json: { chatgpt: { signInConfigured } } }),
   );
-  await page.goto("/#/login");
-  await expect(
-    page.getByRole("button", { name: "Continue with ChatGPT", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText(
+  const chatgpt = page.getByRole("button", { name: "Continue with ChatGPT", exact: true }),
+    note = page.getByText(
       "ChatGPT sign-in is awaiting OpenAI approval and setup. Google and email are available.",
       { exact: true },
-    ),
-  ).toBeVisible();
+    );
+  await page.goto("/#/login");
+  await expect(note).toBeVisible();
+  await expect(chatgpt).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Continue with Google", exact: true }),
   ).toBeEnabled();
+  signInConfigured = true;
+  await page.reload();
+  await expect(chatgpt).toBeEnabled();
+  await expect(note).toHaveCount(0);
 });

@@ -110,24 +110,26 @@ function statsFor(ref: CommitmentRef, today: string) {
       : ref.plan.amount;
   const paid = plan.payments.reduce((n, p) => n + toFils(p.amount), 0) / 1000;
   const annual =
-    { daily: 365.25, weekly: 365.25 / 7, monthly: 12, yearly: 1 }[
-      plan.frequency
-    ] / plan.interval;
+      { daily: 365.25, weekly: 365.25 / 7, monthly: 12, yearly: 1 }[
+        plan.frequency
+      ] / plan.interval,
+    remaining =
+      ref.kind === "installment"
+        ? (toFils(ref.plan.total) - toFils(paid)) / 1000
+        : null;
   return {
     index,
     complete,
     amount,
     due: complete ? "" : commitmentDue(plan, index),
     paid,
-    remaining:
-      ref.kind === "installment"
-        ? (toFils(ref.plan.total) - toFils(paid)) / 1000
-        : null,
-    // Whole fils, like every other amount: convert rejects anything finer.
-    monthly:
-      ref.kind === "subscription"
-        ? Math.round(((ref.plan.amount * annual) / 12) * 1000) / 1000
-        : amount,
+    remaining,
+    // Whole fils, like every other amount: convert rejects anything finer. A month never takes
+    // more than what is left of an installment plan.
+    monthly: Math.min(
+      Math.round(((amount * annual) / 12) * 1000) / 1000,
+      remaining ?? Infinity,
+    ),
     overdue:
       !complete &&
       plan.status === "active" &&
@@ -198,6 +200,8 @@ export function commitmentCommand(
       "pauseSubscription",
       "cancelSubscription",
       "resumeSubscription",
+      "undoSubscriptionPayment",
+      "undoInstallmentPayment",
       "deleteSubscription",
       "deleteInstallment",
     ].includes(kind)
@@ -277,7 +281,14 @@ export function commitmentCommand(
   } else {
     if (!ref) throw Error("This plan no longer exists.");
     const plan = ref.plan;
-    if (kind.startsWith("delete")) {
+    if (kind.startsWith("undo")) {
+      // A payment with a transaction goes when the transaction is deleted.
+      const paid = plan.payments.find(
+        (p) => p.index === Number(data.index) && p.method === "manual",
+      );
+      if (!paid) throw Error("Payment not found.");
+      plan.payments = plan.payments.filter((p) => p !== paid);
+    } else if (kind.startsWith("delete")) {
       if (plan.payments.length)
         throw Error(
           "Plans with payment history must be kept. Pause or cancel the plan instead.",

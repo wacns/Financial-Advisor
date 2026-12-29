@@ -1,6 +1,7 @@
 // The shapes each platform module exports. The .web and .native variants of a module both
 // check themselves against the same contract, so the two cannot drift apart.
-import type { SupabaseClient, SupabaseClientOptions } from "@supabase/supabase-js";
+import type { SupabaseClient, SupabaseClientOptions, User } from "@supabase/supabase-js";
+import type { CopyStore } from "../application/sync-copy.ts";
 import type { Messaging, Preferences } from "../notifications.ts";
 import type { DesktopBridge, UpdateStatus } from "./desktop-bridge.js";
 export type { DesktopBridge, UpdateStatus } from "./desktop-bridge.js";
@@ -14,10 +15,28 @@ export interface Runtime {
   clientConfig: { url: string; key: string };
   authOptions: NonNullable<SupabaseClientOptions<"public">["auth"]>;
   preferences: Preferences;
+  /** Encrypted storage for changes that are not saved yet, or null where there is none. */
+  unsavedStore: Preferences | null;
+  /** What keeps an encrypted copy of the workspace, or null where nothing of it may be on disk. */
+  copyStore: CopyStore | null;
+  /**
+   * The person whose session is on this device. The sign-in service is not asked: without a
+   * connection that takes half a minute. Null where there is no copyStore.
+   */
+  heldUser(): Promise<User | null>;
+  /** Ends that session on this device, after a sign-out that the service was not told of. */
+  forgetSession(): Promise<void>;
   currentRoute(): string;
   navigate(route: string): void;
   subscribeRoutes(callback: () => void): () => void;
   subscribeActive(callback: (active: boolean) => void): () => void;
+  /** Tells when the connection is back, where the system says so. */
+  subscribeOnline(callback: () => void): () => void;
+  /**
+   * Asks before the page is closed, until the result is called. Where nothing can be asked, the
+   * first attempt to close is stopped and told to the callback.
+   */
+  guardClose(stopped: () => void): () => void;
   subscribeAuthLinks(callback: (url: string) => void): () => void;
   finishRedirect(client: SupabaseClient | null): Promise<boolean>;
   googleSignIn(client: SupabaseClient | null): Promise<void>;
@@ -59,7 +78,8 @@ export type CaptureRequest = NonNullable<
 >;
 export interface Files {
   pickFile(options?: { image?: boolean; camera?: boolean }): Promise<PickedFile | null>;
-  scanReceipt(camera?: boolean): Promise<string | null>;
+  /** The text on a photographed receipt and the photo itself, or nothing when none was chosen. */
+  scanReceipt(camera?: boolean): Promise<{ text: string; photo: string } | null>;
   downloadAttachment(data: string, name: string): Promise<void>;
   syncWidgets(
     workspace: { settings?: { widgetsEnabled?: boolean }; templates?: { id: string; name: string }[] } | null | undefined,
@@ -73,6 +93,8 @@ export interface Files {
 /** The app's own Expo native module (modules/financial-advisor-native). */
 export interface FinancialAdvisorNative {
   recognize(uri: string): Promise<string>;
+  /** Android only: the color of the clock and of the phone's own buttons. */
+  setSystemBars(dark: boolean): Promise<void>;
   recognizeSpeech(language: string): Promise<string>;
   stopSpeech(): Promise<void>;
   updateWidgets(json: string): Promise<void>;

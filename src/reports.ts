@@ -27,9 +27,9 @@ export function accountReport(state: Workspace, accountId = "all"): Workspace {
 }
 
 export function spendingBreakdown(state: Workspace, month: string) {
-  const totals = new Map<string, number>();
+  const totals = new Map<string, number>(),
+    { from, until } = cycleRange(state, month);
   for (const t of state.transactions) {
-    const { from, until } = cycleRange(state, month);
     if (!(t.type === "expense") || t.date < from || t.date >= until) continue;
     totals.set(
       t.category,
@@ -48,11 +48,13 @@ export function monthlyTrend(state: Workspace, month: string) {
   });
 }
 
+/** The monthly budgets together. A yearly one has its own days, so it is left out of a month. */
 export function budgetHealth(state: Workspace, month: string) {
   let limit = 0,
     spent = 0,
     exceeded = 0;
   for (const budget of state.budgets) {
+    if (budget.period === "Yearly") continue;
     const stats = basicBudgetStats(state, budget, month),
       amount = toFils(stats.spent);
     limit += toFils(stats.limit);

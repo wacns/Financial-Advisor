@@ -10,9 +10,26 @@ export const LANGUAGE_STORAGE_KEY = "financial-advisor-language-v1";
 export const savedLanguage = (value: unknown): Settings["language"] =>
   value === "ar" ? "ar" : "en";
 
-export function bahrainDate(date: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
+// A formatter is slow to build, and a long list needs the same few for every row.
+const dateFormats = new Map<string, Intl.DateTimeFormat>(),
+  moneyFormats = new Map<string, Intl.NumberFormat>();
+function dateFormat(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`,
+    known = dateFormats.get(key);
+  if (known) return known;
+  const format = new Intl.DateTimeFormat(locale, {
     timeZone: TIME_ZONE,
+    ...options,
+  });
+  dateFormats.set(key, format);
+  return format;
+}
+
+export function bahrainDate(date: Date = new Date()): string {
+  const parts = dateFormat("en-GB", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -29,17 +46,14 @@ export function formatDate(
   date: string,
   options?: Intl.DateTimeFormatOptions,
 ): string {
+  const locale = displayLocale === "ar-BH" ? "ar-BH" : "en-GB";
   if (!options && displayDateFormat) {
-    const parts = new Intl.DateTimeFormat(
-      displayLocale === "ar-BH" ? "ar-BH" : "en-GB",
-      {
-        timeZone: TIME_ZONE,
-        calendar: "gregory",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      },
-    ).formatToParts(new Date(`${date}T12:00:00+03:00`));
+    const parts = dateFormat(locale, {
+      calendar: "gregory",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date(`${date}T12:00:00+03:00`));
     const order: Intl.DateTimeFormatPartTypes[] =
       displayDateFormat === "ymd"
         ? ["year", "month", "day"]
@@ -52,14 +66,9 @@ export function formatDate(
   }
   options ||= { day: "2-digit", month: "short" };
   // Stored transaction dates are civil dates, not UTC timestamps.
-  return new Intl.DateTimeFormat(
-    displayLocale === "ar-BH" ? "ar-BH" : "en-GB",
-    {
-      timeZone: TIME_ZONE,
-      calendar: "gregory",
-      ...options,
-    },
-  ).format(new Date(`${date}T12:00:00+03:00`));
+  return dateFormat(locale, { calendar: "gregory", ...options }).format(
+    new Date(`${date}T12:00:00+03:00`),
+  );
 }
 
 let displayCurrency: string = CURRENCY,
@@ -78,13 +87,20 @@ export function formatMoney(
   amount: number,
   currency: string = displayCurrency,
 ): string {
-  return new Intl.NumberFormat(displayLocale, {
-    style: "currency",
-    currency,
-    currencyDisplay: "code",
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(amount);
+  const key = `${displayLocale} ${currency}`;
+  let format = moneyFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(displayLocale, {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    });
+    moneyFormats.set(key, format);
+  }
+  // A rounded −0.0001 is nothing, and a hyphen is too short beside digits.
+  return format.format(Math.round(amount * 1000) / 1000 || 0).replace("-", "−");
 }
 
 /** Number(), also reading Arabic and Persian digits and the Arabic decimal mark. */

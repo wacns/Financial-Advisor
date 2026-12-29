@@ -11,6 +11,8 @@ const typed = "Former member",
 
 /** Names, codes and formats that are written the same way in Arabic. Anything else is a text to translate. */
 const sameInArabic = [
+  // A language is listed by its own name.
+  "English",
   ...["FinancialAdvisor", "ExchangeRate-API", "open.er-api.com", "Google", "Supabase"],
   ...["OpenAI", "ChatGPT", "Vercel AI Gateway", "Gateway", "Responses API", "provider/model"],
   ...["Android", "iOS", "Apple Pay", "Review payment", "API", "HTTPS", "PDF", "CSV", "JSON"],
@@ -65,16 +67,16 @@ test.describe("every text is in Arabic", () => {
     const state = inArabic(withTypedText(fullWorkspace(), typed));
     await startWith(page, state);
     await visit(page, "data");
-    const choose = async (name: string, text: string) => {
+    const choose = async (button: string, name: string, text: string) => {
       const picking = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: "اختيار ملف JSON أو CSV" }).click();
+      await page.getByRole("button", { name: button }).click();
       await (await picking).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
     };
-    await choose("backup.json", backupText(state));
+    await choose("اختيار ملف نسخة احتياطية", "backup.json", backupText(state));
     await expect(page.getByText("مراجعة النسخة قبل استبدال السجلات")).toBeVisible();
     expect(inEnglish(await readTexts(page))).toEqual([]);
     await page.getByRole("button", { name: "إلغاء الاستعادة" }).click();
-    await choose("records.csv", "date,type,amount\n2026-01-05,expense,4.250");
+    await choose("اختيار ملف CSV", "records.csv", "date,type,amount\n2026-01-05,expense,4.250");
     await page.getByRole("button", { name: "التحقق والاستيراد" }).click();
     await expect(page.getByRole("status")).toContainText("السجلات المستوردة: ١");
     expect(inEnglish(await readTexts(page))).toEqual([]);
@@ -93,7 +95,7 @@ test("a damaged backup is refused in Arabic", async ({ page }) => {
     [{ settings: { ...state.settings, defaultAccountId: "gone" } }, "الحساب الافتراضي لم يعد موجوداً."],
   ] as const) {
     const picking = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "اختيار ملف JSON أو CSV" }).click();
+    await page.getByRole("button", { name: "اختيار ملف نسخة احتياطية" }).click();
     await (await picking).setFiles({
       name: "backup.json",
       mimeType: "application/json",
@@ -111,7 +113,7 @@ test("names stay as typed when they are also the name of an account type or a ca
   transaction.name = "Income";
   await startWith(page, state);
   await visit(page, "accounts");
-  await expect(page.getByRole("heading", { name: /^\W*Savings\W*$/ })).toBeVisible();
+  await expect(page.getByTestId("account-detail").first()).toContainText("Savings");
   await visit(page, "transactions");
   await expect(page.getByTestId("transaction-row").filter({ hasText: "Income" })).toHaveCount(1);
 });

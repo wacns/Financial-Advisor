@@ -31,6 +31,7 @@
     "typecheck": "tsc -p desktop/tsconfig.policy.json && tsc -p tsconfig.web.json && tsc -p tsconfig.native.json && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json"
   },
   "dependencies": {
+    "@expo-google-fonts/material-symbols": "0.4.57",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-firebase/app": "26.4.1",
@@ -51,6 +52,7 @@
     "expo-image-picker": "58.0.10",
     "expo-linking": "58.0.18",
     "expo-local-authentication": "58.0.3",
+    "expo-navigation-bar": "58.0.4",
     "expo-notifications": "58.1.12",
     "expo-screen-capture": "58.0.6",
     "expo-secure-store": "58.0.4",

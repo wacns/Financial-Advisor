@@ -8,16 +8,23 @@ export type FieldProps = {
   name?: string;
   /** The form's current value; forms hold whatever they were opened with. */
   value?: unknown;
-  /**
-   * Receives the new text, or the chosen option's value for selects. The native picker
-   * also passes the option's index, as it always has (see typescript-findings.md).
-   */
-  onChange: (value: string, index?: number) => void;
-  /** text, select, textarea, number, date, month, email or password. */
+  /** Receives the new text, or the chosen option's value for selects. */
+  onChange: (value: string) => void;
+  /** text, search, select, textarea, number, date, month, email or password. */
   type?: string;
   options?: readonly FieldOption[];
   disabled?: boolean;
   autoComplete?: TextInputProps["autoComplete"];
+  /** Ready for typing as soon as it is shown. */
+  autoFocus?: boolean;
+  /** Without the label above it, which then stands in the empty field. For a search. */
+  bare?: boolean;
+  /** What is wrong with it. The field shows this below, and takes the focus. */
+  error?: string;
+  /** A number that may be below zero, which needs a keyboard with a minus sign. */
+  signed?: boolean;
+  /** Pressing Enter, or the keyboard's own button for it. */
+  onSubmit?: () => void;
 };
 export interface FieldModule {
   default: ComponentType<FieldProps>;

@@ -8,7 +8,7 @@ import { featureCommand } from "../domain/commands.ts";
 import type { FeatureInput } from "../domain/commands.ts";
 import { projectCommand, validateProjects } from "../domain/projects.ts";
 import type { ProjectInput } from "../domain/projects.ts";
-import { saveTransaction } from "../domain/ledger.ts";
+import { nameFromCategory, saveTransaction } from "../domain/ledger.ts";
 import { addTransaction, addTransfer, blankState } from "../finance.ts";
 import {
   saveRecurring,
@@ -100,7 +100,9 @@ export function applyEntry(
       next,
       {
         ...data,
-        name: name(data.name),
+        name: name(
+          String(data.name ?? "").trim() || nameFromCategory(data.category),
+        ),
         id: uuid(),
         amount: positive(data.amount, "Amount"),
       },

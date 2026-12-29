@@ -17,11 +17,11 @@ async function start(page: Page, route: string) {
 }
 async function chooseInDemo(page: Page, language: "ar" | "en") {
   await start(page, "demo/settings");
-  await page.getByRole("button", { name: /^(Workspace preferences|تفضيلات مساحة العمل)$/ }).click();
-  await page.getByLabel(/^(Language|اللغة)$/).selectOption(language);
-  await page.getByRole("button", { name: /^(Save|حفظ)$/ }).click();
+  await page.getByRole("button", { name: /^(Language|اللغة):/ }).click();
+  await page
+    .getByRole("menuitemradio", { name: language === "ar" ? "العربية" : /English/ })
+    .click();
   await expect(page.locator("html")).toHaveAttribute("lang", language);
-  await expect(page.getByTestId("entry-dialog")).toHaveCount(0);
 }
 async function expectSignIn(page: Page, heading: string, dir: string) {
   await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText(heading);
@@ -32,7 +32,7 @@ test("a device where no language was chosen starts in English", async ({ page })
   await start(page, "login");
   await expectSignIn(page, inEnglish, "ltr");
   await page.getByRole("link", { name: "Explore the demo" }).click();
-  await expect(page.getByRole("heading", { name: "A clearer picture, Fatima." })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await start(page, "login");
   await expectSignIn(page, inEnglish, "ltr");
 });

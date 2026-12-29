@@ -31,5 +31,8 @@ name: Receipt OCR from the photo library
     timeout: 120000
 - takeScreenshot: receipt-recognized
 # Recognized text is only a draft: the demo total is unchanged.
-- tapOn: "Home"
-- assertVisible: '.*7,826\.500.*'
+- tapOn:
+    id: "tab-overview"
+- extendedWaitUntil:
+    visible: '.*7,826\.500.*'
+    timeout: 20000

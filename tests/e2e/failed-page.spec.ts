@@ -131,8 +131,12 @@ test("a form that cannot be drawn shows a message that leads to a backup", async
   await startWith(page, damaged);
   await page.goto("/#/demo/accounts");
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  const addTransaction = page.getByRole("button", { name: "Add transaction", exact: true });
-  await addTransaction.click();
+  // The payees are among the fields that are seldom needed.
+  const openDamagedForm = async () => {
+    await page.getByRole("button", { name: "Add transaction", exact: true }).click();
+    await page.getByRole("button", { name: "More details", exact: true }).click();
+  };
+  await openDamagedForm();
   await expect(failure(page)).toContainText(appFailed);
   await expect(page.locator("body")).not.toContainText(/React child|Objects|Shop/);
   // Going back in the browser opens the page before it.
@@ -141,7 +145,7 @@ test("a form that cannot be drawn shows a message that leads to a backup", async
   await expect(failure(page)).toHaveCount(0);
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await addTransaction.click();
+  await openDamagedForm();
   await page.getByRole("button", { name: "Go to backup", exact: true }).click();
   await expect(page).toHaveURL(/demo\/data$/);
   expect(await exportBackup(page, "Export full backup")).toContain("damaged");

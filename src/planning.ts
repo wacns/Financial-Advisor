@@ -1,23 +1,16 @@
-import { normalizeWorkspace, convert } from "./domain/model.ts";
-import { addTransfer } from "./finance.ts";
-import { addTransaction, categories } from "./finance.ts";
+import { upcomingCommitments } from "./domain/commitments.ts";
+import { cycleRange } from "./domain/cycles.ts";
+import { accountCurrency, convert } from "./domain/model.ts";
+import { receivedAmount, staleReceived } from "./domain/ledger.ts";
+import { frequencies, nextOccurrence } from "./domain/schedules.ts";
+import { addTransaction, addTransfer } from "./finance.ts";
 import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
 import { checkedLater, isOneOf, must } from "./guards.ts";
 import { say, unmarked } from "./sentences.ts";
-import type {
-  Debt,
-  Frequency,
-  Project,
-  Recurring,
-  Workspace,
-} from "./domain/types.ts";
+import type { TransactionInput } from "./domain/ledger.ts";
+import type { Debt, Project, Recurring, Workspace } from "./domain/types.ts";
+export { everyFew, frequencies, nextOccurrence } from "./domain/schedules.ts";
 
-export const frequencies: Record<Frequency, string> = {
-  daily: "Daily",
-  weekly: "Weekly",
-  monthly: "Monthly",
-  yearly: "Yearly",
-};
 export function normalizePlanning<
   T extends { recurring?: unknown[]; debts?: unknown[]; projects?: unknown[] },
 >(state: T) {
@@ -47,36 +40,6 @@ function accountExists(state: Pick<Workspace, "accounts">, id: unknown): void {
   if (!state.accounts.some((a) => a.id === id))
     throw Error("Choose an existing account.");
 }
-export function nextOccurrence(
-  date: string,
-  frequency: string,
-  anchorDay: number = Number(date.slice(8)),
-  anchorMonth: number = Number(date.slice(5, 7)),
-): string {
-  validDate(date);
-  if (!Object.hasOwn(frequencies, frequency))
-    throw Error("Choose a repeat frequency.");
-  // A valid civil date always has three parts; NaN defaults match the old undefined arithmetic.
-  const [year = NaN, month = NaN, day = NaN] = date.split("-").map(Number);
-  if (frequency === "weekly" || frequency === "daily") {
-    const next = new Date(`${date}T12:00:00Z`);
-    next.setUTCDate(day + (frequency === "daily" ? 1 : 7));
-    return next.toISOString().slice(0, 10);
-  }
-  const target = new Date(
-    Date.UTC(
-      year + (frequency === "yearly" ? 1 : 0),
-      frequency === "yearly" ? anchorMonth - 1 : month,
-      1,
-      12,
-    ),
-  );
-  const days = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  target.setUTCDate(Math.min(anchorDay, days));
-  return target.toISOString().slice(0, 10);
-}
 export function dueStatus(date: string, today: string = bahrainDate()) {
   if (date < today) return "Overdue";
   if (date === today) return "Due today";
@@ -105,6 +68,7 @@ export function saveRecurring(
     throw Error("Choose different accounts for the recurring transfer.");
   const nextDue = validDate(data.nextDue);
   const changedDate = old?.nextDue !== nextDue;
+  const transfer = data.type === "transfer";
   const record = checkedLater<Recurring>({
     id,
     name: name(data.name),
@@ -122,11 +86,15 @@ export function saveRecurring(
       ? Number(nextDue.slice(5, 7))
       : must(old, "schedule").anchorMonth,
     paused: old?.paused ?? false,
-    toAccountId: data.toAccountId || "",
-    received: data.received
-      ? positive(data.received, "Received amount")
-      : undefined,
-    isSalary: data.isSalary === true || data.isSalary === "yes",
+    toAccountId: transfer ? data.toAccountId : "",
+    // Left out, it is worked out by the rates of the day the transfer is recorded.
+    received:
+      transfer && data.received && !staleReceived(data, old)
+        ? positive(data.received, "Received amount")
+        : undefined,
+    isSalary:
+      data.type === "income" &&
+      (data.isSalary === true || data.isSalary === "yes"),
     currency:
       state.accounts.find((a) => a.id === data.accountId)?.currency || "BHD",
   });
@@ -156,7 +124,7 @@ export type OccurrenceInput = {
   received?: unknown;
   salaryMonth?: unknown;
   date?: unknown;
-};
+} & Pick<TransactionInput, "typed">;
 export function recordRecurring(
   state: Workspace,
   id: string | null | undefined,
@@ -197,9 +165,19 @@ export function recordRecurring(
   }
   (schedule.type === "transfer" ? addTransfer : addTransaction)(state, {
     toAccountId: schedule.toAccountId,
-    received: schedule.loanInstallment
-      ? data.amount
-      : data.received || schedule.received,
+    received:
+      schedule.type === "transfer"
+        ? receivedAmount(
+            state,
+            {
+              ...data,
+              toAccountId: schedule.toAccountId,
+              // A form without the field keeps the planned amount; an emptied one asks for a new one.
+              received: data.received ?? schedule.received,
+            },
+            schedule,
+          )
+        : undefined,
     salaryMonth:
       data.salaryMonth ||
       (schedule.isSalary ? schedule.nextDue.slice(0, 7) : undefined),
@@ -281,16 +259,16 @@ export function recordRepayment(
     );
   const amount = positive(data.amount, "Payment");
   const principal = positive(data.principal, "Principal portion");
+  // Compared in the account's currency, where the suggested total was rounded.
   if (
-    toFils(principal) >
     toFils(
       convert(
         state,
-        amount,
-        state.accounts.find((a) => a.id === data.accountId)?.currency || "BHD",
+        principal,
         debt.currency || "BHD",
+        accountCurrency(state, data.accountId),
       ),
-    )
+    ) > toFils(amount)
   )
     throw Error("The principal portion cannot exceed the total payment.");
   if (toFils(principal) > toFils(debt.balance))
@@ -380,9 +358,15 @@ export function upcomingPayments(state: Workspace) {
       .map((d) => ({
         ...d,
         amount: d.installment,
-        type: d.direction === "lent" ? "income" : "expense",
+        type: d.direction === "lent" ? ("income" as const) : ("expense" as const),
         kind: "debt" as const,
       })),
   ].sort((a, b) => a.nextDue.localeCompare(b.nextDue));
 }
-import { upcomingCommitments } from "./domain/commitments.ts";
+/** The next payments that are due inside a reporting cycle, which can start on any day. */
+export function paymentsDueInCycle(state: Workspace, month: string) {
+  const { from, until } = cycleRange(state, month);
+  return upcomingPayments(state).filter(
+    (row) => row.nextDue >= from && row.nextDue < until,
+  );
+}

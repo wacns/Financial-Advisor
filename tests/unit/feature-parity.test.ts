@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankState } from "../../src/finance.ts";
+import { blankState, demoState } from "../../src/finance.ts";
 import { applyEntry, transactionCSV } from "../../src/application/workspace.ts";
 import {
   normalizeWorkspace,
@@ -271,7 +271,13 @@ test("project agreements enforce allocation, variations, dates and paid mileston
       ),
     /milestone/,
   );
-  assert.equal(projectTotals(s, must(s.projects[0], "project")).paid, 60);
+  const totals = projectTotals(s, must(s.projects[0], "project"));
+  assert.equal(totals.paid, 60);
+  // An expense outside the agreements lowers the budget, not what is left to pay on them.
+  s = save(s, "transaction", { ...expense, amount: 5, projectId: context.projectId });
+  const after = projectTotals(s, must(s.projects[0], "project"));
+  assert.equal(after.paid, 65);
+  assert.equal(after.owed, totals.owed);
 });
 test("linking and unlinking existing project expenses never changes an account balance", () => {
   let { s, context } = planned();
@@ -604,4 +610,33 @@ test("exported income and expense CSV reimports without relabeling currencies", 
   assert.equal(duplicate.added, 0);
   assert.equal(duplicate.skipped, 1);
   assert.throws(() => importCSV(s, csv, "bank"), /currency/);
+});
+test("a template can be renamed and given another amount, but a transfer keeps its amount", () => {
+  const start = normalizeWorkspace(demoState()),
+    [spent] = start.transactions.filter((t) => t.type === "expense"),
+    saved = applyEntry(start, "template", { name: "Weekly shop", transactionId: must(spent, "expense").id }),
+    template = must(saved.templates[0], "template"),
+    edited = applyEntry(saved, "editTemplate", { name: "Monthly shop", amount: "١٢٫٥" }, template.id);
+  assert.deepEqual(
+    [edited.templates[0]?.name, edited.templates[0]?.record.amount],
+    ["Monthly shop", 12.5],
+  );
+  assert.throws(() => applyEntry(saved, "editTemplate", { name: "", amount: "1" }, template.id));
+  const [from, to] = start.accounts,
+    transfer = {
+      ...saved,
+      templates: [
+        {
+          ...template,
+          record: {
+            ...template.record,
+            type: "transfer" as const,
+            accountId: must(from, "account").id,
+            toAccountId: must(to, "account").id,
+          },
+        },
+      ],
+    },
+    renamed = applyEntry(transfer, "editTemplate", { name: "To savings", amount: "1" }, template.id);
+  assert.equal(renamed.templates[0]?.record.amount, template.record.amount);
 });

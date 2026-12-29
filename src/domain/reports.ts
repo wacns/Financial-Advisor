@@ -111,7 +111,7 @@ export function reportData(
             : group === "parent"
               ? t.category.split(" / ")[0]
               : group === "label"
-                ? (t.labels || []).join(", ") || "Unlabeled"
+                ? (t.labels || []).join(", ") || "No tag"
                 : t.category;
     groups.set(key, (groups.get(key) || 0) + toFils(Math.abs(value)));
   }

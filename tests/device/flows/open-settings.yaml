@@ -1,30 +1,9 @@
-# Shared step: open Settings from the phone navigation drawer ("More"). The drawer is its
-# own small scroll area between the header ("Toggle navigation") and the page heading
-# ("YOUR MONEY, …"), so swipe inside it (from 34% to 17% of the screen height). Settings is the
-# last of its items, so flick: it can't be scrolled past. iOS reports drawer items scrolled out
-# of that window as visible, at positions over the page, so an item only counts once it sits
-# between those two anchors. The last swipe brings it well inside: the anchor below is under the
-# drawer's edge, so an item between them can still have its middle, where the tap goes, cut off.
+# Shared step: open Settings with the gear at the top of Overview.
 appId: com.wacns.financialadvisor
 ---
-- tapOn: "More"
-- repeat:
-    while:
-      notVisible:
-        text: "Settings"
-        below: "Toggle navigation"
-        above: "YOUR MONEY.*"
-    times: 15
-    commands:
-      - swipe:
-          start: 50%, 34%
-          end: 50%, 17%
-          duration: 300
-- swipe:
-    start: 50%, 34%
-    end: 50%, 17%
-    duration: 300
 - tapOn:
-    text: "Settings"
-    below: "Toggle navigation"
-    above: "YOUR MONEY.*"
+    id: "tab-overview"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Appearance and language"
+    timeout: 20000

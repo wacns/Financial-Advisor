@@ -1,4 +1,4 @@
-import { amount, text, date, convert, clone } from "./model.ts";
+import { amount, text, date, convert, recordValue } from "./model.ts";
 import { toFils, bahrainDate } from "../locale.ts";
 import { saveTransaction } from "./ledger.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
@@ -6,25 +6,16 @@ import type { ProjectDocument } from "./types.ts";
 const isDocumentData = matches(
   /^data:(application\/pdf|text\/plain|image\/(png|jpeg|webp));base64,/,
 );
-import type { Contract, Milestone, Project, Workspace } from "./types.ts";
+import type { Contract, Milestone, Project, Transaction, Workspace } from "./types.ts";
 const sum = (rows: unknown[]): number =>
   rows.reduce<number>((n, value) => n + toFils(value), 0) / 1000;
 export function projectTotals(s: Workspace, p: Project) {
   const payments = s.transactions.filter(
     (t) => t.projectId === p.id && t.type === "expense",
   );
-  const paid = sum(
-    payments.map((t) =>
-      convert(
-        s,
-        t.amount,
-        t.currency ||
-          s.accounts.find((a) => a.id === t.accountId)?.currency ||
-          "BHD",
-        p.currency || "BHD",
-      ),
-    ),
-  );
+  const spent = (rows: Transaction[]) =>
+    sum(rows.map((t) => recordValue(s, t, p.currency || "BHD")));
+  const paid = spent(payments);
   const contracted = sum(
     p.contracts.map((c) =>
       sum([c.original, ...c.variations.map((v) => v.amount)]),
@@ -34,7 +25,8 @@ export function projectTotals(s: Workspace, p: Project) {
     paid,
     contracted,
     remaining: sum([p.budget, -paid]),
-    owed: sum([contracted, -paid]),
+    // Only what was paid for an agreement comes off the agreements, not every project expense.
+    owed: sum([contracted, -spent(payments.filter((t) => t.milestoneId))]),
     forecast: sum([
       contracted,
       Math.max(0, sum([p.budget, -p.reserve, -contracted])),
@@ -56,16 +48,7 @@ export function milestonePaid(
           t.milestoneId === m.id &&
           t.type === "expense",
       )
-      .map((t) =>
-        convert(
-          s,
-          t.amount,
-          t.currency ||
-            s.accounts.find((a) => a.id === t.accountId)?.currency ||
-            "BHD",
-          p.currency,
-        ),
-      ),
+      .map((t) => recordValue(s, t, p.currency)),
   );
 }
 export function milestoneStatus(
@@ -309,10 +292,8 @@ export function projectCommand(
       throw Error("Choose an unlinked expense and an existing milestone.");
     const paid =
         milestonePaid(s, p, m) -
-        (t.milestoneId === m.id
-          ? convert(s, t.amount, t.currency || "BHD", p.currency)
-          : 0),
-      value = convert(s, t.amount, t.currency || "BHD", p.currency);
+        (t.milestoneId === m.id ? recordValue(s, t, p.currency) : 0),
+      value = recordValue(s, t, p.currency);
     if (toFils(paid) + toFils(value) > toFils(m.amount))
       throw Error("Linking this expense would exceed the milestone.");
     Object.assign(t, {

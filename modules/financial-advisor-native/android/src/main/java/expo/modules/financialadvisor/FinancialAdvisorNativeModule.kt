@@ -10,6 +10,7 @@ import android.net.Uri
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Build
+import android.view.WindowInsetsController
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -34,6 +35,16 @@ class FinancialAdvisorNativeModule : Module() {
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopSpeech") { speech?.stop() }.runOnQueue(Queues.MAIN)
     OnDestroy { Handler(Looper.getMainLooper()).post { speech?.cancel(); speech = null } }
+    // From androidx.core 1.18 on, expo-status-bar and expo-navigation-bar only set the older flags of
+    // the window, which newer Android versions ignore once its insets controller has been used.
+    AsyncFunction("setSystemBars") { dark: Boolean ->
+      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+          WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        appContext.currentActivity?.window?.insetsController
+          ?.setSystemBarsAppearance(if (dark) 0 else light, light)
+      }
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("updateWidgets") { json: String ->
       val context = appContext.reactContext ?: return@AsyncFunction
       context.getSharedPreferences("financial-advisor-widget", 0).edit().putString("data", json).commit()

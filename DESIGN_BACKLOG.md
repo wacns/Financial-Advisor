@@ -9,61 +9,51 @@ Severity: **high** blocks, confuses or slows a common task. **Medium** is felt o
 | Cycle | Flow speed | Logic reliability | Apple HIG craft | Motion fluidity | Visual polish | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0, before any work | 4 | 6 | 3 | 2 | 5 | Code reading and browser screenshots only. Nothing had been run on a phone or emulator. |
+| 1 | 8 | 8 | 8 | 8 | 8.5 | Every page opened on an Android emulator in light, the main ones in dark, and in the browser at 320, 390 and 1280 px in English and Arabic. A release build measured with 5,000 entries. 150 browser tests, 16 signed-in browser tests, 348 unit tests. |
 
 Target: 9.5 in every category. An open high-severity item caps its category at 6, an open medium one at 8, and anything untested on a real device at 9.
 
 ## Open
 
-### Flow and process
-
-| Id | Severity | Where | Problem | Next step |
-| --- | --- | --- | --- | --- |
-| F1 | high | `useWorkspace.ts` | Opening any page reloads the whole workspace from the server and shows a full-screen spinner, because loading depends on the route. | Load once per workspace; refresh quietly when the app comes back. |
-| F2 | high | `App.tsx` | 26 pages sit in one flat menu, which opens at the top while its button is at the bottom. | Group them in a More sheet with search. |
-| F3 | high | `Field.native.tsx` | Dates and months are typed by hand as `YYYY-MM-DD` on phones. | Native date picker. |
-| F4 | medium | `EntryModal.tsx` | A form closed by accident loses what was typed. | Keep the draft and offer it again. |
-| F5 | medium | `EntryModal.tsx` | No field has the focus when a form opens, and there is no Next or Done on number keyboards. | Focus the first field, add a keyboard bar. |
-| F6 | medium | Transactions and others | Deleting needs a dialog and cannot be undone. | Delete at once, offer Undo in the pill. |
-| F7 | medium | Transactions | Filters and search are forgotten when leaving the page. | Remember the last choices. |
-| F8 | medium | Empty states | Most empty screens are one grey sentence. | One-tap starters. |
-
-### Logic, state and architecture
-
-| Id | Severity | Where | Problem | Next step |
-| --- | --- | --- | --- | --- |
-| L1 | high | `useWorkspace.ts` | A signed-in person without a connection is sent to the sign-in page and sees none of their data. | Open from a copy on the device, then sync. |
-| L2 | medium | `useWorkspace.ts` | Every save waits for the server, and a second save meanwhile fails with "Please wait for the current save." | Show the change first, queue the writes, roll back on failure. |
-| L3 | medium | `useWorkspace.ts` | The whole workspace is one row and the last writer wins, so two devices can overwrite each other. | Detect a newer row before writing. Needs care: no database change without the owner. |
-| L4 | medium | Lists | Every transaction row is drawn at once in a scroll view, 50 at a time. | Virtualize and memoize. |
-
-### Apple HIG craft
-
-| Id | Severity | Where | Problem | Next step |
-| --- | --- | --- | --- | --- |
-| A1 | high | Everywhere | Icons are text characters such as ◈, ⇄ and ☰. | `Icon` with SF Symbols, Material Symbols and SVG. |
-| A2 | high | `PrivacyGate.native.tsx` | The lock screen is laid out wrongly on phones. | Correct its layout and check it on the emulator. |
-| A3 | medium | `App.tsx` | Each page starts with a slogan and a tagline, so the first number is far down. | Large title that collapses, no slogans. |
-| A4 | medium | `EntryModal.tsx` | Forms are centered dialogs, not sheets. | Sheet with a grabber and drag to dismiss. |
-| A5 | medium | Lists | Every row repeats four or five text buttons. | Swipe actions and a long-press menu, with one visible More button. |
-| A6 | medium | Everywhere | Radius, spacing and type sizes are one-off numbers. | `theme.ts` tokens. |
-
-### Motion, touch and state
-
-| Id | Severity | Where | Problem | Next step |
-| --- | --- | --- | --- | --- |
-| M1 | medium | `Button`, `NavLink` | Pressing only changes opacity, with no haptic. | Spring press to 0.97, light haptic on commits. |
-| M2 | medium | `App.tsx` | Loading is a generic spinner. | Skeletons in the shape of the page. |
-| M3 | medium | `App.tsx` | Messages are a plain box that cannot be dismissed or acted on. | Floating pill with Undo. |
-| M4 | low | Balances | Amounts jump when they change. | Rolling numbers, still when motion is reduced. |
+| Id | Severity | Area | Where | Problem | Next step |
+| --- | --- | --- | --- | --- | --- |
+| F10 | medium | Speed | Tabs | Going back to a tab builds its page again and starts at its top. | Keep the main pages while the app is open. |
+| L3 | medium | Logic | `sync.ts` | Two devices that write in the same instant can still overwrite each other, and the same record changed on two devices keeps the later change. | Needs a database change, so it waits for the owner. |
+| V2 | low | Visual | Android, with a keyboard attached | The focus highlight on round buttons is square. | React Native draws it; look again after an update. |
 
 ## Shipped
 
 | Cycle | Id | What changed | Checked with |
 | --- | --- | --- | --- |
 | 0 | — | Personal money: what each person has left in cash and on the card. | 20 unit tests, 138 browser tests |
+| 1 | A1 | One `Icon`: SF Symbols on iPhone, Material Symbols on Android, SVG in browsers. Categories have icons of their own. | Emulator, browser |
+| 1 | A2 | The lock screen fills the phone, follows the theme, and shows its button only when there is something to do. | Emulator with a PIN, 4 unit tests |
+| 1 | A3 | Large titles that shrink into the bar. No slogans or footers. One name per page everywhere. | Emulator, browser |
+| 1 | A4 | Forms are sheets with a grabber and drag to close, and dialogs in wide windows. Errors sit at their field. | Emulator, browser tests |
+| 1 | A5 | One More button per row, the same menu on a long press, and a detail sheet on a tap. | Emulator, browser tests |
+| 1 | A6 | Tokens for space, corners, type and color in `theme.ts`. | Type check |
+| 1 | A7 | The clock and Android's buttons change color with the theme. The Expo packages for them only set flags that newer Android versions ignore, so the app's own native module does it. | Release build on the emulator: 6 of 6 light starts, 3 of 3 dark starts, 12 theme changes |
+| 1 | F1, L2 | The workspace loads once. Changes show at once, are saved in the background, survive a lost connection on phones, and say when they are not saved yet. | 16 signed-in browser tests, unit tests |
+| 1 | F2 | A grouped More sheet with search. Enter opens the best match. | Emulator, browser tests |
+| 1 | F3 | The phone's own date and month pickers. | Emulator |
+| 1 | F4, F5 | An unfinished form is offered again. The first field has the focus, with Previous, Next and Done above the keyboard. | Emulator, browser tests |
+| 1 | F6 | Deleting happens at once with Undo. Only accounts and projects ask first. | Emulator, browser tests |
+| 1 | F9 | Templates can be edited. The receipt scanner shows the photo next to the form. | Unit tests, browser |
+| 1 | M1 | Rows and buttons give way on touch, with a light haptic on commits. | Emulator, by eye |
+| 1 | M2 | Skeletons in the shape of the page instead of a spinner. | Browser |
+| 1 | M3 | Messages float above sheets and above the keyboard, can be flicked away, and wait longer when the phone asks for it. | Emulator, browser |
+| 1 | M4 | Balances roll to their new value, after the sheet has left. They stand still when motion is reduced. | Emulator, unit tests |
+| 1 | L1 | The app opens at once without a connection, from an encrypted copy on the phone, and saves what was added when the connection is back. | Emulator with a stand-in server, unit tests |
+| 1 | L4 | 5,000 entries. Frames take as long as in Android's own Settings app on the same emulator (85 ms median for both), and the calculations of a page under 3 ms on a PC. | Release build on the emulator |
+| 1 | F7 | Filters and search stay while the app is open, and are gone for the next person. | Browser test |
+| 1 | F8 | Empty pages offer starters such as Cash, Salary or Rent that only need an amount. Without an account, the app asks for one first and then goes on to the bill. | Browser test, unit tests |
+| 1 | V1 | 200% text on the main pages and sheets. | Emulator |
+| 1 | L5 | Amounts, dates and rates read Arabic digits and separators everywhere. CSV errors name the row. | Unit tests |
+| 1 | L6 | Money rules corrected: transfers and repayments between currencies, installment counts, what is left on agreements, repeated Save presses. | Unit tests |
 
 ## Not tested yet
 
+- The phone flows in `tests/device/flows` and the desktop smoke test were rewritten for the new screens but not run.
 - iOS: no Mac here, so nothing has been seen in an iOS Simulator. The workflow in `.github/workflows/iphone-checks.yml` can run it.
 - Haptics, frame rate and gesture feel need a real phone.
 - The Arabic wording needs an Arabic reader.

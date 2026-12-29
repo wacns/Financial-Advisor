@@ -31,9 +31,9 @@ for (const viewport of [
 
     await page.goto("/#/login");
     await page.getByRole("link", { name: "Explore the demo" }).click();
-    await expect(page.getByRole("heading", { name: "A clearer picture, Fatima." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     if (viewport.width < 800)
-      await page.getByRole("button", { name: "Toggle navigation" }).click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Personal account", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Leave demo", exact: true }).click();
@@ -44,7 +44,7 @@ for (const viewport of [
     expect(await page.evaluate((key) => localStorage.getItem(key), DEMO_STORAGE_KEY)).toBe(serialized);
 
     await page.getByRole("link", { name: "Explore the demo" }).click();
-    await expect(page.getByRole("heading", { name: "A clearer picture, Fatima." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     await expect(page.getByText("Preserved demo savings", { exact: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);

@@ -1,8 +1,10 @@
 import React from "react";
-import { Platform, Pressable } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import type { NativeSyntheticEvent } from "react-native";
-import { Label, Muted, Row, Stack } from "./ui.tsx";
+import { Label, Muted } from "./ui.tsx";
 import { useAppearance } from "./appearance.tsx";
+import Icon from "./kit/Icon";
+import { radius, space, touch } from "./theme.ts";
 import { asTyped, say } from "../sentences.ts";
 import type { Workspace } from "../domain/types.ts";
 export function AccountChoices({
@@ -19,11 +21,11 @@ export function AccountChoices({
 }) {
   const { colors, t } = useAppearance();
   return (
-    <Stack style={{ gap: 8 }}>
+    <View style={styles.group}>
       <Muted>
         {say("{label} · none selected means all accounts", { label: t(label) })}
       </Muted>
-      <Row>
+      <View style={styles.chips}>
         {state.accounts.map((a) => {
           const checked = selected.includes(a.id);
           const toggle = () =>
@@ -51,26 +53,46 @@ export function AccountChoices({
                 : {})}
               onPress={toggle}
               style={({ pressed, hovered }) => [
+                styles.chip,
                 {
-                  borderWidth: 1,
-                  borderColor: checked ? colors.field : colors.line,
-                  borderRadius: 22,
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  backgroundColor:
-                    checked || hovered ? colors.soft : colors.white,
+                  borderColor: checked ? colors.tint : colors.line,
+                  backgroundColor: checked
+                    ? colors.tintSoft
+                    : hovered
+                      ? colors.soft
+                      : colors.white,
                 },
                 pressed && { opacity: 0.7 },
               ]}
             >
-              <Label>
-                {checked ? "✓ " : ""}
+              {checked ? <Icon name="check" size={18} color={colors.tint} /> : null}
+              <Label
+                numberOfLines={2}
+                style={[styles.name, { color: checked ? colors.tint : colors.ink }]}
+              >
                 {asTyped(a.name)}
               </Label>
             </Pressable>
           );
         })}
-      </Row>
-    </Stack>
+      </View>
+    </View>
   );
 }
+const styles = StyleSheet.create({
+  group: { gap: space.xs, minWidth: 0 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  chip: {
+    // A long name stays inside the page, on two lines if it has to.
+    maxWidth: "100%",
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    paddingVertical: space.xs,
+    paddingHorizontal: space.l,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+  },
+  name: { flexShrink: 1, minWidth: 0, fontWeight: "500" },
+});

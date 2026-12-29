@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, View, Text, Pressable, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import type { ReactNode } from "react";
 import { useAppearance } from "../application/appearance.tsx";
+import Icon from "../application/kit/Icon";
+import Press from "../application/kit/Press";
+import { radius, space, touch, type } from "../application/theme.ts";
 import type { PrivacyGateModule, Satisfies } from "./contracts.ts";
 import type * as Self from "./PrivacyGate.native.tsx";
 export default function PrivacyGate({ children }: { children?: ReactNode }) {
   usePreventScreenCapture("financial-advisor");
-  const { t } = useAppearance();
+  const { colors, t } = useAppearance();
   // unlock reads the language here, because a new unlock would ask the person to unlock again.
   const latest = useRef(t);
   latest.current = t;
@@ -53,8 +56,11 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
       setBusy(false);
     }
   }, []);
-  useEffect(() => {
+  // Before the first picture, so the button does not flash while the phone is about to ask.
+  useLayoutEffect(() => {
     void unlock();
+  }, [unlock]);
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         lastAway.current = lastAway.current || Date.now();
@@ -89,54 +95,63 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
         </View>
       ) : null}
       {covered || !unlocked ? (
-        <View style={styles.cover}>
-          <Text style={styles.title}>FinancialAdvisor</Text>
-          <Text style={styles.text}>{t("Your workspace is locked.")}</Text>
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.text}>
-              {t(error)}
-            </Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("Unlock workspace")}
-            disabled={busy}
-            onPress={unlock}
-            style={styles.button}
-          >
-            <Text style={styles.text}>
-              {t(busy ? "Unlocking…" : "Unlock workspace")}
-            </Text>
-          </Pressable>
+        <View style={[styles.cover, { backgroundColor: colors.cream }]}>
+          <View style={[styles.mark, { backgroundColor: colors.primary }]}>
+            <Icon name="wallet" size={28} color={colors.onPrimary} />
+          </View>
+          <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
+            FinancialAdvisor
+          </Text>
+          {/* Only for someone who has to do something: not while the phone asks, nor on the way back. */}
+          {unlocked || busy ? null : (
+            <>
+              <Text
+                accessibilityRole={error ? "alert" : undefined}
+                style={[type.body, styles.text, { color: colors.muted }]}
+              >
+                {t(error || "Your workspace is locked.")}
+              </Text>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("Unlock workspace")}
+                onPress={() => void unlock()}
+                style={[styles.button, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[type.headline, { color: colors.onPrimary }]}>
+                  {t("Unlock workspace")}
+                </Text>
+              </Press>
+            </>
+          )}
         </View>
       ) : null}
     </View>
   );
 }
-// React Native 0.88 no longer has StyleSheet.absoluteFillObject, so this spread adds nothing and
-// the cover is not stretched over the screen (see typescript-findings.md). It is read the same way
-// here so behavior is unchanged until that is fixed on purpose.
-const legacyFill = (() => {
-  const value: unknown = Reflect.get(StyleSheet, "absoluteFillObject");
-  return typeof value === "object" && value !== null ? value : undefined;
-})();
 const styles = StyleSheet.create({
   cover: {
-    ...legacyFill,
-    backgroundColor: "#193b35",
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
-    padding: 28,
-    gap: 20,
+    padding: space.section,
+    gap: space.l,
   },
-  title: { fontSize: 28, fontWeight: "700", color: "white" },
-  text: { fontSize: 16, color: "white", textAlign: "center" },
+  mark: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  text: { textAlign: "center" },
   button: {
-    borderWidth: 1,
-    borderColor: "white",
-    borderRadius: 10,
-    padding: 16,
-    minHeight: 48,
+    minHeight: touch,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    paddingHorizontal: space.xxl,
+    justifyContent: "center",
+    alignItems: "center",
   },
 });
 // Compile-time check that this module matches the privacy gate contract.

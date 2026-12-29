@@ -2,6 +2,9 @@ import {
   enhancementForm,
   accountAppearanceFields,
   contactFields,
+  extra,
+  fitAccountType,
+  when,
 } from "./enhancementForms.ts";
 import type {
   FieldOption,
@@ -9,9 +12,10 @@ import type {
   FormField,
   FormSpec,
 } from "./enhancementForms.ts";
-import { currencyCodes } from "../domain/model.ts";
+import { accountCurrency, convert, currencyCodes } from "../domain/model.ts";
 import { categoryPaths } from "../domain/commands.ts";
-import { cycleKey, evenWeeks } from "../domain/cycles.ts";
+import { evenWeeks, freeCycleKey } from "../domain/cycles.ts";
+import { earnedPoints } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney, toFils } from "../locale.ts";
 import {
   asTyped,
@@ -22,7 +26,7 @@ import {
   unmarked,
 } from "../sentences.ts";
 import { must } from "../guards.ts";
-import type { Workspace } from "../domain/types.ts";
+import type { Transaction, Workspace } from "../domain/types.ts";
 export const f = (
   label: string,
   name: string,
@@ -50,6 +54,34 @@ const select = (
   options: readonly FieldOption[],
   value: unknown = firstValue(options),
 ) => f(label, name, value, "select", options);
+/** The projects a transaction can go to: the active ones, and the one it is in already. */
+export const projectChoices = (s: Workspace, own?: string): FieldOption[] => [
+  { value: "", label: "No project" },
+  ...s.projects
+    .filter((p) => !p.archived || p.id === own)
+    .map((p) => ({ value: p.id, label: asTyped(p.name) })),
+];
+/** Whether two accounts can need an amount received that differs from the amount sent. */
+export const hasExchange = (s: Workspace) =>
+  new Set(s.accounts.map((a) => a.currency)).size > 1;
+/** What the edit form shows of a transaction. Amounts the app worked out stay empty, so they follow a change. */
+function editValues(s: Workspace, t: Transaction): Record<string, unknown> {
+  const arrives =
+    t.type === "transfer" &&
+    convert(
+      s,
+      t.amount,
+      accountCurrency(s, t.accountId),
+      accountCurrency(s, t.toAccountId),
+    );
+  return {
+    ...t,
+    labels: (t.labels || []).join(", "),
+    received: t.received === arrives ? "" : (t.received ?? ""),
+    rewardPoints:
+      t.rewardPoints === earnedPoints(s, t) ? "" : (t.rewardPoints ?? ""),
+  };
+}
 export function featureForm(
   kind: string,
   id: string | null | undefined,
@@ -77,6 +109,10 @@ export function featureForm(
   const typedCategories = (paths: readonly string[]) =>
     unmarked(listed(paths.map(categoryName)));
   if (kind.startsWith("delete") || kind === "projectDeleteItem") {
+    const t =
+      kind === "deleteTransaction"
+        ? s.transactions.find((t) => t.id === id)
+        : undefined;
     return {
       kind,
       id,
@@ -85,41 +121,48 @@ export function featureForm(
       submitLabel: "Delete",
       note:
         kind === "deleteTransaction"
-          ? s.transactions.find((t) => t.id === id)?.commitmentId
+          ? t?.commitmentId
             ? "This reverses the expense from the account balance and reopens the linked installment or subscription payment."
-            : "This reverses the transaction from account balances. Bill and salary schedule due dates remain unchanged."
+            : t?.debtId
+              ? "This reverses the repayment from the account balance and the debt. If it is the latest one, its month becomes due again."
+              : "This reverses the transaction from account balances. Bill and salary schedule due dates remain unchanged."
           : "Delete this record? Linked records may prevent deletion. This action is saved only when you press Delete.",
       values: { ...context },
     };
   } else if (kind === "editAccount") {
     const a = s.accounts.find((a) => a.id === id);
     title = "Edit account";
-    fields = [
-      f("Account name", "name"),
-      select("Account type", "type", [
-        "Current account",
-        "Savings",
-        "Investment",
-        "Cash",
-        "Credit card",
-        "Fixed deposit",
-        "Loan",
-        "Money lent",
-      ]),
-      select("Account currency", "currency", currencyCodes),
-      n("Final signed balance", "balance"),
-      n("Tenure in months (optional)", "tenure", 0),
-      n("Original loan amount (optional)", "loanOriginal", 0),
-      n("Monthly loan installment (optional)", "installment", 0),
-      n("APR (%)", "apr", 0),
-      n("Credit limit", "limit", 0),
-      n("Investment cost basis", "cost", 0),
-      d("Start date (optional)", "startDate", ""),
-      d("Maturity date (optional)", "maturity", ""),
-      f("Last four digits (optional)", "last4"),
-      ...accountAppearanceFields(),
-    ];
-    values = a;
+    fields = fitAccountType(
+      [
+        f("Account name", "name"),
+        select("Account type", "type", [
+          "Current account",
+          "Savings",
+          "Investment",
+          "Cash",
+          "Credit card",
+          "Fixed deposit",
+          "Loan",
+          "Money lent",
+        ]),
+        n("Final signed balance", "balance"),
+        select("Account currency", "currency", currencyCodes),
+        n("Credit limit", "limit", 0),
+        n("Original loan amount (optional)", "loanOriginal", 0),
+        n("Monthly loan installment (optional)", "installment", 0),
+        n("APR (%)", "apr", 0),
+        n("Investment cost basis", "cost", 0),
+        d("Start date (optional)", "startDate", ""),
+        d("Maturity date (optional)", "maturity", ""),
+        ...[
+          n("Tenure in months (optional)", "tenure", 0),
+          f("Last four digits (optional)", "last4"),
+          ...accountAppearanceFields(),
+        ].map(extra),
+      ],
+      a,
+    );
+    values = { ...a, includeInTotal: a?.includeInTotal === false ? "no" : "yes" };
     note =
       "Changing the balance creates one visible adjustment. Currency cannot change after transactions exist.";
   } else if (kind === "loanInstallment") {
@@ -171,27 +214,37 @@ export function featureForm(
       s.transactions.find((t) => t.id === id),
       "transaction",
     );
+    const own = t.projectId || "";
     title = "Edit transaction";
     fields = [
       select("Type", "type", ["expense", "income", "transfer", "adjustment"]),
       n("Amount", "amount"),
+      when("type", ["expense", "income", "adjustment"], category()),
       f("Description", "name"),
       account(),
-      select("To account", "toAccountId", [
-        { value: "", label: "None" },
-        ...accountOptions,
-      ]),
-      n("Received amount (optional)", "received"),
-      category(),
+      when(
+        "type",
+        ["transfer"],
+        select("To account", "toAccountId", [
+          { value: "", label: "None" },
+          ...accountOptions,
+        ]),
+      ),
+      ...(hasExchange(s)
+        ? [when("type", ["transfer"], n("Received amount (optional)", "received"))]
+        : []),
       d("Date", "date"),
-      f("Time (optional)", "time"),
-      f("Labels (comma separated, optional)", "labels"),
-      f("Note (optional)", "note"),
-      ...contactFields(s),
+      ...[
+        select("Project (optional)", "projectId", projectChoices(s, own), own),
+        f("Time (optional)", "time"),
+        f("Tags (separated by commas, optional)", "labels"),
+        f("Note (optional)", "note"),
+        ...contactFields(s),
+      ].map(extra),
     ];
-    values = { ...t, labels: (t.labels || []).join(", ") };
+    values = editValues(s, t);
     note =
-      "Balances are reversed and recalculated atomically. For transfers, enter the actual destination amount.";
+      "Your balances are updated to match. For a transfer between currencies, enter the amount that arrived.";
   } else if (kind === "template") {
     title = "Save transaction template";
     fields = [
@@ -201,6 +254,15 @@ export function featureForm(
         s.transactions.find((t) => t.id === context.transactionId)?.name || "",
       ),
     ];
+  } else if (kind === "editTemplate") {
+    const template = must(s.templates.find((t) => t.id === id), "template"),
+      { type, amount } = template.record;
+    title = "Edit template";
+    fields = [
+      f("Template name", "name"),
+      ...(type === "income" || type === "expense" ? [n("Amount", "amount", 0.001)] : []),
+    ];
+    values = { name: template.name, amount };
   } else if (kind === "editGoal") {
     title = "Edit goal";
     fields = [
@@ -213,9 +275,9 @@ export function featureForm(
     title = "Edit debt";
     fields = [
       f("Debt name", "name"),
-      f("Person or lender (optional)", "lender"),
       n("Planned monthly payment", "installment"),
       d("Next due date", "nextDue"),
+      extra(f("Person or lender (optional)", "lender")),
     ];
     values = s.debts.find((g) => g.id === id);
   } else if (kind === "reminderPreferences") {
@@ -312,10 +374,12 @@ export function featureForm(
     fields.push(
       ...accountAppearanceFields()
         .slice(0, 2)
-        .map((field) => ({
-          ...field,
-          label: field.label.replace("Account", "Category"),
-        })),
+        .map((field) =>
+          extra({
+            ...field,
+            label: field.label.replace("Account", "Category"),
+          }),
+        ),
     );
     values = {
       ...values,
@@ -330,9 +394,10 @@ export function featureForm(
     title = kind === "cycleBudget" ? "Cycle budget" : "Category sub-budget";
     fields = [
       f("Budget name", "name"),
-      ...(kind === "cycleBudget"
+      // A saved budget keeps its month and its currency.
+      ...(kind === "cycleBudget" && !b
         ? [
-            f("Cycle month", "key", cycleKey(s), "month"),
+            f("Cycle month", "key", freeCycleKey(s), "month"),
             select(
               "Budget currency",
               "currency",
@@ -345,12 +410,17 @@ export function featureForm(
       ...(kind === "subBudget"
         ? [n("Of this, on the credit card (optional)", "cardLimit")]
         : []),
-      ...Array.from({ length: 4 }, (_, i) =>
-        n(`Week ${i + 1} allocation (optional)`, `week${i + 1}`),
-      ),
-      select("Category mode", "categoryMode", ["all", "selected"]),
-      f("Included categories (comma separated, optional)", "include"),
-      f("Excluded categories (comma separated, optional)", "exclude"),
+      // A sub-budget is about its categories; a main budget usually covers them all.
+      ...[
+        select("Category mode", "categoryMode", ["all", "selected"]),
+        f("Included categories (comma separated, optional)", "include"),
+      ].map((field) => (kind === "subBudget" ? field : extra(field))),
+      ...[
+        f("Excluded categories (comma separated, optional)", "exclude"),
+        ...Array.from({ length: 4 }, (_, i) =>
+          n(`Week ${i + 1} allocation (optional)`, `week${i + 1}`),
+        ),
+      ].map(extra),
     ];
     if (b)
       values = {
@@ -394,7 +464,7 @@ export function featureForm(
     );
   } else if (kind === "copyCycle") {
     title = "Copy budget to another cycle";
-    fields = [f("Destination cycle month", "key", cycleKey(s), "month")];
+    fields = [f("Destination cycle month", "key", freeCycleKey(s), "month")];
   } else if (kind === "salaryLink") {
     title = "Assign salary month";
     fields = [
@@ -406,14 +476,16 @@ export function featureForm(
     title = id ? "Edit warranty" : "New warranty";
     fields = [
       f("Item name", "name"),
-      category(),
-      f("Brand (optional)", "brand"),
-      f("Serial number (optional)", "serial"),
-      f("Retailer (optional)", "retailer"),
       d("Purchase date", "purchased"),
       d("Warranty expiry", "expires"),
-      f("Notes (optional)", "notes"),
       f("Receipt image (optional)", "receipt", "", "image"),
+      ...[
+        category(),
+        f("Brand (optional)", "brand"),
+        f("Serial number (optional)", "serial"),
+        f("Retailer (optional)", "retailer"),
+        f("Notes (optional)", "notes"),
+      ].map(extra),
     ];
     values = s.warranties.find((w) => w.id === id) || {};
   } else if (kind === "projectReserve") {
@@ -427,7 +499,6 @@ export function featureForm(
     title = "Vendor agreement";
     fields = [
       f("Agreement name", "name"),
-      f("Vendor (optional)", "vendor"),
       select(
         "Project category",
         "categoryId",
@@ -437,9 +508,12 @@ export function featureForm(
         })),
       ),
       n("Original contract value", "original"),
-      d("Start date (optional)", "startDate", ""),
-      d("End date (optional)", "endDate", ""),
-      f("Notes (optional)", "notes"),
+      ...[
+        f("Vendor (optional)", "vendor"),
+        d("Start date (optional)", "startDate", ""),
+        d("End date (optional)", "endDate", ""),
+        f("Notes (optional)", "notes"),
+      ].map(extra),
     ];
     values = projectFor().contracts.find((c) => c.id === id) || {};
   } else if (kind === "projectVariation") {
@@ -462,8 +536,10 @@ export function featureForm(
         })),
       ),
       n("Milestone amount", "amount"),
-      select("Payment kind", "kind", ["Milestone", "Advance", "Retention"]),
       d("Due date", "due"),
+      extra(
+        select("Payment kind", "kind", ["Milestone", "Advance", "Retention"]),
+      ),
     ];
     values = projectFor().milestones.find((m) => m.id === id) || {};
   } else if (kind === "projectPayment") {
@@ -509,13 +585,15 @@ export function featureForm(
     fields = [
       f("Document name", "name"),
       f("Document file", "file", "", "file"),
-      select("Agreement (optional)", "contractId", [
-        { value: "", label: "None" },
-        ...projectFor().contracts.map((c) => ({
-          value: c.id,
-          label: asTyped(c.name),
-        })),
-      ]),
+      extra(
+        select("Agreement (optional)", "contractId", [
+          { value: "", label: "None" },
+          ...projectFor().contracts.map((c) => ({
+            value: c.id,
+            label: asTyped(c.name),
+          })),
+        ]),
+      ),
     ];
     note =
       "PDF, text and receipt images up to 1 MB. Documents are included in your private workspace backup.";

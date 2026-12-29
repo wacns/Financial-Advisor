@@ -1,10 +1,13 @@
 import { bahrainDate, isCivilDate, toFils } from "../locale.ts";
 import { convert, recordValue, currencyCodes, text } from "./model.ts";
 import { commitmentStats } from "./commitments.ts";
+import type { CommitmentStats } from "./commitments.ts";
 import { say } from "../sentences.ts";
 import type {
   CycleBudget,
   CycleBudgetEntry,
+  Debt,
+  Installment,
   Recurring,
   Settings,
   Subscription,
@@ -40,6 +43,23 @@ export function cycleKey(
 ): string {
   const key = today.slice(0, 7);
   return today >= cycleRange(state, key).until ? shiftPeriod(key, 1) : key;
+}
+/** The budget whose days a cycle would share. */
+export function cycleBudgetIn(
+  s: Pick<Workspace, "cycleBudgets" | "settings">,
+  key: string,
+): CycleBudget | undefined {
+  const { from, until } = cycleRange(s, key);
+  return s.cycleBudgets.find((b) => b.from < until && b.until > from);
+}
+/** The first cycle from the current one that has no budget yet. */
+export function freeCycleKey(
+  s: Pick<Workspace, "cycleBudgets" | "settings">,
+  today: string = bahrainDate(),
+): string {
+  let key = cycleKey(s, today);
+  while (cycleBudgetIn(s, key)) key = shiftPeriod(key, 1);
+  return key;
 }
 export const matchesPath = (path: string, rule: string): boolean =>
   path === rule || path.startsWith(`${rule} / `);
@@ -324,13 +344,11 @@ export function accumulatedSavings(s: Workspace, today: string = bahrainDate()) 
       amount: convert(s, budgetStats(s, b, b, today).remaining, b.currency),
     }));
 }
+/** A regular payment and what it comes to in a month, in the reporting currency. */
 export type ForecastRow =
   | (Recurring & { value: number })
-  | (Omit<Subscription, "frequency"> & {
-      type: "expense";
-      frequency: string;
-      value: number;
-    });
+  | ((Subscription | Installment) & { type: "expense"; value: number })
+  | (Debt & { type: "expense"; frequency: "monthly"; value: number });
 export function recurringForecast(s: Workspace) {
   const factors: Record<string, number> = {
     daily: 365 / 12,
@@ -354,34 +372,33 @@ export function recurringForecast(s: Workspace) {
             1000,
         ) / 1000,
     }));
-  for (const plan of s.subscriptions || []) {
-    if (plan.status !== "active") continue;
-    rows.push({
-      ...plan,
-      type: "expense",
-      frequency: say(`every {count} ${plan.frequency}` as const, {
-        count: plan.interval,
-      }),
-      value: convert(
-        s,
-        commitmentStats(s, plan, "subscription").monthly,
-        plan.currency,
-      ),
-    });
-  }
+  const addPlan = (plan: Subscription | Installment, stats: CommitmentStats) => {
+    if (plan.status === "active" && !stats.complete)
+      rows.push({
+        ...plan,
+        type: "expense",
+        value: convert(s, stats.monthly, plan.currency),
+      });
+  };
+  for (const plan of s.subscriptions || [])
+    addPlan(plan, commitmentStats(s, plan, "subscription"));
+  for (const plan of s.installments || [])
+    addPlan(plan, commitmentStats(s, plan, "installment"));
+  // Money that someone else owes is not a commitment. A loan account has a schedule above.
+  for (const debt of s.debts)
+    if (debt.balance > 0 && debt.direction !== "lent")
+      rows.push({
+        ...debt,
+        type: "expense",
+        frequency: "monthly",
+        value: convert(s, debt.installment, debt.currency || "BHD"),
+      });
   const income = rows
       .filter((r) => r.type === "income")
       .reduce((sum, r) => sum + r.value, 0),
-    expenses =
-      rows
-        .filter((r) => r.type !== "income")
-        .reduce((sum, r) => sum + r.value, 0) +
-      s.debts
-        .filter((d) => d.balance > 0 && d.direction !== "lent")
-        .reduce(
-          (sum, d) => sum + convert(s, d.installment, d.currency || "BHD"),
-          0,
-        );
+    expenses = rows
+      .filter((r) => r.type !== "income")
+      .reduce((sum, r) => sum + r.value, 0);
   return {
     rows,
     income: Math.round(income * 1000) / 1000,

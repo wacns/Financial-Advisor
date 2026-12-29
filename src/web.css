@@ -8,9 +8,10 @@ body,
 }
 body {
   font-family:
-    Inter,
-    system-ui,
     -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
     sans-serif;
 }
 * {
@@ -28,13 +29,19 @@ a,
   -webkit-tap-highlight-color: transparent;
 }
 a:focus-visible,
+button:focus-visible,
 [role="button"]:focus-visible,
+[role="radio"]:focus-visible,
 [role="checkbox"]:focus-visible {
-  outline: 3px solid #bc7949;
+  outline: 3px solid #8a4f26;
   outline-offset: 3px;
 }
-/* Inside a scrolling menu the edges would cut the outline off. */
-[aria-label="Workspace navigation"] a:focus-visible {
+html[data-theme="dark"] :focus-visible {
+  outline-color: #e2aa7f;
+}
+/* Inside a scrolling menu or a list the edges would cut the outline off. */
+[data-menu] button:focus-visible,
+[data-press="still"]:focus-visible {
   outline-offset: -3px;
 }
 ::selection {
@@ -44,7 +51,7 @@ a:focus-visible,
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid #bc7949;
+  outline: 2px solid #8a4f26;
   outline-offset: 2px;
 }
 a {
@@ -58,10 +65,6 @@ select {
   max-width: 100%;
   width: 100%;
   padding: 12px;
-  border: 1px solid #dce2df;
-  border-radius: 9px;
-  background: white;
-  color: #173631;
 }
 input[type="date"],
 input[type="month"] {
@@ -94,4 +97,157 @@ textarea {
   font: inherit;
   resize: vertical;
   min-width: 0;
+}
+[data-skip] {
+  position: fixed;
+  top: 12px;
+  inset-inline-start: 12px;
+  z-index: 40;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+[data-skip]:not(:focus) {
+  clip-path: inset(50%);
+}
+#main:focus {
+  outline: none;
+}
+/* Pressing. Only the movement is here; what moves and how far is in the parts themselves. */
+[data-press="gives"] {
+  transition:
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+[data-press="gives"]:active {
+  transition-duration: 90ms;
+}
+[data-press="still"] {
+  transition: background-color 120ms ease;
+}
+/* The title that appears in the bar once the page has scrolled under it. */
+[data-fade] {
+  transition:
+    opacity 160ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-fade="out"] {
+  opacity: 0;
+}
+[data-glass] {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+[data-thumb] {
+  transition: inset 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-menu] {
+  animation: menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-menu] button {
+  background: transparent;
+}
+[data-menu] button:is(:hover, :focus) {
+  background: rgba(120, 150, 135, 0.16);
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+[data-sheet="bottom"] {
+  animation: sheet-up 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-sheet="dialog"] {
+  animation: sheet-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: scale(0.98);
+  }
+}
+[data-toast] {
+  animation: toast-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+/* The digits of the main amount of a page, on their way to a new value. */
+[data-even] {
+  text-wrap: balance;
+}
+[data-roll] {
+  animation: roll-in-up 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-roll="in-down"] {
+  animation-name: roll-in-down;
+}
+[data-roll="out-up"] {
+  animation-name: roll-out-up;
+}
+[data-roll="out-down"] {
+  animation-name: roll-out-down;
+}
+@keyframes roll-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes roll-in-down {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes roll-out-up {
+  to {
+    transform: translateY(-100%);
+  }
+}
+@keyframes roll-out-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+/* A light that passes over the place where something will be. */
+[data-shimmer]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+html[data-theme="dark"] [data-shimmer]::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-shimmer]::after {
+    display: none;
+  }
+}
+html[data-motion="false"] [data-shimmer]::after {
+  display: none;
+}
+/* The app's own name for the month shows until the field is in use. */
+[data-month] input:not(:focus) {
+  color: transparent !important;
+}
+[data-month]:focus-within > :first-child {
+  visibility: hidden;
 }

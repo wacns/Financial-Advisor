@@ -1,0 +1,788 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeWorkspace } from "../../src/domain/model.ts";
+import type { Workspace } from "../../src/domain/types.ts";
+import { blankState, demoState } from "../../src/finance.ts";
+import { field, must } from "../../src/guards.ts";
+import { applyEntry } from "../../src/application/workspace.ts";
+import type { EntryInput } from "../../src/application/workspace.ts";
+import { entryStep, idsIn, planStep, sameData, undoStep, wholeStep } from "../../src/application/sync-changes.ts";
+import { keepChanges } from "../../src/application/sync-keep.ts";
+import { Refused, createSync } from "../../src/application/sync.ts";
+import { reportNotice, unsavedText } from "../../src/application/sync-notices.ts";
+import type { Clock, Keep, Report, Server, Snapshot } from "../../src/application/sync.ts";
+import { importCSV } from "../../src/domain/imports.ts";
+
+const start = (): Workspace => normalizeWorkspace(demoState());
+/** Lets everything that is waiting only for an answer go on. */
+const idle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+};
+/** As the database keeps JSON: without the order of keys, and without undefined. */
+function jsonb(value: unknown): unknown {
+  const plain: unknown = JSON.parse(JSON.stringify(value));
+  const turn = (item: unknown): unknown =>
+    Array.isArray(item)
+      ? item.map(turn)
+      : typeof item === "object" && item
+        ? Object.fromEntries(Object.entries(item).reverse().map(([key, inner]) => [key, turn(inner)]))
+        : item;
+  return turn(plain);
+}
+type Trouble = "offline" | "lost" | "refused";
+type ServerState = {
+  row: unknown;
+  reads: number;
+  writes: number;
+  /** What goes wrong next, one for each write. */
+  trouble: Trouble[];
+  /** Nothing is reached while this is set. */
+  offline: boolean;
+  /** Whether a write is refused when the row is no longer the one that was read. */
+  compares: boolean;
+  /** Runs between the read and the write of the device under test. */
+  beforeWrite: () => void;
+  /** Set to hold every answer to a write until it is done. */
+  held: Promise<void> | null;
+};
+/** One saved row, which other devices write too. */
+function fakeServer(first: unknown = start()) {
+  const state: ServerState = {
+    row: first === null ? null : jsonb(first),
+    reads: 0,
+    writes: 0,
+    trouble: [],
+    offline: false,
+    compares: false,
+    beforeWrite: () => {},
+    held: null,
+  };
+  const server: Server = {
+    async read() {
+      if (state.offline) throw Error("Failed to fetch");
+      state.reads++;
+      const row = structuredClone(state.row);
+      await Promise.resolve();
+      return row;
+    },
+    async write(next, read) {
+      if (state.offline) throw Error("Failed to fetch");
+      const trouble = state.trouble.shift();
+      if (trouble === "offline") throw Error("Failed to fetch");
+      if (trouble === "refused") throw new Refused("permission denied");
+      const { beforeWrite } = state;
+      state.beforeWrite = () => {};
+      beforeWrite();
+      if (state.compares && !sameData(read, state.row)) return false;
+      if (state.held) await state.held;
+      state.row = jsonb(next);
+      state.writes++;
+      if (trouble === "lost") throw Error("Failed to fetch");
+      return true;
+    },
+  };
+  /** Another device, with this version or, when `forgets` is set, with a copy it read earlier. */
+  function other(kind: string, data: EntryInput, id?: string | null, copy: unknown = state.row) {
+    state.row = jsonb(applyEntry(copy, kind, data, id));
+  }
+  const saved = () => normalizeWorkspace(state.row);
+  return Object.assign(state, { server, other, saved });
+}
+function fakeClock() {
+  let time = Date.parse("2026-12-20T09:00:00Z");
+  const timers = new Set<{ at: number; run: () => void }>();
+  const clock: Clock = {
+    now: () => time,
+    later(ms, run) {
+      const timer = { at: time + ms, run };
+      timers.add(timer);
+      return () => timers.delete(timer);
+    },
+  };
+  return {
+    clock,
+    pauses: () => [...timers].map((timer) => timer.at - time),
+    async pass(ms: number) {
+      time += ms;
+      for (const timer of [...timers])
+        if (timer.at <= time) {
+          timers.delete(timer);
+          timer.run();
+        }
+      await idle();
+    },
+  };
+}
+function memory() {
+  const values = new Map<string, string>();
+  return {
+    values,
+    store: {
+      get: async (key: string) => values.get(key) ?? null,
+      set: async (key: string, value: string) => void values.set(key, value),
+      remove: async (key: string) => void values.delete(key),
+    },
+  };
+}
+let number = 0;
+function device(server: Server, { keep = null, time = fakeClock() }: { keep?: Keep | null; time?: ReturnType<typeof fakeClock> } = {}) {
+  const seen: Snapshot[] = [],
+    reports: Report[] = [];
+  const sync = createSync({
+    server,
+    keep,
+    clock: time.clock,
+    uuid: () => `id-${++number}`,
+    changed: (snapshot) => seen.push(snapshot),
+    report: (report) => reports.push(report),
+  });
+  const shown = () => must(sync.snapshot().workspace, "workspace");
+  return {
+    sync,
+    time,
+    seen,
+    reports,
+    shown,
+    save: (kind: string, data: EntryInput, id?: string | null) => sync.save(entryStep(kind, data, id)),
+    async open() {
+      await sync.open(start());
+      await idle();
+    },
+  };
+}
+const coffee = (name = "Coffee", amount = "2.5"): EntryInput => ({
+  name,
+  amount,
+  type: "expense",
+  category: "Food & drink",
+  accountId: "current",
+  date: "2026-12-20",
+});
+const balance = (state: Workspace, id = "current") => state.accounts.find((a) => a.id === id)?.balance;
+const called = (state: Workspace, name: string) => state.transactions.filter((t) => t.name === name);
+const opening = 1240.5;
+
+test("a change is on screen at once and is written behind it", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  phone.save("transaction", coffee());
+  assert.equal(balance(phone.shown()), 1238);
+  assert.equal(phone.sync.snapshot().sync, "saving");
+  assert.equal(cloud.writes, 0);
+  await idle();
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.equal(cloud.writes, 1);
+  assert.equal(balance(cloud.saved()), 1238);
+  assert.ok(sameData({ ...cloud.saved(), savedChanges: undefined }, phone.shown()));
+});
+test("a change that cannot be made is refused at once, and nothing is written", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  assert.throws(() => phone.save("transaction", coffee("Coffee", "0")), /greater than zero/);
+  assert.throws(() => phone.save("deleteTransaction", {}, "nothing"), /not found/);
+  await idle();
+  assert.equal(cloud.writes, 0);
+  assert.equal(phone.sync.snapshot().sync, "saved");
+});
+test("quick saves all arrive once, and those that wait are written together", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  phone.save("transaction", coffee("One", "1"));
+  await idle();
+  for (const name of ["Two", "Three", "Four"]) phone.save("transaction", coffee(name, "1"));
+  assert.equal(phone.sync.snapshot().unsaved, 4);
+  cloud.held = null;
+  release();
+  await idle();
+  assert.equal(cloud.writes, 2);
+  assert.equal(balance(cloud.saved()), opening - 4);
+  for (const name of ["One", "Two", "Three", "Four"]) assert.equal(called(cloud.saved(), name).length, 1);
+  assert.deepEqual(phone.sync.snapshot().sync, "saved");
+});
+test("a write whose answer was lost is not made again", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.trouble = ["lost"];
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(phone.sync.snapshot().sync, "waiting");
+  await phone.time.pass(2000);
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.equal(cloud.writes, 1);
+  assert.equal(balance(cloud.saved()), 1238);
+  assert.equal(balance(phone.shown()), 1238);
+});
+test("a lost answer is recognized under what another device saved on top", async () => {
+  for (const wipe of [false, true]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server);
+    await phone.open();
+    cloud.trouble = ["lost"];
+    phone.save("transaction", coffee());
+    phone.save("budget", { category: "Home", limit: "400" });
+    await idle();
+    cloud.other("transaction", coffee("Tea", "1"));
+    // Even without the list of changes, the new record's own id shows that it is there.
+    if (wipe) Reflect.deleteProperty(Object(cloud.row), "savedChanges");
+    await phone.time.pass(2000);
+    assert.equal(balance(cloud.saved()), opening - 3.5);
+    assert.equal(called(cloud.saved(), "Coffee").length, 1);
+    assert.equal(cloud.saved().budgets.filter((b) => b.category === "Home").length, 1);
+    assert.ok(sameData(phone.shown(), { ...cloud.saved(), savedChanges: undefined }));
+  }
+});
+test("a record that arrived and was then deleted elsewhere does not come back", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.trouble = ["lost"];
+  phone.save("transaction", coffee());
+  await idle();
+  cloud.other("deleteTransaction", {}, must(called(cloud.saved(), "Coffee")[0], "coffee").id);
+  await phone.time.pass(2000);
+  assert.equal(called(cloud.saved(), "Coffee").length, 0);
+  assert.equal(called(phone.shown(), "Coffee").length, 0);
+  assert.equal(balance(cloud.saved()), opening);
+});
+test("what another device saved is kept, and a replay keeps the ids that were seen", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("transaction", coffee("Tea", "1"));
+  phone.save("transaction", coffee());
+  const { id } = must(called(phone.shown(), "Coffee")[0], "coffee");
+  await idle();
+  assert.equal(balance(cloud.saved()), opening - 3.5);
+  assert.equal(called(cloud.saved(), "Coffee")[0]?.id, id);
+  assert.equal(called(phone.shown(), "Tea").length, 1);
+  assert.deepEqual(phone.reports, []);
+});
+test("a corrected balance moves by as much as it did, and a renamed account moves nothing", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const account = must(phone.shown().accounts[0], "account");
+  cloud.other("transaction", coffee("Tea", "1"));
+  phone.save("editAccount", { ...account, name: "Renamed" }, "current");
+  phone.save("reconcile", { balance: "1250.5" }, "current");
+  await idle();
+  assert.equal(cloud.saved().accounts[0]?.name, "Renamed");
+  assert.equal(balance(cloud.saved()), opening - 1 + 10);
+  assert.deepEqual(
+    cloud.saved().transactions.filter((t) => t.type === "adjustment").map((t) => t.amount),
+    [10],
+  );
+});
+test("when someone else saves between the read and the write, the row is read again", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.compares = true;
+  cloud.beforeWrite = () => cloud.other("transaction", coffee("Tea", "1"));
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(cloud.writes, 1);
+  assert.equal(balance(cloud.saved()), opening - 3.5);
+  assert.equal(balance(phone.shown()), opening - 3.5);
+});
+test("two devices that write at the same moment both keep their change", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server),
+    laptop = device(cloud.server);
+  await phone.open();
+  await laptop.open();
+  // The phone read the row before the laptop wrote it, and writes after.
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  phone.save("transaction", coffee());
+  await idle();
+  cloud.held = null;
+  laptop.save("transaction", coffee("Tea", "1"));
+  await idle();
+  assert.equal(called(cloud.saved(), "Tea").length, 1);
+  release();
+  await idle();
+  assert.equal(called(cloud.saved(), "Tea").length, 0);
+  // The laptop notices the next time it looks.
+  await laptop.sync.refresh();
+  await idle();
+  await phone.sync.refresh();
+  assert.equal(balance(cloud.saved()), opening - 3.5);
+  for (const { shown } of [phone, laptop]) assert.equal(balance(shown()), opening - 3.5);
+  for (const name of ["Coffee", "Tea"]) assert.equal(called(cloud.saved(), name).length, 1);
+});
+test("a change that an older copy was saved over is written again", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const old = structuredClone(cloud.row);
+  phone.save("transaction", coffee());
+  phone.save("deleteTransaction", {}, "1");
+  await idle();
+  cloud.other("transaction", coffee("Tea", "1"), null, old);
+  assert.equal(called(cloud.saved(), "Coffee").length, 0);
+  await phone.sync.refresh();
+  await idle();
+  assert.equal(called(cloud.saved(), "Coffee").length, 1);
+  assert.equal(called(cloud.saved(), "Tea").length, 1);
+  assert.ok(!cloud.saved().transactions.some((t) => t.id === "1"));
+  assert.equal(balance(cloud.saved()), opening - 3.5 + 32.475);
+});
+test("without a connection the change stays, with growing pauses, until it is saved", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.offline = true;
+  phone.save("transaction", coffee());
+  await idle();
+  const pauses: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const pause = must(phone.time.pauses()[0], "pause");
+    pauses.push(pause);
+    assert.equal(phone.sync.snapshot().sync, "waiting");
+    await phone.time.pass(pause);
+  }
+  assert.deepEqual(pauses, [2000, 4000, 8000, 16000, 32000, 60000, 60000]);
+  assert.equal(balance(phone.shown()), 1238);
+  assert.deepEqual(phone.reports, [{ type: "waiting", kept: false }]);
+  cloud.offline = false;
+  await phone.sync.wake();
+  await idle();
+  assert.equal(balance(cloud.saved()), 1238);
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.deepEqual(phone.reports.at(-1), { type: "saved" });
+  assert.deepEqual(phone.time.pauses(), []);
+});
+test("coming back during a request that hangs tries again as soon as it ends", async () => {
+  const cloud = fakeServer();
+  let fail = () => {};
+  const phone = device({
+    ...cloud.server,
+    read: () => (cloud.reads === 1 && !cloud.offline ? new Promise((_, no) => (fail = () => no(Error("Failed to fetch")))) : cloud.server.read()),
+  });
+  await phone.open();
+  phone.save("transaction", coffee());
+  await idle();
+  void phone.sync.wake();
+  cloud.reads = 5;
+  fail();
+  await idle();
+  assert.deepEqual(phone.time.pauses(), [0]);
+  await phone.time.pass(0);
+  assert.equal(balance(cloud.saved()), 1238);
+});
+test("a refusal is said, is not tried again by itself, and nothing is dropped", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.trouble = ["refused"];
+  phone.save("transaction", coffee());
+  await idle();
+  assert.deepEqual(phone.reports, [{ type: "refused", problem: "permission denied" }]);
+  assert.equal(phone.sync.snapshot().sync, "waiting");
+  assert.deepEqual(phone.time.pauses(), []);
+  assert.equal(balance(phone.shown()), 1238);
+  await phone.sync.wake();
+  await idle();
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.equal(balance(cloud.saved()), 1238);
+});
+test("changes survive a restart, whether or not they had arrived", async () => {
+  for (const trouble of ["offline", "lost"] as const) {
+    const cloud = fakeServer(),
+      { store, values } = memory(),
+      phone = device(cloud.server, { keep: keepChanges(store, "sam") });
+    await phone.open();
+    cloud.trouble = [trouble];
+    phone.save("transaction", coffee());
+    phone.save("pinTransaction", {}, "2");
+    const seen = phone.shown();
+    await idle();
+    assert.deepEqual(phone.reports, [{ type: "waiting", kept: true }]);
+    assert.ok(![...values.values()].some((value) => value.includes("Alosra")), "only the changes are kept");
+    // The app is closed here, and one more change was made before that.
+    phone.sync.rest();
+    const again = device(cloud.server, { keep: keepChanges(store, "sam") });
+    await again.open();
+    assert.equal(again.sync.snapshot().sync, "saved");
+    assert.ok(sameData(again.shown(), seen));
+    assert.equal(balance(cloud.saved()), 1238);
+    assert.equal(cloud.writes, 1);
+    assert.equal(cloud.saved().transactions.filter((t) => t.pinned).length, 1);
+    assert.equal(values.size, 0);
+  }
+});
+test("a restart between the write and its answer applies only what had not arrived", async () => {
+  const cloud = fakeServer(),
+    { store } = memory(),
+    phone = device(cloud.server, { keep: keepChanges(store, "sam") });
+  await phone.open();
+  cloud.trouble = ["lost"];
+  phone.save("transaction", coffee("Arrived"));
+  await idle();
+  cloud.offline = true;
+  phone.save("transaction", coffee("Not yet"));
+  await idle();
+  phone.sync.rest();
+  cloud.offline = false;
+  const again = device(cloud.server, { keep: keepChanges(store, "sam") });
+  await again.open();
+  assert.equal(balance(cloud.saved()), opening - 5);
+  for (const name of ["Arrived", "Not yet"]) assert.equal(called(cloud.saved(), name).length, 1);
+});
+test("what is too large to keep is named after a restart, unless it had arrived", async () => {
+  for (const trouble of ["offline", "lost"] as const) {
+    const cloud = fakeServer(),
+      { store, values } = memory(),
+      phone = device(cloud.server, { keep: keepChanges(store, "sam") });
+    await phone.open();
+    cloud.trouble = [trouble];
+    phone.save("warranty", {
+      name: "Fridge",
+      purchased: "2026-01-01",
+      expires: "2027-01-01",
+      receipt: `data:image/png;base64,${"A".repeat(400_000)}`,
+    });
+    await idle();
+    assert.deepEqual(phone.reports, [{ type: "waiting", kept: false }]);
+    assert.ok([...values.values()].every((value) => value.length < 1000));
+    phone.sync.rest();
+    const again = device(cloud.server, { keep: keepChanges(store, "sam") });
+    await again.open();
+    assert.equal(again.reports[0]?.type, trouble === "lost" ? undefined : "lost");
+    if (again.reports[0])
+      assert.equal(
+        reportNotice(again.reports[0], (text) => text).text,
+        "The app closed before this was saved. Enter it again: Fridge",
+      );
+    assert.equal(values.size, 0);
+  }
+});
+test("one person's changes never reach another's workspace", async () => {
+  const sams = fakeServer(),
+    lails = fakeServer(),
+    { store, values } = memory(),
+    phone = device(sams.server, { keep: keepChanges(store, "sam") });
+  await phone.open();
+  sams.offline = true;
+  phone.save("transaction", coffee());
+  await idle();
+  phone.sync.rest();
+  const next = device(lails.server, { keep: keepChanges(store, "laila") });
+  await next.open();
+  assert.equal(balance(next.shown()), opening);
+  assert.equal(lails.writes, 0);
+  assert.equal(values.size, 0);
+  assert.deepEqual(next.reports, []);
+});
+test("a device that cannot read what it kept leaves it alone and still opens", async () => {
+  const cloud = fakeServer(),
+    { store, values } = memory(),
+    first = device(cloud.server, { keep: keepChanges(store, "sam") });
+  await first.open();
+  cloud.offline = true;
+  first.save("transaction", coffee());
+  await idle();
+  first.sync.rest();
+  cloud.offline = false;
+  const before = new Map(values),
+    locked = { ...store, get: async () => Promise.reject(Error("Keychain unavailable")) },
+    second = device(cloud.server, { keep: keepChanges(locked, "sam") });
+  await second.open();
+  second.save("transaction", coffee("Tea", "1"));
+  await idle();
+  assert.deepEqual(values, before);
+  const third = device(cloud.server, { keep: keepChanges(store, "sam") });
+  await third.open();
+  assert.equal(balance(cloud.saved()), opening - 3.5);
+});
+test("a change that no longer fits is named and dropped, and the others are saved", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("record", { ...coffee("", "11"), scheduledFor: must(cloud.saved().recurring[1], "bill").nextDue }, "ewa-plan");
+  phone.save(
+    "record",
+    { accountId: "current", amount: "12", date: "2026-12-20", scheduledFor: must(phone.shown().recurring[1], "bill").nextDue },
+    "ewa-plan",
+  );
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(balance(cloud.saved()), opening - 11 - 2.5);
+  assert.equal(phone.reports.length, 1);
+  assert.equal(
+    reportNotice(must(phone.reports[0], "report"), (text) => text).text,
+    "Your workspace changed on another device, so this was not saved: EWA electricity & water · 12 (This payment has already been recorded or the schedule changed. Refresh and check the next due date.)",
+  );
+  assert.ok(sameData(phone.shown(), { ...cloud.saved(), savedChanges: undefined }));
+});
+test("deleting what another device deleted already is done, not a problem", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("deleteTransaction", {}, "1");
+  phone.save("deleteTransaction", {}, "1");
+  await idle();
+  assert.deepEqual(phone.reports, []);
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.equal(balance(cloud.saved()), opening + 32.475);
+});
+/** Deletes a transaction and gives what its notice would offer. */
+function remove(phone: ReturnType<typeof device>, id: string) {
+  const before = phone.shown(),
+    change = phone.save("deleteTransaction", {}, id),
+    step = undoStep(change, before, phone.shown());
+  return () => phone.sync.save(step);
+}
+test("a delete is taken back before and after it was written, and keeps what came since", async () => {
+  for (const written of [false, true]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server);
+    await phone.open();
+    if (!written) cloud.other("transaction", coffee("Tea", "1"));
+    const undo = remove(phone, "1");
+    if (written) {
+      await idle();
+      cloud.other("transaction", coffee("Tea", "1"));
+    }
+    assert.equal(cloud.writes, written ? 1 : 0);
+    phone.save("transaction", coffee());
+    undo();
+    await idle();
+    assert.equal(balance(cloud.saved()), opening - 3.5);
+    assert.equal(cloud.saved().transactions.filter((t) => t.id === "1").length, 1);
+    assert.equal(called(cloud.saved(), "Tea").length, 1);
+    assert.deepEqual(phone.reports, []);
+    assert.equal(phone.sync.snapshot().sync, "saved");
+  }
+});
+test("a delete and its undo that waited together leave the record, also when the answer was lost", async () => {
+  for (const trouble of ["offline", "lost"] as const)
+    for (const restart of [false, true]) {
+      const cloud = fakeServer(),
+        { store } = memory(),
+        phone = device(cloud.server, { keep: keepChanges(store, "sam") });
+      await phone.open();
+      cloud.trouble = [trouble];
+      phone.save("transaction", coffee());
+      remove(phone, "1")();
+      await idle();
+      assert.equal(phone.sync.snapshot().sync, "waiting");
+      let now = phone;
+      if (restart) {
+        phone.sync.rest();
+        now = device(cloud.server, { keep: keepChanges(store, "sam") });
+        await now.open();
+      } else await phone.time.pass(2000);
+      assert.equal(now.sync.snapshot().sync, "saved");
+      assert.equal(cloud.saved().transactions.filter((t) => t.id === "1").length, 1);
+      assert.equal(balance(cloud.saved()), 1238);
+      assert.deepEqual(now.reports.filter((report) => report.type === "dropped"), []);
+    }
+});
+test("something turned over ends as the person wanted, whatever another device did", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("pinTransaction", {}, "2");
+  cloud.row = jsonb({ ...cloud.saved(), recurring: cloud.saved().recurring.map((r) => ({ ...r, paused: true })) });
+  phone.save("pinTransaction", {}, "2");
+  phone.sync.save(planStep(phone.shown(), "pause", "ewa-plan"));
+  phone.sync.save(planStep(phone.shown(), "archive", "home-refresh"));
+  await idle();
+  assert.equal(cloud.saved().transactions.find((t) => t.id === "2")?.pinned, true);
+  assert.equal(cloud.saved().recurring.find((r) => r.id === "ewa-plan")?.paused, true);
+  assert.equal(cloud.saved().projects[0]?.archived, true);
+  // Twice is back again.
+  phone.save("pinTransaction", {}, "2");
+  phone.save("pinTransaction", {}, "2");
+  phone.save("pinTransaction", {}, "2");
+  await idle();
+  assert.equal(cloud.saved().transactions.find((t) => t.id === "2")?.pinned, false);
+});
+test("a restore during a pending write replaces everything before it", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  phone.save("transaction", coffee());
+  await idle();
+  const backup = normalizeWorkspace({ ...blankState(), accounts: [{ id: "a", name: "Restored", balance: 7 }] });
+  phone.sync.save(wholeStep(phone.shown(), backup));
+  phone.save("transaction", { ...coffee("After", "1"), accountId: "a" });
+  assert.equal(phone.shown().accounts[0]?.name, "Restored");
+  cloud.held = null;
+  release();
+  await idle();
+  assert.deepEqual(cloud.saved().transactions.map((t) => t.name), ["After"]);
+  assert.equal(balance(cloud.saved(), "a"), 6);
+  assert.ok(sameData(phone.shown(), { ...cloud.saved(), savedChanges: undefined }));
+  await phone.sync.refresh();
+  await idle();
+  assert.deepEqual(cloud.saved().transactions.map((t) => t.name), ["After"]);
+});
+test("imported records are added to what another device saved", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("transaction", coffee("Tea", "1"));
+  const { state } = importCSV(
+      phone.shown(),
+      "date,type,amount,category,name\n2026-12-01,expense,3,Other,First\n2026-12-02,income,5,Income,Second",
+      "current",
+    ),
+    step = wholeStep(phone.shown(), state);
+  assert.equal(step.type, "add");
+  phone.sync.save(step);
+  assert.ok(sameData(phone.shown(), state));
+  await idle();
+  assert.equal(balance(cloud.saved()), opening - 1 - 3 + 5);
+  assert.deepEqual(cloud.saved().transactions.slice(0, 3).map((t) => t.name), ["Second", "First", "Tea"]);
+});
+test("signing out during a write waits for it, and gives up after a while", async () => {
+  const cloud = fakeServer(),
+    { store, values } = memory(),
+    phone = device(cloud.server, { keep: keepChanges(store, "sam") });
+  await phone.open();
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  phone.save("transaction", coffee());
+  const patient = phone.sync.flush(4000);
+  await idle();
+  release();
+  assert.deepEqual(await patient, []);
+  cloud.held = new Promise((done) => (release = done));
+  phone.save("transaction", coffee("Tea", "1"));
+  const hasty = phone.sync.flush(4000);
+  await phone.time.pass(4000);
+  const unsaved = await hasty;
+  assert.equal(unsavedText(unsaved, (text) => text), "Signing out now loses what is not saved yet: Tea · 1");
+  // The person signs out all the same.
+  await phone.sync.close();
+  const shows = phone.seen.length;
+  release();
+  await idle();
+  assert.equal(phone.seen.length, shows);
+  assert.equal(values.size, 0);
+  assert.equal(phone.sync.snapshot().workspace, null);
+  assert.throws(() => phone.save("transaction", coffee()), /Sign in/);
+});
+test("someone who was signed out finds the changes when they sign in again", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.trouble = ["refused"];
+  phone.save("transaction", coffee());
+  await idle();
+  phone.sync.rest();
+  await phone.sync.wake();
+  assert.equal(cloud.writes, 0);
+  await phone.open();
+  assert.equal(balance(cloud.saved()), 1238);
+  assert.equal(phone.sync.snapshot().sync, "saved");
+});
+test("coming back brings in what is new, and draws nothing when nothing is", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const shows = phone.seen.length,
+    shown = phone.shown();
+  cloud.row = jsonb(cloud.row);
+  await phone.sync.wake();
+  assert.equal(phone.seen.length, shows);
+  assert.equal(phone.shown(), shown);
+  cloud.other("transaction", coffee("Tea", "1"));
+  await phone.sync.wake();
+  assert.equal(called(phone.shown(), "Tea").length, 1);
+  assert.equal(cloud.writes, 0);
+});
+test("an answer that is older than a save does not undo it", async () => {
+  const cloud = fakeServer();
+  let answer = () => {};
+  let slow = false;
+  const phone = device({
+    ...cloud.server,
+    async read() {
+      const row = await cloud.server.read();
+      if (slow) {
+        slow = false;
+        await new Promise<void>((done) => (answer = done));
+      }
+      return row;
+    },
+  });
+  await phone.open();
+  slow = true;
+  void phone.sync.refresh();
+  await idle();
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  answer();
+  await idle();
+  assert.equal(balance(phone.shown()), 1238);
+  assert.equal(cloud.writes, 1);
+});
+test("a row that is suddenly missing is not taken for an empty workspace", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.row = null;
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(cloud.writes, 0);
+  assert.equal(phone.reports[0]?.type, "refused");
+  assert.equal(balance(phone.shown()), 1238);
+});
+test("changes wait while the saved workspace itself has a fault", async () => {
+  const cloud = fakeServer(),
+    good = cloud.row,
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.row = jsonb({ ...cloud.saved(), goals: [{ id: "g", name: "", target: 1, saved: 0, currency: "BHD" }] });
+  phone.save("transaction", coffee());
+  await idle();
+  await phone.sync.wake();
+  assert.equal(cloud.writes, 0);
+  assert.deepEqual(phone.reports.map((report) => report.type), ["refused", "refused"]);
+  assert.equal(phone.sync.snapshot().unsaved, 1);
+  cloud.row = good;
+  await phone.sync.wake();
+  await idle();
+  assert.equal(balance(cloud.saved()), 1238);
+});
+test("the first save of a new person creates the row", async () => {
+  const cloud = fakeServer(null),
+    phone = device(cloud.server);
+  await phone.open();
+  assert.equal(cloud.writes, 0);
+  phone.save("transaction", coffee());
+  await idle();
+  assert.equal(balance(cloud.saved()), 1238);
+});
+test("a change made as the last write ends is not left behind", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  for (let i = 0; i < 30; i++) {
+    phone.save("transaction", coffee(`Coffee ${i}`, "1"));
+    for (let turns = 0; turns < i; turns++) await Promise.resolve();
+  }
+  await idle();
+  assert.equal(phone.sync.snapshot().sync, "saved");
+  assert.equal(balance(cloud.saved()), opening - 30);
+});
+test("data is compared without the order of its keys", () => {
+  assert.ok(sameData({ a: 1, b: [{ c: 2, d: undefined }] }, { b: [{ c: 2 }], a: 1 }));
+  for (const [a, b] of [[{ a: 1 }, { a: 2 }], [[1, 2], [2, 1]], [{ a: 1 }, { a: 1, b: null }], [{ 0: 1 }, [1]], [null, {}], ["1", 1]])
+    assert.ok(!sameData(a, b));
+  assert.deepEqual([...idsIn({ id: "a", rows: [{ id: "b", inner: { rows: [{ id: "c" }] } }] })], ["a", "b", "c"]);
+  assert.equal(field(jsonb({ a: undefined }), "a"), undefined);
+});

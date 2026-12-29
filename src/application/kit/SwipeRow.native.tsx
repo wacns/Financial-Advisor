@@ -1,0 +1,118 @@
+import React from "react";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, {
+  interpolate,
+  Extrapolation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import * as haptics from "../../platform/haptics";
+import type { Satisfies } from "../../platform/contracts.ts";
+import { useAppearance } from "../appearance.tsx";
+import { Label } from "../ui.tsx";
+import { space, type } from "../theme.ts";
+import type { SwipeAction, SwipeModule, SwipeProps } from "./contracts.ts";
+import Icon from "./Icon";
+import { useStill } from "./motion";
+import { spring, time } from "./timing.ts";
+import type * as Self from "./SwipeRow.native.tsx";
+/** Pulled this far, letting go does what the color and icon behind the row announce. */
+const enough = 88;
+function Behind({ action, x, side }: { action: SwipeAction; x: SharedValue<number>; side: 1 | -1 }) {
+  const { colors } = useAppearance(),
+    ink = action.danger ? colors.onDanger : colors.onAction,
+    back = action.danger ? colors.danger : colors.action;
+  const shown = useAnimatedStyle(() => ({ opacity: x.get() * side > 0 ? 1 : 0 })),
+    ready = useAnimatedStyle(() => {
+      const pulled = x.get() * side;
+      return {
+        opacity: interpolate(pulled, [16, enough * 0.7], [0, 1], Extrapolation.CLAMP),
+        transform: [
+          { scale: interpolate(pulled, [0, enough, enough + 12], [0.7, 0.94, 1.08], Extrapolation.CLAMP) },
+        ],
+      };
+    });
+  return (
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        styles.behind,
+        { backgroundColor: back, alignItems: side > 0 ? "flex-start" : "flex-end", direction: "ltr" },
+        shown,
+      ]}
+    >
+      <Animated.View style={[styles.says, ready]}>
+        <Icon name={action.icon} size={22} color={ink} strong />
+        <Label style={[type.caption, { color: ink, fontWeight: "600" }]}>{action.label}</Label>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+/**
+ * A row that can be pulled aside. It follows the finger, ticks once when letting go would act, and
+ * always slides back: the list itself shows what changed.
+ */
+export default function SwipeRow({ leading, trailing, children }: SwipeProps) {
+  const { colors, language } = useAppearance(),
+    { width } = useWindowDimensions(),
+    still = useStill(),
+    x = useSharedValue(0),
+    caught = useSharedValue(false);
+  // Arabic lines start on the right, so its leading action is pulled out to the left.
+  const [right, left] = language === "ar" ? [trailing, leading] : [leading, trailing];
+  const act = (side: number) => (side > 0 ? right : left)?.onSwipe();
+  const hasRight = Boolean(right),
+    hasLeft = Boolean(left);
+  const pull = usePanGesture({
+    enabled: hasRight || hasLeft,
+    activeOffsetX: [-16, 16],
+    failOffsetY: [-10, 10],
+    onUpdate: (event) => {
+      const wanted = event.translationX,
+        free = wanted > 0 ? hasRight : hasLeft;
+      // Without an action on this side the row only gives a little.
+      const at = free
+        ? Math.abs(wanted) <= enough
+          ? wanted
+          : Math.sign(wanted) * (enough + (Math.abs(wanted) - enough) * 0.55)
+        : wanted * 0.12;
+      x.set(at);
+      const now = free && Math.abs(wanted) >= enough;
+      if (now !== caught.get()) {
+        caught.set(now);
+        scheduleOnRN(haptics.tapped);
+      }
+    },
+    onDeactivate: (event) => {
+      if (caught.get()) scheduleOnRN(act, Math.sign(event.translationX));
+      caught.set(false);
+      x.set(still ? withTiming(0, { duration: time.quick }) : withSpring(0, spring.crisp));
+    },
+    onFinalize: (event) => {
+      if (!event.canceled) return;
+      caught.set(false);
+      x.set(withSpring(0, spring.crisp));
+    },
+  });
+  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return (
+    <GestureDetector gesture={pull}>
+      <View style={{ width: "100%", maxWidth: width, overflow: "hidden" }}>
+        {right ? <Behind action={right} x={x} side={1} /> : null}
+        {left ? <Behind action={left} x={x} side={-1} /> : null}
+        <Animated.View style={[{ backgroundColor: colors.white }, row]}>{children}</Animated.View>
+      </View>
+    </GestureDetector>
+  );
+}
+const styles = StyleSheet.create({
+  behind: { justifyContent: "center", paddingHorizontal: space.xl },
+  says: { alignItems: "center", gap: 2, minWidth: 48 },
+});
+// Compile-time check that this module matches the swipe contract.
+export type SwipeCheck = Satisfies<SwipeModule, typeof Self>;

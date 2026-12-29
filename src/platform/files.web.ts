@@ -46,7 +46,9 @@ export async function pickFile({
   });
 }
 // There is no camera on the web; the file picker is used either way.
-export async function scanReceipt(_camera = false): Promise<string | null> {
+export async function scanReceipt(
+  _camera = false,
+): Promise<{ text: string; photo: string } | null> {
   const file = await pickFile({ image: true });
   if (!file) return null;
   const { createWorker } = await import("tesseract.js");
@@ -56,7 +58,7 @@ export async function scanReceipt(_camera = false): Promise<string | null> {
     langPath: "/ocr",
   });
   try {
-    return (await worker.recognize(file.uri)).data.text;
+    return { text: (await worker.recognize(file.uri)).data.text, photo: file.uri };
   } finally {
     await worker.terminate();
   }

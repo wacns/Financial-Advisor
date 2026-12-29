@@ -64,7 +64,7 @@ Skills advise; this file and the code decide. Known conflicts, already settled:
 ## 6. Motion, touch and state
 
 - The target is 120 frames per second. Reanimated runs on the UI thread (`useSharedValue`, `useAnimatedStyle`, `withSpring`, `withTiming`). No `setState` or `scheduleOnRN` per frame.
-- Springs are crisp, not bouncy: `{ duration: 350, dampingRatio: 1 }`, and `0.8` only after a flick. Everything else takes 150–350ms, ease-out.
+- Springs are crisp, not bouncy: `spring.crisp` in `kit/timing.ts` (320ms, no wobble), and `spring.lively` only after a flick. Everything else takes 150–350ms, ease-out.
 - Everything is interruptible and starts from where it is on screen.
 - Animate state changes, feedback and spatial moves. Tabs never slide. Entrances stagger once, on a page's first view, for at most six items.
 - Press feedback starts on touch down: scale `0.97`.

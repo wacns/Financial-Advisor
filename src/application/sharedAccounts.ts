@@ -35,6 +35,7 @@ export type SharedActivity = {
   actor_id: string;
   action: string;
   detail?: string;
+  created_at?: string;
 };
 export type SharedSnapshot = {
   account: SharedAccountSummary;

@@ -83,6 +83,8 @@ const config: { expo: ExpoConfig } = {
       "expo-system-ui",
       "expo-font",
       "expo-status-bar",
+      // The app's own color goes on behind Android's buttons, so they follow its theme.
+      ["expo-navigation-bar", { enforceContrast: false }],
       "@react-native-community/datetimepicker",
       ["expo-build-properties", { ios: { useFrameworks: "static" } }],
       "./plugins/with-financial-advisor.ts",
