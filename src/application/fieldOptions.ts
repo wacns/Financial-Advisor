@@ -1,5 +1,6 @@
 import type { FieldOption } from "./enhancementForms.ts";
 import { plainNumber } from "../locale.ts";
+import { say } from "../sentences.ts";
 /** Plain choices are stored in small letters, such as "expense", and shown with a capital. */
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const choicesOf = (
@@ -14,8 +15,9 @@ export const choicesOf = (
 /** Many amounts start at 0. Typing 120 behind it means 120, not 0120. */
 export const typedText = (type: string, text: string, before: string): string =>
   type === "number" && /^\s*[-−]?[0٠۰]$/.test(before) ? text.replace(/^(\s*[-−]?)[0٠۰]+(?=[\d٠-٩۰-۹])/, "$1") : text;
-/** What is wrong with a number or a date as it stands, once its field is left. */
-export function typingProblem(type: string, text: string): string {
+/** What is wrong with a number, a date or a long text as it stands, once its field is left. */
+export function typingProblem(type: string, text: string, max?: number): string {
+  if (max && text.trim().length > max) return say("Use at most {max} characters.", { max });
   // Nobody means a thousand by 1e3, or 16 by 0x10. A tiny exchange rate reads 2.4e-7 by itself.
   if (type === "number" && text.trim() && !/^[-+]?(\d+\.?\d*|\.\d+)(e-\d+)?$/.test(plainNumber(text)))
     return "Enter a number, such as 12.500.";

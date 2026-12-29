@@ -46,6 +46,7 @@ import { Insights } from "./InsightsScreen.tsx";
 import { Settings } from "./SettingsScreen.tsx";
 import { LANGUAGE_STORAGE_KEY, bahrainDate, savedLanguage, setDisplayPreferences } from "../locale.ts";
 import { cycleKey } from "../domain/cycles.ts";
+import { fromTemplate } from "../domain/ledger.ts";
 import * as runtime from "../platform/runtime";
 import { AdvancedBudgets } from "./CycleScreens.tsx";
 import { DataTools } from "./DataTools.tsx";
@@ -248,7 +249,7 @@ function WorkspaceApp({
           (t) => t.id === quickEntry.templateId,
         );
         if (!template) throw Error("This template no longer exists.");
-        draft = { ...template.record, date: bahrainDate() };
+        draft = fromTemplate(template.record, bahrainDate());
       }
       show(
         entryForm(

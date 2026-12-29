@@ -83,7 +83,7 @@ export default function EntryModal({
   async function submit() {
     if (saving.current) return;
     for (const field of shown) {
-      const text = typingProblem(field.type, String(values[field.name] ?? ""));
+      const text = typingProblem(field.type, String(values[field.name] ?? ""), field.max);
       if (!text) continue;
       haptics.failed();
       if (field.extra) setOpened(true);
@@ -107,7 +107,7 @@ export default function EntryModal({
     } catch (error) {
       haptics.failed();
       const text = errorMessage(error) || "Something went wrong. Nothing was saved.",
-        field = fieldOf(text, shown, values);
+        field = fieldOf(text, shown, values, form.values);
       if (more.some((one) => one.name === field)) setOpened(true);
       setFailure({ text, field });
       saving.current = false;

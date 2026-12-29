@@ -603,7 +603,10 @@ function PastCycles({
         return { key: one.key, spent, remaining, currency: one.currency };
       }),
       before = budgetHistory(state, b, today)
-        .filter(({ key, spent }) => spent > 0 && !done.some((one) => one.key === key))
+        .filter(
+          ({ key, spent, until }) =>
+            spent > 0 && until <= today && !state.cycleBudgets.some((one) => one.key === key),
+        )
         .map(({ key, spent }) => ({ key, spent, remaining: null, currency: b.currency })),
       savings = accumulatedSavings(state, today);
     return {

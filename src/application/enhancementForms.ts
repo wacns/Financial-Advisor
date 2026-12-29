@@ -23,6 +23,8 @@ export type FormField = {
   when?: { name: string; is: readonly string[] };
   /** The currency of this amount. Without it, "BHD" in the label stands for the chosen account's. */
   currency?: string;
+  /** How many characters of a text are kept. */
+  max?: number;
   /** The amount to suggest for each account, by its id, in the currency of that account. */
   perAccount?: Readonly<Record<string, number>>;
   /**

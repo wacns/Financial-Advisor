@@ -133,6 +133,21 @@ export function valuesToSave(
   if (form.kind === "editAccount" && !touched.has("balance")) delete saved.balance;
   return saved;
 }
+/** Texts that the app cuts off when they are longer, so that a form can say so before it saves. */
+const longest: Readonly<Record<string, number>> = {
+  note: 1000,
+  notes: 1000,
+  provider: 80,
+  lender: 80,
+};
+const shortNotes = new Set(["payee", "subscription", "installment"]);
+const limited = (form: FormSpec): FormSpec => ({
+  ...form,
+  fields: form.fields.map((field) => {
+    const max = field.name === "note" && shortNotes.has(form.kind) ? 500 : longest[field.name];
+    return max ? { ...field, max } : field;
+  }),
+});
 export function entryForm(
   kind: string,
   id: string | null | undefined,
@@ -141,7 +156,7 @@ export function entryForm(
 ): FormSpec {
   const state = normalizeWorkspace(input);
   const feature = featureForm(kind, id, state, context);
-  if (feature) return feature;
+  if (feature) return limited(feature);
   const named = accountNames(state.accounts),
     accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
   const draft: Record<string, unknown> = { ...context.draft };
@@ -465,7 +480,7 @@ export function entryForm(
   } else throw Error("Choose an entry type.");
   // An entry is in the currency of its account, also when it copies one from another account.
   if (!fields.some((f) => f.name === "currency")) delete draft.currency;
-  return {
+  return limited({
     kind,
     accounts: state.accounts.map((a) => ({ id: a.id, currency: a.currency })),
     reportingCurrency: state.settings.base,
@@ -478,5 +493,5 @@ export function entryForm(
       ...values,
       ...draft,
     },
-  };
+  });
 }

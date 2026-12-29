@@ -1,5 +1,5 @@
 import { basicBudgetStats } from "./domain/reports.ts";
-import { recordValue } from "./domain/model.ts";
+import { accountCurrency, recordValue } from "./domain/model.ts";
 import { addDays, cycleKey, cycleRange } from "./domain/cycles.ts";
 import { categorySpend, summary } from "./finance.ts";
 import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
@@ -89,7 +89,15 @@ export type CalendarEntry =
       status: "recorded";
       actionable: false;
     });
-export function calendarEntries(state: Workspace, month: string): CalendarEntry[] {
+/**
+ * What was paid and what is planned in a month. A date that was missed counts once, as a plan moves
+ * on only when it is recorded: until then, the dates that followed it have no entry.
+ */
+export function calendarEntries(
+  state: Workspace,
+  month: string,
+  today: string = bahrainDate(),
+): CalendarEntry[] {
   if (!isCivilDate(`${month}-01`)) throw Error("Choose a valid month.");
   const start = `${month}-01`;
   const end = `${shiftMonth(month, 1)}-01`;
@@ -146,14 +154,15 @@ export function calendarEntries(state: Workspace, month: string): CalendarEntry[
     if ((t.recurringId || t.debtId) && t.date >= start && t.date < end)
       entries.push({
         ...t,
+        currency: t.currency || accountCurrency(state, t.accountId),
         kind: "transaction",
         status: "recorded",
         actionable: false,
       });
   }
-  return entries.sort(
-    (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
-  );
+  return entries
+    .filter((entry) => entry.status !== "projected" || entry.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 /**
  * What is planned in a reporting month, which can start on any day, and is not recorded yet. The
@@ -163,7 +172,7 @@ export function plannedInCycle(state: Workspace, month: string, today: string = 
   const { from, until } = cycleRange(state, month),
     months = new Set([from.slice(0, 7), addDays(until, -1).slice(0, 7)]),
     due = [...months]
-      .flatMap((one) => calendarEntries(state, one))
+      .flatMap((one) => calendarEntries(state, one, today))
       .filter((entry) => entry.status !== "recorded" && entry.date >= from && entry.date < until),
     late =
       month === cycleKey(state, today)

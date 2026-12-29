@@ -310,8 +310,11 @@ export const sentences = {
   // Data, updates and problems
   "{added} records imported; {skipped} duplicates skipped.":
     "السجلات المستوردة: {added}، والمكررة التي تم تخطيها: {skipped}.",
-  "{added} records imported; {skipped} duplicates skipped. {transfers} transfers were left out: record them between your accounts.":
-    "السجلات المستوردة: {added}، والمكررة التي تم تخطيها: {skipped}. لم تُستورد التحويلات وعددها {transfers}، فسجّلها بين حساباتك.",
+  "{transfers} transfers were left out: record them between your accounts.":
+    "لم تُستورد التحويلات وعددها {transfers}، فسجّلها بين حساباتك.",
+  "{rows} rows of other accounts were left out: choose their account to import them.":
+    "لم تُستورد صفوف الحسابات الأخرى وعددها {rows}، فاختر حسابها لاستيرادها.",
+  "Use at most {max} characters.": "استخدم {max} حرفاً كحد أقصى.",
   "Deleted. The next due date is still {date}.": "تم الحذف. ما زال تاريخ الاستحقاق التالي {date}.",
   "Version {version}": "الإصدار {version}",
   "Unable to load your workspace: {problem}": "تعذر تحميل مساحة عملك: {problem}",

@@ -73,6 +73,7 @@ export default function Field({
   autoFocus,
   bare = false,
   error,
+  max,
   signed = false,
   onSubmit,
 }: FieldProps) {
@@ -84,7 +85,7 @@ export default function Field({
     [focused, setFocused] = useState(false);
   const optional = label.includes("optional");
   label = t(label);
-  const problem = error || (left && typingProblem(type, text)),
+  const problem = error || (left && typingProblem(type, text, max)),
     wrong = Boolean(problem);
   // Whoever just pressed Save is taken to what has to change.
   useEffect(() => {

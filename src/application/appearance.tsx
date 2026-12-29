@@ -1341,8 +1341,11 @@ const ar: Record<string, string> = {
   "Unlink or remove child records before deleting this item.":
     "ألغ ربط السجلات التابعة أو احذفها قبل حذف هذا العنصر.",
   // Messages about backups and imports
-  "Backup must be smaller than 16 MB.":
-    "يجب أن يكون حجم النسخة الاحتياطية أقل من 16 ميغابايت.",
+  "Backup must be smaller than 64 MB.":
+    "يجب أن يكون حجم النسخة الاحتياطية أقل من 64 ميغابايت.",
+  "This backup would be larger than 64 MB and could not be restored. Remove some receipts or documents first.":
+    "ستكون هذه النسخة الاحتياطية أكبر من 64 ميغابايت ولن يمكن استعادتها. احذف بعض الإيصالات أو المستندات أولاً.",
+  "This amount is too large.": "هذا المبلغ كبير جداً.",
   "Unsupported backup format.": "صيغة النسخة الاحتياطية غير مدعومة.",
   "Unsupported backup version.": "إصدار النسخة الاحتياطية غير مدعوم.",
   "Unsupported reference backup version.":

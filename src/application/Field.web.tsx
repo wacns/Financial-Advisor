@@ -37,6 +37,7 @@ export default function Field({
   autoFocus,
   bare = false,
   error,
+  max,
   onSubmit,
 }: FieldProps) {
   const id = useId();
@@ -44,7 +45,7 @@ export default function Field({
   const box = useRef<HTMLLabelElement>(null),
     [left, setLeft] = useState("");
   label = t(label);
-  const problem = error || (left && typingProblem(type, String(value ?? ""))),
+  const problem = error || (left && typingProblem(type, String(value ?? ""), max)),
     said = problem ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {},
     border = `1px solid ${problem ? colors.danger : colors.field}`;
   // Whoever just pressed Save is taken to what has to change.

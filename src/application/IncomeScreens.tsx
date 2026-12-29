@@ -9,7 +9,7 @@ import type { IconName } from "./kit/iconNames.ts";
 import { fullDate, total } from "./plans.ts";
 import { recurringForecast } from "../domain/cycles.ts";
 import type { ForecastRow } from "../domain/cycles.ts";
-import { recordValue } from "../domain/model.ts";
+import { accountCurrency, recordValue } from "../domain/model.ts";
 import { bahrainDate, formatMoney as money, toFils } from "../locale.ts";
 import { everyFew, frequencies } from "../planning.ts";
 import { asTyped, fixed, say } from "../sentences.ts";
@@ -189,7 +189,7 @@ export function Salary({
       title={asTyped(t.name)}
       name={t.name}
       subtitle={`${fullDate(t.date)} · ${accountName(t.accountId)}`}
-      value={`+${money(t.amount, t.currency || "BHD")}`}
+      value={`+${money(t.amount, t.currency || accountCurrency(state, t.accountId))}`}
       tone="income"
       says={says}
       onPress={onPress}

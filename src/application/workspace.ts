@@ -11,6 +11,7 @@ import type { ProjectInput } from "../domain/projects.ts";
 import { nameFromCategory, saveTransaction } from "../domain/ledger.ts";
 import { addTransaction, addTransfer, blankState } from "../finance.ts";
 import {
+  nextOccurrence,
   saveRecurring,
   recordRecurring,
   addDebt,
@@ -25,7 +26,7 @@ import type {
   RecurringInput,
   RepaymentInput,
 } from "../planning.ts";
-import { toFils, typedNumber } from "../locale.ts";
+import { bahrainDate, toFils, typedNumber } from "../locale.ts";
 import { checkedLater } from "../guards.ts";
 import { say } from "../sentences.ts";
 import type {
@@ -108,19 +109,32 @@ export function applyEntry(
   id?: string | null,
   uuid?: () => string,
 ): Workspace {
-  return wakeLoans(changed(state, kind, data, id, uuid));
+  const next = changed(state, kind, data, id, uuid),
+    wakes = (r: Recurring) => !!r.repaid && scheduledAmount(next, r) > 0;
+  if (!next.recurring.some(wakes)) return next;
+  // A loan that rests because it was repaid has installments again as soon as it owes money. When
+  // a payment was corrected, that money was owed all along, and its date stays.
+  const corrected = normalizeWorkspace(state).transactions.find((t) => t.id === id)?.recurringId;
+  return {
+    ...next,
+    recurring: next.recurring.map((r) =>
+      wakes(r)
+        ? {
+            ...r,
+            nextDue: r.id === corrected ? r.nextDue : dateFromNow(r),
+            paused: false,
+            repaid: undefined,
+          }
+        : r,
+    ),
+  };
 }
-/** A loan that rests because it was repaid has installments again as soon as it owes money. */
-function wakeLoans(state: Workspace): Workspace {
-  const wakes = (r: Recurring) => !!r.repaid && scheduledAmount(state, r) > 0;
-  return state.recurring.some(wakes)
-    ? {
-        ...state,
-        recurring: state.recurring.map((r) =>
-          wakes(r) ? { ...r, paused: false, repaid: undefined } : r,
-        ),
-      }
-    : state;
+/** The first date of a schedule that is not in the past. */
+function dateFromNow({ nextDue, frequency, anchorDay, anchorMonth }: Recurring): string {
+  const today = bahrainDate();
+  let date = nextDue;
+  while (date < today) date = nextOccurrence(date, frequency, anchorDay, anchorMonth);
+  return date;
 }
 function changed(
   state: unknown,

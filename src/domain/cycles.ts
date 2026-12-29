@@ -2,7 +2,7 @@ import { bahrainDate, isCivilDate, toFils } from "../locale.ts";
 import { convert, recordValue, currencyCodes, text } from "./model.ts";
 import { commitmentStats } from "./commitments.ts";
 import type { CommitmentStats } from "./commitments.ts";
-import { scheduledAmount } from "./schedules.ts";
+import { repaymentDue, scheduledAmount } from "./schedules.ts";
 import { say } from "../sentences.ts";
 import type {
   CycleBudget,
@@ -363,7 +363,7 @@ export function recurringForecast(s: Workspace) {
       ...r,
       value:
         Math.round(
-          (recordValue(s, r) +
+          (recordValue(s, { ...r, amount: scheduledAmount(s, r) }) +
             convert(
               s,
               r.loanInstallment ? r.interest || 0 : 0,
@@ -392,7 +392,7 @@ export function recurringForecast(s: Workspace) {
         ...debt,
         type: "expense",
         frequency: "monthly",
-        value: convert(s, debt.installment, debt.currency || "BHD"),
+        value: convert(s, repaymentDue(debt), debt.currency || "BHD"),
       });
   const income = rows
       .filter((r) => r.type === "income")

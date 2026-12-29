@@ -101,15 +101,15 @@ test('calendar distinguishes the next due occurrence from projections and retain
   const state = workspace();
   state.recurring = [schedule({frequency:'weekly',nextDue:'2026-10-20'})];
   state.debts = partial<Debt[]>([{id:'loan',name:'Car',balance:100,installment:10,nextDue:'2026-10-25'}]);
-  let entries = calendarEntries(state,'2026-10');
+  let entries = calendarEntries(state,'2026-10','2026-10-01');
   assert.equal(entries.find(e => e.date === '2026-10-20')?.actionable,true);
   assert.equal(entries.find(e => e.date === '2026-10-27')?.actionable,false);
   assert.equal(entries.filter(e => e.kind === 'debt').length,1);
   recordRecurring(state,'bill',{scheduledFor:'2026-10-20',date:'2026-10-20',amount:2.345,accountId:'a'},'paid');
-  entries = calendarEntries(state,'2026-10');
+  entries = calendarEntries(state,'2026-10','2026-10-01');
   assert.equal(entries.find(e => e.id === 'paid')?.status,'recorded');
   assert.equal(entries.find(e => e.id === 'paid')?.amount,2.345);
   assert.equal(entries.find(e => e.date === '2026-10-27')?.actionable,true);
   assert.equal(state.accounts[0]?.balance,97.655);
-  assert.equal(calendarEntries(state,'2026-11').some(e => e.kind === 'debt'),false);
+  assert.equal(calendarEntries(state,'2026-11','2026-10-01').some(e => e.kind === 'debt'),false);
 });

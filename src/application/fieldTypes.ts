@@ -21,6 +21,8 @@ export type FieldProps = {
   bare?: boolean;
   /** What is wrong with it. The field shows this below, and takes the focus. */
   error?: string;
+  /** How many characters of a text are kept. */
+  max?: number;
   /** A number that may be below zero, which needs a keyboard with a minus sign. */
   signed?: boolean;
   /** Pressing Enter, or the keyboard's own button for it. */

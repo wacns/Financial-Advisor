@@ -123,14 +123,12 @@ export function plainNumber(text: string): string {
 /** Number(), also reading what plainNumber does. */
 export const typedNumber = (value: unknown): number =>
   Number(typeof value === "string" ? plainNumber(value) : value);
+export const largestAmount = 1e12;
 export function toFils(value: unknown): number {
   const amount = typedNumber(value);
+  if (Math.abs(amount) > largestAmount) throw Error("This amount is too large.");
   const fils = Math.round(amount * 1000);
-  if (
-    !Number.isFinite(amount) ||
-    Math.abs(amount) > 1e12 ||
-    Math.abs(amount * 1000 - fils) > 0.0001
-  ) {
+  if (!Number.isFinite(amount) || Math.abs(amount * 1000 - fils) > 0.0001) {
     throw Error("Enter an amount with no more than three decimal places.");
   }
   return fils;

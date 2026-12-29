@@ -1,3 +1,4 @@
+import { checkFile } from "../domain/file-size.ts";
 import { must } from "../guards.ts";
 import type {
   CaptureRequest,
@@ -21,9 +22,9 @@ export async function pickFile({
       try {
         const file = must(input.files, "selected files")[0];
         if (!file) return resolve(null);
-        if (file.size > 16000000)
-          throw Error("File must be smaller than 16 MB.");
-        const data = await new Promise<string>((yes, no) => {
+        const { backup } = checkFile(file.name, file.size);
+        // A backup is read as text only, which is large enough.
+        const data = backup ? "" : await new Promise<string>((yes, no) => {
           const reader = new FileReader();
           // readAsDataURL always produces a string result.
           reader.onload = () => yes(String(reader.result));

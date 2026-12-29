@@ -112,7 +112,12 @@ export function addTransaction(
       ? earnedPoints(state, { ...transaction, amount })
       : transaction.rewardPoints;
   state.transactions.unshift(
-    checkedLater<Transaction>({ ...transaction, amount, rewardPoints }),
+    checkedLater<Transaction>({
+      ...transaction,
+      amount,
+      rewardPoints,
+      currency: account.currency || "BHD",
+    }),
   );
   return state;
 }

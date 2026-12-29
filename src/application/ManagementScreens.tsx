@@ -7,6 +7,7 @@ import { categoryIcon } from "./accountIcon.ts";
 import { useGrowing } from "./kit/growing.ts";
 import type { IconName } from "./kit/iconNames.ts";
 import { categoryPaths } from "../domain/commands.ts";
+import { fromTemplate } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney as money } from "../locale.ts";
 import { asTyped, categoryName, say } from "../sentences.ts";
 import type { ScreenProps } from "./screenTypes.ts";
@@ -172,7 +173,7 @@ export function Templates({ workspace: w, open }: Pick<ScreenProps, "workspace" 
         const account = accounts.find((one) => one.id === record.accountId),
           use = () =>
             open(record.type === "transfer" ? "transfer" : "transaction", null, {
-              draft: { ...record, date: bahrainDate() },
+              draft: fromTemplate(record, bahrainDate()),
             });
         return (
           <ListRow

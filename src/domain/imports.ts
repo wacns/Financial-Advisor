@@ -11,18 +11,15 @@ import { fullTime, saveTransaction } from "./ledger.ts";
 import { typedNumber } from "../locale.ts";
 import { say } from "../sentences.ts";
 import { errorMessage, field } from "../guards.ts";
+import { backupProblem } from "./file-size.ts";
 import type { Rates, Workspace } from "./types.ts";
 export function backupText(s: Workspace): string {
-  return JSON.stringify(
-    {
-      format: "financial-advisor-partner",
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      data: s,
-    },
-    null,
-    2,
-  );
+  return JSON.stringify({
+    format: "financial-advisor-partner",
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    data: s,
+  });
 }
 // Reference backups (the older FinancialAdvisor format) store amounts as integer thousandths
 // and use their own field names. These types cover the fields the conversion reads; every
@@ -118,8 +115,7 @@ export function parseBackup(content: string): Workspace {
   }
 }
 function readBackup(content: string): Workspace {
-  if (content.length > 16000000)
-    throw Error("Backup must be smaller than 16 MB.");
+  if (backupProblem(content)) throw Error("Backup must be smaller than 64 MB.");
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- TS-ESCAPE: backup files are trusted as written while converting; normalizeWorkspace, validateWorkspace, validateCycleBudgets and validateProjects check the result below.
   const raw = JSON.parse(content.replace(/^\uFEFF/, "")) as BackupFile;
   if (
@@ -355,8 +351,12 @@ export function importCSV(
     // before this import can make a row a duplicate, and each record only for one row.
     before = new Map<string, number>();
   for (const t of next.transactions) before.set(key(t), (before.get(key(t)) ?? 0) + 1);
+  const nameOf = (id: string) => next.accounts.find((a) => a.id === id)?.name.trim(),
+    chosen = nameOf(accountId),
+    others = new Set(next.accounts.map((a) => a.name.trim()));
   let added = 0,
-    transfers = 0;
+    transfers = 0,
+    elsewhere = 0;
   function read(cells: string[]) {
     if (cells.length !== header?.length) throw Error("It does not have as many columns as the first row.");
     const r: Record<string, string | undefined> = Object.fromEntries(
@@ -377,6 +377,12 @@ export function importCSV(
     // A file from this app also has transfers, which need the account on the other side as well.
     if (type === "transfer") {
       transfers++;
+      return;
+    }
+    // A file from this app has the rows of every account. A bank has its own names for them.
+    const named = (r.account ?? "").trim();
+    if (named && named !== chosen && others.has(named)) {
+      elsewhere++;
       return;
     }
     if (!["expense", "income", "adjustment"].includes(type))
@@ -407,5 +413,6 @@ export function importCSV(
       throw Error(`${row}: ${errorMessage(error)}`);
     }
   validateWorkspace(next);
-  return { state: next, added, skipped: rows.length - added - transfers, transfers };
+  const skipped = rows.length - added - transfers - elsewhere;
+  return { state: next, added, skipped, transfers, elsewhere };
 }

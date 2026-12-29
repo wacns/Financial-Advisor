@@ -129,7 +129,7 @@ export function Swatches({
       <View accessibilityRole="radiogroup" accessibilityLabel={t(label)} style={styles.swatches}>
         {choices.map((choice) => {
           const chosen = choice.value === now,
-            color = icons ? colors.soft : savedColor(choice.value, colors);
+            color = icons || !choice.value ? colors.soft : savedColor(choice.value, colors);
           return (
             <Press
               key={choice.value}
@@ -150,7 +150,7 @@ export function Swatches({
                     color={chosen ? colors.tint : colors.ink}
                   />
                 ) : chosen ? (
-                  <Icon name="check" size={20} color={colors.white} />
+                  <Icon name="check" size={20} color={choice.value ? colors.white : colors.tint} />
                 ) : null}
               </View>
             </Press>

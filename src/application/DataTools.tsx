@@ -10,6 +10,7 @@ import Problem from "./Problem.tsx";
 import Icon from "./kit/Icon";
 import { categoryPaths } from "../domain/commands.ts";
 import { backupText, parseBackup, importCSV } from "../domain/imports.ts";
+import { backupProblem } from "../domain/file-size.ts";
 import { collectionKeys } from "../domain/model.ts";
 import { errorMessage, field } from "../guards.ts";
 import { bahrainDate, formatDate } from "../locale.ts";
@@ -75,13 +76,12 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
     }
   }
   const exportAll = () =>
-      run("backup", () =>
-        exportFile(
-          backupText(w.state),
-          "application/json",
-          "financial-advisor-full-backup.json",
-        ),
-      ),
+      run("backup", async () => {
+        const text = backupText(w.state),
+          problem = backupProblem(text);
+        if (problem) throw Error(problem);
+        await exportFile(text, "application/json", "financial-advisor-full-backup.json");
+      }),
     // Either button takes both kinds of file, so a file chosen in the wrong place still works.
     choose = (part: "restore" | "csv") =>
       run(part, async () => {
@@ -101,15 +101,25 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
     importRows = () =>
       run("csv", async () => {
         const result = importCSV(w.state, csv, account);
-        await w.replace(result.state);
-        const { added, skipped, transfers } = result;
+        const { added, skipped, transfers, elsewhere } = result;
+        // With nothing new to save, what other devices saved in the meantime must stay.
+        if (added) await w.replace(result.state);
         w.setMessage(
-          transfers
-            ? say(
-                "{added} records imported; {skipped} duplicates skipped. {transfers} transfers were left out: record them between your accounts.",
-                { added, skipped, transfers },
-              )
-            : say("{added} records imported; {skipped} duplicates skipped.", { added, skipped }),
+          [
+            say("{added} records imported; {skipped} duplicates skipped.", { added, skipped }),
+            transfers
+              ? say("{transfers} transfers were left out: record them between your accounts.", {
+                  transfers,
+                })
+              : "",
+            elsewhere
+              ? say("{rows} rows of other accounts were left out: choose their account to import them.", {
+                  rows: elsewhere,
+                })
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
         setCSV("");
         setPasting(false);

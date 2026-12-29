@@ -102,8 +102,13 @@ export function featureForm(
     note = "",
     values: object | undefined = {};
   const account = () => select("Account", "accountId", accountOptions),
-    category = () =>
-      select("Category", "category", categoryChoices(categoryOptions));
+    /** One that is not in the list, as an older version could hide it, stays until it is changed. */
+    category = (held = "") =>
+      select(
+        "Category",
+        "category",
+        categoryChoices([...new Set([...categoryOptions, ...(held ? [held] : [])])]),
+      );
   /** Several categories from a list. Ones that no list has any more stay until they are taken out. */
   const categories = (label: string, name: string, chosen: readonly string[] = []): FormField => ({
     ...f(label, name, chosen, "categories"),
@@ -194,7 +199,7 @@ export function featureForm(
     fields = [
       select("Type", "type", ["expense", "income", "transfer", "adjustment"]),
       n("Amount", "amount"),
-      when("type", ["expense", "income", "adjustment"], category()),
+      when("type", ["expense", "income", "adjustment"], category(t.category)),
       f("Description", "name"),
       account(),
       when(
@@ -292,6 +297,8 @@ export function featureForm(
       "Illustrative defaults are not live quotes. Enter your own rates; changing rates changes converted reports, never account balances.";
   } else if (kind === "category") {
     title = id ? "Rename category" : "New category";
+    // Of a category in a category in a category, too.
+    const parent = id?.split(" / ").slice(0, -1).join(" / ") ?? "";
     fields = [
       f(
         "Category name",
@@ -305,11 +312,11 @@ export function featureForm(
         "parent",
         [
           { value: "", label: "No parent" },
-          ...categoryOptions
-            .filter((c) => !c.includes(" / ") && c !== id)
+          ...[...new Set([...categoryOptions.filter((c) => !c.includes(" / ")), parent])]
+            .filter((c) => c && c !== id)
             .map((c) => ({ value: c, label: categoryName(c) })),
         ],
-        id?.includes(" / ") ? id.split(" / ")[0] : "",
+        parent,
       ),
     ];
     note =
@@ -321,6 +328,12 @@ export function featureForm(
           extra({
             ...field,
             label: field.label.replace("Account", "Category"),
+            ...(field.type === "color"
+              ? {
+                  value: "",
+                  options: [{ value: "", label: "Automatic" }, ...(field.options ?? [])],
+                }
+              : {}),
           }),
         ),
     );
@@ -441,7 +454,7 @@ export function featureForm(
       d("Warranty expiry", "expires"),
       f("Receipt image (optional)", "receipt", "", "image"),
       ...[
-        category(),
+        category(s.warranties.find((w) => w.id === id)?.category),
         f("Brand (optional)", "brand"),
         f("Serial number (optional)", "serial"),
         f("Retailer (optional)", "retailer"),

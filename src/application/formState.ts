@@ -25,9 +25,9 @@ export function keepDraft(form: FormSpec, draft: Draft, of: string) {
 }
 export const dropDraft = (form: FormSpec) => drafts.delete(keyOf(form));
 
-/** The field of each message that names another one, or none. */
-const about: [message: RegExp, field: string][] = [
-  [/^Expiry must/, "expires"],
+/** The fields of each message that names another one, or none. */
+const about: [message: RegExp, ...fields: string[]][] = [
+  [/expiry must/i, "expires"],
   [/^Maturity must/, "maturity"],
   [/^Enter a start date/, "startDate"],
   [/^Tenure must/, "tenure"],
@@ -40,10 +40,21 @@ const about: [message: RegExp, field: string][] = [
   [/^The credit card part/, "cardLimit"],
   [/^Enter a cash amount/, "cash"],
   [/^The principal portion/, "principal"],
-  [/^Enter the name without|already exists\.$/, "name"],
+  [/^Interest cannot/, "interest"],
+  [/^Reward rate must/, "rewardRate"],
+  [/^Cycle day must/, "cycleStartDay"],
+  [/^Enter the name without|already exists\.$|^Tag must/, "name"],
+  [/^Spending limit/, "limit"],
+  [/^Target must/, "target"],
+  [/^Budget must/, "budget"],
+  [/^Planned payment/, "installment"],
+  [/amount received\.$/, "received"],
+  [/exceeds? (this|the|the remaining) milestone/, "amount"],
+  [/^Milestone dates must|^Project target must/, "due", "targetDate", "startDate"],
+  [/weekly allocations/, "week1", "week2", "week3", "week4"],
 ];
-/** Whether an amount has more decimals than the smallest coin. */
-const tooFine = (text: string) => {
+/** Whether an amount is refused as it is typed: too many decimals, or far too much. */
+const isRefused = (text: string) => {
   try {
     toFils(text);
     return false;
@@ -52,28 +63,43 @@ const tooFine = (text: string) => {
   }
 };
 const words = (label: string) => label.replace(/\(.*?\)/g, "").trim().toLowerCase();
-/** The shown field a message is about, as the commands only say what is wrong in words. */
+/**
+ * The shown field a message is about, as the commands only say what is wrong in words. Of several it
+ * is one that was changed since the form was opened with the values of before.
+ */
 export function fieldOf(
   message: string,
   fields: readonly FormField[],
   values: Record<string, unknown>,
+  before: Record<string, unknown> = {},
 ): string | undefined {
   const said = message.toLowerCase(),
-    held = (field: FormField) => String(values[field.name] ?? "").trim();
-  const wrong = (type: string, bad: (field: FormField) => boolean) =>
-    fields.find((field) => field.type === type && !field.label.includes("(optional)") && bad(field));
-  const named = about.find(([text]) => text.test(message))?.[1],
-    known = fields.find((field) => field.name === named);
-  if (known) return known.name;
-  if (said.includes("decimal places")) {
-    const fine = fields.find((field) => field.type === "number" && tooFine(held(field)));
-    if (fine) return fine.name;
-  }
+    held = (field: FormField) => String(values[field.name] ?? "").trim(),
+    changed = (field: FormField) => held(field) !== String(before[field.name] ?? "").trim(),
+    numbers = fields.filter((field) => field.type === "number"),
+    needed = (field: FormField) => !/optional|blank/.test(field.label),
+    // What someone owes is below zero, and rightly so.
+    signed = (field: FormField) => /signed|negative/.test(field.label);
+  const names = about.find(([text]) => text.test(message))?.slice(1) ?? [],
+    named = fields.filter((field) => names.includes(field.name));
+  if (named.length) return (named.find(changed) ?? named[0])?.name;
+  const wrong = /decimal places|too large/.test(said)
+    ? numbers.find((field) => held(field) && isRefused(held(field)))
+    : said.includes("negative")
+      ? numbers.find((field) => !signed(field) && typedNumber(held(field)) < 0)
+      : undefined;
+  if (wrong) return wrong.name;
   const found =
-    (said.includes("amount") || said.includes("number")
-      ? wrong("number", (field) => !held(field) || !(typedNumber(held(field)) > 0))
+    (/amount|number|exchange rates must/.test(said)
+      ? numbers.find(
+          (field) =>
+            needed(field) &&
+            (!held(field) || !(signed(field) ? isFinite(typedNumber(held(field))) : typedNumber(held(field)) > 0)),
+        )
       : undefined) ??
-    (said.includes("date") ? wrong("date", (field) => !isCivilDate(held(field))) : undefined) ??
+    (said.includes("date")
+      ? fields.find((field) => field.type === "date" && needed(field) && !isCivilDate(held(field)))
+      : undefined) ??
     (/\bname\b/.test(said) ? fields.find((field) => field.name === "name") : undefined) ??
     fields
       .filter((field) => words(field.label).length > 3 && said.includes(words(field.label)))

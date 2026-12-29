@@ -41,8 +41,11 @@ export function parseTransactionText(
     );
     // Most banks in Bahrain write BD, or د.ب in Arabic.
     const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
+      // Only a whole amount counts. The 5 of "12,5 BHD" and the 250 of "1 250 BHD" are parts of one.
+      ends = "(?![0-9.]|[,،'’][0-9]| [0-9]{3}(?![0-9]))",
+      starts = "(?<![0-9.,،'’])(?<!(?<![0-9/.:-])[0-9]{1,3} (?=[0-9]{3}(?![0-9])))",
       pattern = new RegExp(
-        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)(?![0-9.])|([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
+        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)${ends}|${starts}([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
         "giu",
       );
     const matches = [...payment.matchAll(pattern)],

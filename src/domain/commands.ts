@@ -1,4 +1,4 @@
-import { accountAppearance } from "./organizing.ts";
+import { accountAppearance, accountIcons } from "./organizing.ts";
 import type { AppearanceInput } from "./organizing.ts";
 import { termDetails } from "./accounts.ts";
 import type { TermInput } from "./accounts.ts";
@@ -25,8 +25,9 @@ import {
 import {
   saveTransaction,
   deleteTransaction,
-  copyTransaction,
+  earnedPoints,
   nameFromCategory,
+  templateRecord,
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
 import { settlePayments } from "./milestones.ts";
@@ -48,23 +49,29 @@ import type {
   Warranty,
   Workspace,
 } from "./types.ts";
-export const categoryPaths = (s: Workspace): string[] =>
-  [
+/** Every record and rule that names a category. */
+const categorized = (s: Workspace): { category?: string }[] => [
+  ...(s.transactions || []),
+  ...(s.recurring || []),
+  ...(s.budgets || []),
+  ...(s.subscriptions || []),
+  ...(s.installments || []),
+  ...(s.warranties || []),
+  ...(s.templates || []).map((t) => t.record),
+];
+/** The categories to choose from. One that was renamed or deleted is back while a record names it. */
+export function categoryPaths(s: Workspace): string[] {
+  const hidden = new Set(s.settings?.hiddenCategories || []),
+    used = categorized(s)
+      .map((row) => row.category)
+      .filter((path): path is string => typeof path === "string" && !!path.trim());
+  return [
     ...new Set([
-      ...categories,
-      ...(s.settings?.categories || []),
-      ...[
-        ...(s.transactions || []),
-        ...(s.recurring || []),
-        ...(s.budgets || []),
-        ...(s.subscriptions || []),
-        ...(s.installments || []),
-        ...(s.templates || []).map((t) => t.record),
-      ]
-        .map((t) => t.category)
-        .filter((value) => typeof value === "string" && value.trim()),
+      ...[...categories, ...(s.settings?.categories || [])].filter((path) => !hidden.has(path)),
+      ...used,
     ]),
-  ].filter((c) => !(s.settings?.hiddenCategories || []).includes(c));
+  ];
+}
 const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
@@ -227,15 +234,22 @@ export function featureCommand(
     s.templates.push({
       id: uuid(),
       name: text(data.name),
-      record: copyTransaction(source),
+      record: templateRecord(source),
     });
   } else if (kind === "editTemplate") {
     const template = row(s.templates),
       { record } = template;
     template.name = text(data.name);
     // Not of a transfer: between two currencies its amount belongs to the one that arrives.
-    if (record.type === "income" || record.type === "expense")
-      template.record = { ...record, amount: amount(data.amount) };
+    if (record.type === "income" || record.type === "expense") {
+      const { rewardPoints, ...rest } = record;
+      template.record = {
+        ...rest,
+        // Points that were worked out are worked out again. Ones that were typed stay.
+        ...(rewardPoints === earnedPoints(s, record) ? {} : { rewardPoints }),
+        amount: amount(data.amount),
+      };
+    }
   } else if (kind === "deleteTemplate")
     s.templates = s.templates.filter((t) => t.id !== id);
   else if (kind === "reconcile") {
@@ -258,6 +272,7 @@ export function featureCommand(
       );
   } else if (kind === "editAccount") {
     const a = row(s.accounts),
+      installmentBefore = a.installment,
       // Left out, the balance stays as it is by now.
       target = data.balance === undefined ? a.balance : amount(data.balance);
     if (
@@ -293,6 +308,8 @@ export function featureCommand(
         throw Error(
           "A linked installment requires a loan with a positive installment.",
         );
+      // A schedule that was given another amount keeps it, unless the installment is changed here.
+      if (installment === installmentBefore) continue;
       r.amount = installment;
       r.received = installment;
     }
@@ -403,6 +420,7 @@ export function featureCommand(
         "installments",
       ] as const)
         for (const r of s[key]) r.category = replace(r.category);
+      for (const item of s.warranties) if (item.category) item.category = replace(item.category);
       for (const style of s.settings.categoryStyles || [])
         style.path = replace(style.path);
       for (const t of s.templates)
@@ -415,25 +433,18 @@ export function featureCommand(
     s.settings.hiddenCategories = (s.settings.hiddenCategories || []).filter(
       (c) => c !== path,
     );
-    if (data.color || data.icon) {
+    // Without a color, and with the first icon, a category looks the way it does by itself.
+    const chosen = !!data.color || (!!data.icon && data.icon !== accountIcons[0]);
+    if (chosen || data.color === "") {
       const { color, icon } = accountAppearance(data);
       s.settings.categoryStyles = [
-        ...(s.settings.categoryStyles || []).filter(
-          (style) => style.path !== path,
-        ),
-        { path, color, icon },
+        ...(s.settings.categoryStyles || []).filter((style) => style.path !== path),
+        ...(chosen ? [{ path, color, icon }] : []),
       ];
     }
   } else if (kind === "deleteCategory") {
     const used =
-      [
-        ...s.transactions,
-        ...s.recurring,
-        ...s.budgets,
-        ...s.subscriptions,
-        ...s.installments,
-        ...s.templates.map((t) => t.record),
-      ].some((r) => r.category === id || r.category?.startsWith(`${id} / `)) ||
+      categorized(s).some((r) => r.category === id || r.category?.startsWith(`${id} / `)) ||
       s.cycleBudgets.some((b) =>
         [b, ...b.children].some((c) =>
           [...c.include, ...c.exclude].some(
@@ -466,7 +477,8 @@ export function featureCommand(
     const existing: CycleBudgetEntry | undefined = parent
       ? parent.children.find((c) => c.id === id)
       : main;
-    const limit = positive(data.limit),
+    const called = text(data.name),
+      limit = positive(data.limit),
       typed = [1, 2, 3, 4].map((week) => data[`week${week}`]),
       blank = typed.every(isBlank),
       weeks = splitWeeks(limit).map((even, i) =>
@@ -490,7 +502,7 @@ export function featureCommand(
       ...kept,
       ...(parent && cardLimit !== undefined ? { cardLimit } : {}),
       id: id || uuid(),
-      name: text(data.name),
+      name: called,
       limit,
       weeks,
       categoryMode: data.categoryMode || "all",

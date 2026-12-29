@@ -1,11 +1,10 @@
 // What a person gets when they open a form, change little or nothing in it, and save it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { entryForm, followChange, valuesToSave } from "../../src/application/forms.ts";
+import { entryForm } from "../../src/application/forms.ts";
 import { firstTime, entryStep, applyAgain } from "../../src/application/sync-changes.ts";
-import { applyEntry, togglePlan, transactionCSV } from "../../src/application/workspace.ts";
+import { togglePlan, transactionCSV } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
-import type { FormContext, FormSpec } from "../../src/application/enhancementForms.ts";
 import { cycleKey, recurringForecast } from "../../src/domain/cycles.ts";
 import { importCSV } from "../../src/domain/imports.ts";
 import { milestonePaid } from "../../src/domain/milestones.ts";
@@ -17,39 +16,7 @@ import { must } from "../../src/guards.ts";
 import { upcomingPayments } from "../../src/planning.ts";
 import { calendarEntries } from "../../src/reports.ts";
 import type { Workspace } from "../../src/domain/types.ts";
-
-let ids = 0;
-const uuid = () => `filled-${++ids}`;
-const save = (s: Workspace, kind: string, data: EntryInput = {}, id?: string) =>
-  applyEntry(s, kind, data, id, uuid);
-const base = (extra: object[] = []) =>
-  normalizeWorkspace({
-    ...blankState(),
-    accounts: [
-      { id: "bank", name: "Bank", type: "Current account", balance: 1000 },
-      { id: "usd", name: "Dollars", type: "Savings", currency: "USD", balance: 1000 },
-      ...extra,
-    ],
-  });
-/** Types into a form as a person does, and gives what its Save button sends. */
-function fill(form: FormSpec, typed: Record<string, string> = {}): EntryInput {
-  const touched = new Set<string>();
-  let values = form.values;
-  for (const [name, value] of Object.entries(typed)) {
-    touched.add(name);
-    values = followChange(form, { ...values, [name]: value }, name, touched);
-  }
-  return valuesToSave(form, values, touched);
-}
-const submit = (
-  s: Workspace,
-  kind: string,
-  id?: string,
-  typed: Record<string, string> = {},
-  context: FormContext = {},
-) => save(s, kind, fill(entryForm(kind, id, s, context), typed), id);
-const balance = (s: Workspace, id = "bank") => must(s.accounts.find((a) => a.id === id), id).balance;
-const newest = (s: Workspace) => must(s.transactions[0], "transaction");
+import { balance, base, fill, newest, save, submit, uuid } from "./filled.ts";
 
 test("renaming an account leaves a balance that changed while the form was open", () => {
   const s = base(),
@@ -113,7 +80,7 @@ test("the last installment of a loan is what is still owed, and ends its schedul
   const s = loan(170),
     id = must(s.recurring[0], "schedule").id,
     planned = (month: string) =>
-      calendarEntries(s, month).filter((e) => e.status !== "recorded").map((e) => e.amount);
+      calendarEntries(s, month, "2026-10-01").filter((e) => e.status !== "recorded").map((e) => e.amount);
   assert.deepEqual([planned("2026-10"), planned("2026-11"), planned("2026-12")], [[150], [20], []]);
   const once = submit(s, "record", id);
   assert.equal(balance(once, "loan"), -20);

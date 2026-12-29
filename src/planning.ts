@@ -2,6 +2,7 @@ import { upcomingCommitments } from "./domain/commitments.ts";
 import { cycleKey } from "./domain/cycles.ts";
 import { accountCurrency, convert } from "./domain/model.ts";
 import { receivedAmount, staleReceived } from "./domain/ledger.ts";
+import { milestoneInPeriod } from "./domain/milestones.ts";
 import { frequencies, nextOccurrence, repaymentDue, scheduledAmount } from "./domain/schedules.ts";
 import { addTransaction, addTransfer } from "./finance.ts";
 import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
@@ -76,7 +77,9 @@ export function saveRecurring(
     id,
     name: name(data.name),
     type: data.type,
-    category: data.type === "income" ? "Income" : data.category,
+    // The form of an income has no category, which can have another name by now.
+    category:
+      data.type !== "income" ? data.category : old?.type === "income" ? old.category : "Income",
     amount: positive(data.amount, "Amount"),
     accountId: data.accountId,
     frequency: data.frequency,
@@ -85,9 +88,8 @@ export function saveRecurring(
     anchorDay: changedDate
       ? Number(nextDue.slice(8))
       : must(old, "schedule").anchorDay,
-    anchorMonth: changedDate
-      ? Number(nextDue.slice(5, 7))
-      : must(old, "schedule").anchorMonth,
+    // Only a yearly schedule uses it, and that one is always due in its own month.
+    anchorMonth: Number(nextDue.slice(5, 7)),
     paused: old?.paused ?? false,
     toAccountId: transfer ? data.toAccountId : "",
     // Left out, it is worked out by the rates of the day the transfer is recorded.
@@ -114,6 +116,8 @@ export function saveRecurring(
       received: record.amount,
       ...(old.repaid ? { repaid: true } : {}),
     });
+    const loan = state.accounts.find((a) => a.id === record.toAccountId);
+    if (loan) loan.installment = record.amount;
   }
   const index = state.recurring.findIndex((r) => r.id === id);
   if (index < 0) state.recurring.push(record);
@@ -226,10 +230,12 @@ export function addDebt(
   data: DebtInput,
   id: string = crypto.randomUUID(),
 ): Debt {
-  const balance = positive(data.balance, "Outstanding principal");
+  // In the order of the form, so the first empty field is the one that is named.
+  const called = name(data.name),
+    balance = positive(data.balance, "Outstanding principal");
   const record = checkedLater<Debt>({
     id,
-    name: name(data.name),
+    name: called,
     direction: data.direction === "lent" ? "lent" : "borrowed",
     currency: data.currency || "BHD",
     lender: String(data.lender || "")
@@ -321,7 +327,7 @@ export function saveProject(
     targetDate: data.targetDate ? validDate(data.targetDate) : "",
     notes: String(data.notes || "")
       .trim()
-      .slice(0, 300),
+      .slice(0, 1000),
     archived: old?.archived ?? false,
     currency: old?.currency || data.currency || "BHD",
     reserve: old?.reserve || 0,
@@ -332,6 +338,8 @@ export function saveProject(
     // A date someone took out stays out.
     startDate: startsOn ? validDate(startsOn) : "",
   });
+  if (record.startDate !== (old?.startDate || "") || record.targetDate !== (old?.targetDate || ""))
+    for (const milestone of record.milestones) milestoneInPeriod(record, milestone);
   const index = state.projects.findIndex((p) => p.id === id);
   if (index < 0) state.projects.push(record);
   else state.projects[index] = record;

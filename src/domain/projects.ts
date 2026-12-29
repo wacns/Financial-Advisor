@@ -1,7 +1,14 @@
-import { amount, text, date, convert, recordValue } from "./model.ts";
+import { accountCurrency, amount, text, date } from "./model.ts";
 import { toFils, bahrainDate } from "../locale.ts";
 import { saveTransaction } from "./ledger.ts";
-import { milestonePaid, projectValue, settleMilestone } from "./milestones.ts";
+import {
+  milestoneInPeriod,
+  milestonePaid,
+  milestoneRest,
+  milestoneWorth,
+  projectValue,
+  settleMilestone,
+} from "./milestones.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 import type { ProjectDocument } from "./types.ts";
 const isDocumentData = matches(
@@ -177,6 +184,7 @@ export function projectCommand(
         delete t.milestoneId;
         delete t.milestoneValue;
       }
+    for (const { record } of s.templates) if (record.projectId === p.id) delete record.projectId;
   } else if (kind === "projectReserve") p.reserve = amount(data.reserve);
   else if (kind === "projectCategory") {
     const c = {
@@ -223,11 +231,8 @@ export function projectCommand(
         kind: data.kind || old?.kind || "Milestone",
         complete: old?.complete || false,
       });
-    if (
-      (p.targetDate && m.due > p.targetDate) ||
-      (p.startDate && m.due < p.startDate)
-    )
-      throw Error("Milestone dates must fit the project period.");
+    // One that is outside since the project got other dates can still be named.
+    if (m.due !== old?.due) milestoneInPeriod(p, m);
     if (old && toFils(m.amount) < toFils(milestonePaid(s, p, old)))
       throw Error(
         "Milestone amount cannot be less than payments already recorded.",
@@ -242,13 +247,9 @@ export function projectCommand(
     if (p.archived) throw Error("Reopen the project before adding payments.");
     const m = p.milestones.find((m) => m.id === data.milestoneId);
     if (!m) throw Error("Choose a milestone.");
-    const value = convert(
-      s,
-      amount(data.amount, true),
-      s.accounts.find((a) => a.id === data.accountId)?.currency || "BHD",
-      p.currency,
-    );
-    if (toFils(value) > toFils(m.amount) - toFils(milestonePaid(s, p, m)))
+    const paid = amount(data.amount, true),
+      rest = milestoneRest(s, p, m);
+    if (toFils(milestoneWorth(s, paid, accountCurrency(s, data.accountId), p, rest)) > toFils(rest))
       throw Error("Payment exceeds the remaining milestone amount.");
     saveTransaction(
       s,
@@ -274,11 +275,9 @@ export function projectCommand(
       (t.projectId && t.projectId !== p.id)
     )
       throw Error("Choose an unlinked expense and an existing milestone.");
-    const paid =
-        milestonePaid(s, p, m) -
-        (t.milestoneId === m.id ? projectValue(s, t, p) : 0),
-      value = recordValue(s, t, p.currency);
-    if (toFils(paid) + toFils(value) > toFils(m.amount))
+    const rest = milestoneRest(s, p, m, t.id),
+      currency = t.currency || accountCurrency(s, t.accountId);
+    if (toFils(milestoneWorth(s, t.amount, currency, p, rest)) > toFils(rest))
       throw Error("Linking this expense would exceed the milestone.");
     const old = { ...t };
     Object.assign(t, {
@@ -336,8 +335,10 @@ export function projectCommand(
       c.variations = c.variations.filter((v) => v.id !== id);
     } else if (collection === "categories")
       p.categories = p.categories.filter((r) => r.id !== id);
-    else if (collection === "contracts")
+    else if (collection === "contracts") {
       p.contracts = p.contracts.filter((r) => r.id !== id);
+      for (const file of p.documents) if (file.contractId === id) file.contractId = "";
+    }
     else if (collection === "milestones")
       p.milestones = p.milestones.filter((r) => r.id !== id);
     else p.documents = p.documents.filter((r) => r.id !== id);

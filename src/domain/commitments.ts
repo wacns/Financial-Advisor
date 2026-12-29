@@ -89,6 +89,13 @@ export function nextCommitmentIndex(plan: {
   while (consumed.has(index)) index++;
   return index;
 }
+/** After a pause a plan goes on with its next date. What came up in between is not owed. */
+function goOn(plan: CommitmentBase, today: string): void {
+  const next = nextCommitmentIndex(plan);
+  let missed = 0;
+  while (next + missed < 10000 && commitmentDue(plan, next + missed) < today) missed++;
+  plan.firstDue = commitmentDue(plan, missed);
+}
 export function installmentAmount(
   plan: Pick<Installment, "total" | "count">,
   index: number,
@@ -296,12 +303,14 @@ export function commitmentCommand(
       if (installment)
         s.installments = s.installments.filter((p) => p.id !== id);
       else s.subscriptions = s.subscriptions.filter((p) => p.id !== id);
-    } else if (kind.endsWith("Subscription"))
+    } else if (kind.endsWith("Subscription")) {
+      if (kind.startsWith("resume") && plan.status !== "active") goOn(plan, bahrainDate());
       plan.status = kind.startsWith("pause")
         ? "paused"
         : kind.startsWith("cancel")
           ? "cancelled"
           : "active";
+    }
     else {
       if (plan.status !== "active")
         throw Error("Resume the plan before recording a payment.");
@@ -314,7 +323,8 @@ export function commitmentCommand(
       if (!isCivilDate(paidOn) || paidOn > bahrainDate())
         throw Error("Use an actual payment date, no later than today.");
       const manual = data.method === "manual";
-      let transactionId: string | null = null;
+      let transactionId: string | null = null,
+        paid = stats.amount;
       if (!manual) {
         if (data.method !== "transaction")
           throw Error("Choose how to record this payment.");
@@ -340,13 +350,18 @@ export function commitmentCommand(
           transactionId,
           uuid,
         );
+        // An installment is a fixed part of its total. A subscription can cost more or less than
+        // planned; the planned price in another currency is still the planned price.
+        const asked = convert(s, stats.amount, plan.currency, account.currency);
+        if (!installment && toFils(data.amount) !== toFils(asked))
+          paid = convert(s, data.amount, account.currency, plan.currency);
       }
       plan.payments.push({
         id: uuid(),
         index: stats.index,
         due: stats.due,
         date: paidOn,
-        amount: stats.amount,
+        amount: paid,
         transactionId,
         method: manual ? "manual" : "transaction",
       });

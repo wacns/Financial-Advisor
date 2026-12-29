@@ -11,7 +11,7 @@ import {
   date,
 } from "./model.ts";
 import { settleMilestone } from "./milestones.ts";
-import type { Transaction, Workspace } from "./types.ts";
+import type { Template, Transaction, Workspace } from "./types.ts";
 /** "9:30" is as clear as "09:30". */
 export const fullTime = (time: string): string => time.replace(/^(?=\d:)/, "0");
 /**
@@ -149,8 +149,9 @@ export function saveTransaction(
     labels: Array.isArray(data.labels)
       ? data.labels
       : typedList(data.labels, [...s.tags.map((tag) => tag.name), ...(old?.labels ?? [])]),
-    note: String(data.note || "").slice(0, 500),
+    note: String(data.note || "").slice(0, 1000),
   });
+  t.labels = tagsOf(s, t.labels ?? []);
   const points = data.rewardPoints ?? old?.rewardPoints,
     // Points that are still exactly what the old amount earned were never typed.
     earned =
@@ -242,6 +243,20 @@ export function deleteTransaction(
   // A bill or salary remains consumed even when deleted. Deleting history must
   // never silently reopen and duplicate an already-advanced bill/salary cycle.
 }
+/** Tags the way they are written already, whatever capitals were typed now, and each only once. */
+function tagsOf(s: Workspace, names: readonly string[]): string[] {
+  if (!names.length) return [];
+  const known = new Map<string, string>();
+  for (const name of [
+    ...s.tags.map((tag) => tag.name),
+    ...s.transactions.flatMap((t) => t.labels ?? []),
+    ...names,
+  ]) {
+    const key = name.toLocaleLowerCase();
+    if (!known.has(key)) known.set(key, name);
+  }
+  return [...new Set(names.map((name) => known.get(name.toLocaleLowerCase()) ?? name))];
+}
 export function copyTransaction(t: Transaction) {
   // Same keys dropped as before; the rest keep their order.
   const {
@@ -262,3 +277,14 @@ export function copyTransaction(t: Transaction) {
   } = clone(t);
   return copy;
 }
+/** What a template keeps. The month a salary counts for belongs to the day of that one. */
+export function templateRecord(t: Transaction) {
+  const { salaryMonth: _salaryMonth, ...record } = copyTransaction(t);
+  return record;
+}
+/** A new entry from a template. Templates of older versions still hold a salary month. */
+export const fromTemplate = (record: Template["record"], date: string): Record<string, unknown> => ({
+  ...record,
+  salaryMonth: undefined,
+  date,
+});
