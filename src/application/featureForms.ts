@@ -357,6 +357,10 @@ export function featureForm(
         ...b,
         include: typedCategories(b.include),
         exclude: typedCategories(b.exclude),
+        // The page caps a card part that is above a total lowered by an older version.
+        ...(b.cardLimit === undefined
+          ? {}
+          : { cardLimit: Math.min(b.cardLimit, b.limit) }),
         ...Object.fromEntries(
           // An even split stays empty, so it follows the limit when that changes.
           b.weeks.map((value, i) => [`week${i + 1}`, evenWeeks(b) ? "" : value]),

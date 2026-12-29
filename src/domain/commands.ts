@@ -17,9 +17,9 @@ import {
 import {
   budgetMatches,
   cycleRange,
+  fitWeeks,
   splitWeeks,
   validateCycleBudgets,
-  weeksTaken,
 } from "./cycles.ts";
 import {
   saveTransaction,
@@ -28,7 +28,13 @@ import {
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
 import { bahrainDate, formatMoney, toFils } from "../locale.ts";
-import { say, storedCategory, typedList, unmarked } from "../sentences.ts";
+import {
+  categoryName,
+  say,
+  storedCategory,
+  typedList,
+  unmarked,
+} from "../sentences.ts";
 import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 const isSalaryMonth = matches(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -424,15 +430,10 @@ export function featureCommand(
       ? parent.children.find((c) => c.id === id)
       : main;
     const limit = positive(data.limit),
-      // Odd fils go where the main budget has room, or where its sub-budgets need them.
-      need = parent
-        ? weeksTaken(parent, id).map((n, i) => toFils(parent.weeks[i]) - n)
-        : main && weeksTaken(main),
-      even = splitWeeks(limit, need),
-      weeks = [0, 1, 2, 3].map((i) =>
-        data[`week${i + 1}`] === "" || data[`week${i + 1}`] == null
-          ? must(even[i], "weekly allocation")
-          : amount(data[`week${i + 1}`]),
+      typed = [1, 2, 3, 4].map((week) => data[`week${week}`]),
+      blank = typed.every(isBlank),
+      weeks = splitWeeks(limit).map((even, i) =>
+        isBlank(typed[i]) ? even : amount(typed[i]),
       );
     const { cardLimit: before, ...kept } = existing ?? {},
       // A form without the field leaves the card part as it is; an emptied field removes it.
@@ -462,6 +463,7 @@ export function featureCommand(
     if (parent) {
       parent.children = parent.children.filter((c) => c.id !== record.id);
       parent.children.push(record);
+      fitWeeks(parent, blank ? record : undefined);
     } else {
       const key = data.key;
       const budget = checkedLater<CycleBudget>(
@@ -477,6 +479,7 @@ export function featureCommand(
       );
       s.cycleBudgets = s.cycleBudgets.filter((c) => c.id !== budget.id);
       s.cycleBudgets.push(budget);
+      fitWeeks(budget, blank ? budget : undefined);
     }
     validateCycleBudgets(s);
   } else if (kind === "personalBudget") {
@@ -486,6 +489,19 @@ export function featureCommand(
     const name = storedCategory(text(data.name), categoryPaths(s));
     if (name.includes(" / "))
       throw Error("Enter the name without / separators.");
+    // The sub-budget form lists categories with commas between them.
+    if (/[,،]/.test(name)) throw Error("Enter the name without commas.");
+    const path =
+        categoryPaths(s).find((c) => c.toLowerCase() === name.toLowerCase()) ??
+        name,
+      holder = parent.children.find((c) => budgetMatches(c, path));
+    if (holder)
+      throw Error(
+        say("{name} already covers {category}. Edit that sub-budget instead.", {
+          name: holder.name,
+          category: categoryName(path),
+        }),
+      );
     const cash = toFils(budgetPart(data.cash)),
       card = toFils(budgetPart(data.card)),
       free =
@@ -500,9 +516,6 @@ export function featureCommand(
           { amount: formatMoney(Math.max(0, free) / 1000, parent.currency) },
         ),
       );
-    const path =
-      categoryPaths(s).find((c) => c.toLowerCase() === name.toLowerCase()) ??
-      name;
     if (!categoryPaths(s).includes(path)) {
       s.settings.categories.push(path);
       s.settings.hiddenCategories = (s.settings.hiddenCategories || []).filter(
@@ -515,7 +528,7 @@ export function featureCommand(
       throw Error(
         say(
           "This budget leaves out {category}. Remove it from the excluded categories first.",
-          { category: path },
+          { category: categoryName(path) },
         ),
       );
     return featureCommand(

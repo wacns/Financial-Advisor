@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { must } from "../../src/guards.ts";
+import { bahrainDate } from "../../src/locale.ts";
 import { watchErrors } from "./watch-errors.ts";
 const dialog = (p: Page) => p.getByTestId("entry-dialog");
 async function save(p: Page) {
@@ -173,6 +174,8 @@ test("project allocation, agreement, milestone and payment update the same ledge
   await p.getByRole("button", { name: "New milestone", exact: true }).click();
   await p.getByLabel("Milestone name").fill("Paint deposit");
   await p.getByLabel("Milestone amount").fill("100");
+  // The demo project ends on the 28th, so today is too late on the last days of a month.
+  await p.getByLabel("Due date").fill(`${bahrainDate().slice(0, 7)}-28`);
   await save(p);
   await p
     .getByRole("button", { name: "Record milestone payment", exact: true })

@@ -172,10 +172,147 @@ test("a budget can be divided to the last fils", () => {
   assert.deepEqual(splitWeeks(50.002), [12.501, 12.501, 12.5, 12.5]);
 });
 
-test("weeks that were typed are still kept and checked", () => {
-  const s = setup(100, { week1: 10, week2: 30, week3: 30, week4: 30 });
-  assert.throws(() => personal(s, "Sam", 80, 0), /weekly allocations exceed/);
+const addPart = (s: Workspace, name: string, limit: number, more: EntryInput = {}) =>
+  save(s, "subBudget", {
+    parentId: budget(s).id,
+    name,
+    limit,
+    categoryMode: "selected",
+    include: name,
+    ...more,
+  });
+/** Saves the edit form of a sub-budget with one thing changed, as a person would. */
+const change = (s: Workspace, name: string, data: EntryInput) => {
+  const { id } = child(s, name),
+    parentId = budget(s).id,
+    form = entryForm("subBudget", id, s, { parentId });
+  return save(s, "subBudget", { ...form.values, parentId, ...data }, id);
+};
+const changeMain = (s: Workspace, data: EntryInput) =>
+  save(
+    s,
+    "cycleBudget",
+    { ...entryForm("cycleBudget", budget(s).id, s).values, ...data },
+    budget(s).id,
+  );
+
+test("weeks that were typed are kept, and the rest fits around them", () => {
+  let s = setup(100, { week1: 10, week2: 30, week3: 30, week4: 30 });
+  assert.throws(
+    () => addPart(s, "Home", 80, { week1: 20, week2: 20, week3: 20, week4: 20 }),
+    /weekly allocations exceed/,
+  );
+  s = personal(s, "Sam", 80, 0);
   assert.deepEqual(budget(s).weeks, [10, 30, 30, 30]);
+  assert.deepEqual(child(s, "Sam").weeks, [10, 23.334, 23.333, 23.333]);
+
+  // Raising a part that was even also follows the room in each week.
+  s = addPart(setup(100, { week1: 10, week2: 30, week3: 30, week4: 30 }), "Home", 40);
+  assert.equal(child(change(s, "Home", { limit: 60 }), "Home").limit, 60);
+
+  // One part can use a whole week, and money that is free can still be given out.
+  s = addPart(setup(400), "Home", 100, { week1: 100, week2: 0, week3: 0, week4: 0 });
+  assert.deepEqual(child(personal(s, "Sam", 30, 0), "Sam").weeks, [0, 10, 10, 10]);
+  s = personal(setup(100, { week1: 40, week2: 20, week3: 20, week4: 20 }), "Sam", 80, 0);
+  assert.equal(child(personal(changeMain(s, { limit: 150 }), "Alex", 40, 0), "Alex").limit, 40);
+});
+
+test("amounts that add up are accepted after deleting, moving and lowering", () => {
+  const remove = (s: Workspace, name: string) =>
+    save(s, "deleteSubBudget", { parentId: budget(s).id }, child(s, name).id);
+  let s = setup(100.25);
+  for (const [name, amount] of [["Ali", 20.25], ["Sara", 15.25], ["Kids", 10.25]] as const)
+    s = personal(s, name, amount, 0);
+  s = personal(remove(remove(s, "Ali"), "Sara"), "Omar", 60, 30);
+  assert.equal(child(s, "Omar").limit, 90);
+
+  s = setup(50.25);
+  for (const [name, amount] of [["Ali", 15.25], ["Sara", 15.25], ["Kids", 19.75]] as const)
+    s = personal(s, name, amount, 0);
+  s = change(change(s, "Ali", { limit: 15 }), "Sara", { limit: 15.5 });
+  assert.equal(child(s, "Sara").limit, 15.5);
+
+  s = personal(personal(setup(115.75), "Ali", 42.25, 0), "Sara", 31.75, 0);
+  assert.equal(budget(changeMain(s, { limit: 74 })).limit, 74);
+
+  // Weeks as the previous version saved them: every part has its odd fils in the first weeks.
+  s = setup(54);
+  for (const [name, amount] of [["Ali", 3.75], ["Sara", 40.75], ["Kids", 9.25]] as const)
+    s = personal(s, name, amount, 0);
+  for (const c of budget(s).children) c.weeks = splitWeeks(c.limit);
+  assert.equal(child(change(s, "Ali", { limit: 4 }), "Ali").limit, 4);
+
+  // The previous version kept the old weeks when a total was raised.
+  s = setup(50);
+  Object.assign(budget(s), { limit: 90 });
+  assert.equal(child(personal(s, "Sam", 30, 30), "Sam").limit, 60);
+});
+
+test("any order of changes that fits the total also fits the weeks", () => {
+  // A small fixed generator, so a failure can be repeated.
+  let seed = 7;
+  const random = (limit: number) =>
+    (seed = (seed * 1103515245 + 12345) % 2147483648) % limit;
+  for (let round = 0; round < 40; round++) {
+    let s = setup((random(200000) + 4000) / 1000);
+    for (let step = 0; step < 12; step++) {
+      const b = budget(s),
+        used = b.children.reduce((sum, c) => sum + Math.round(c.limit * 1000), 0),
+        free = Math.round(b.limit * 1000) - used,
+        chosen = b.children[random(Math.max(1, b.children.length))],
+        action = random(4);
+      if (action === 0 && chosen)
+        s = save(s, "deleteSubBudget", { parentId: b.id }, chosen.id);
+      else if (action === 1 && chosen)
+        s = change(s, chosen.name, {
+          limit: (random(Math.round(chosen.limit * 1000) + free) + 1) / 1000,
+        });
+      else if (action === 2 && used) s = changeMain(s, { limit: (used + random(3)) / 1000 });
+      else if (free > 0)
+        s = personal(s, `P${round}x${step}`, (random(2) ? free : random(free) + 1) / 1000, 0);
+      assert.ok(
+        budget(s).children.every(
+          (c) => Math.round(c.weeks.reduce((sum, n) => sum + n, 0) * 1000) === Math.round(c.limit * 1000),
+        ),
+      );
+    }
+  }
+});
+
+test("card spending in another currency counts at its rate", () => {
+  let s = save(setup(), "account", {
+    name: "Dollar card",
+    type: "Credit card",
+    currency: "USD",
+    balance: 0,
+    limit: 100,
+  });
+  s = spend(personal(s, "Sam", 10, 20), "Dollar card", "Sam", 10);
+  assert.equal(parts(s, "Sam").card.spent, 3.76);
+  assert.equal(budgetStats(s, budget(s), child(s, "Sam"), today).spent, 3.76);
+});
+
+test("weeks nobody typed stay empty in the form, also with odd fils", () => {
+  let s = personal(personal(setup(50.002), "Sam", 25.001, 0), "Alex", 25.001, 0);
+  assert.equal(entryForm("cycleBudget", budget(s).id, s).values.week1, "");
+  s = change(change(s, "Sam", { name: "Sam" }), "Alex", { name: "Alex" });
+  assert.deepEqual(budget(changeMain(s, { limit: 90 })).weeks, [22.5, 22.5, 22.5, 22.5]);
+});
+
+test("a name that cannot work later is refused with a reason", () => {
+  let s = personal(setup(), "Sam", 10, 5);
+  for (const name of ["Sam, Jr", "سام، علي"])
+    assert.throws(() => personal(s, name, 5, 0), /without commas/);
+  assert.throws(() => personal(s, "SAM", 5, 0), /Sam already covers Sam\. Edit that/);
+  s = save(s, "subBudget", { parentId: budget(s).id, name: "Rest", limit: 50, categoryMode: "all", exclude: "Sam" });
+  assert.throws(() => personal(s, "Alex", 5, 0), /Rest already covers Alex/);
+});
+
+test("adding spending offers the sub-budget's own category", () => {
+  const s = addPart(setup(), "Pets", 20),
+    form = entryForm("transaction", undefined, s, { draft: { category: "Pets" } }),
+    choices = must(form.fields.find((f) => f.name === "category"), "category").options;
+  assert.ok(choices?.includes("Pets"));
 });
 
 test("raising a budget's total makes room without retyping its weeks", () => {
@@ -236,6 +373,13 @@ test("a total lowered by an older version of the app still opens", () => {
     [parts(older, "Sam").cash.limit, parts(older, "Sam").card.limit],
     [0, 12],
   );
+  // The form shows the same capped card part as the page, so other changes can be saved.
+  assert.equal(
+    child(change(older, "Sam", { name: "Sam" }), "Sam").cardLimit,
+    12,
+  );
   sam.cardLimit = -1;
   assert.throws(() => validateCycleBudgets(older), /Invalid credit card part/);
+  sam.cardLimit = 20.0005;
+  assert.throws(() => validateCycleBudgets(older), /three decimal places/);
 });

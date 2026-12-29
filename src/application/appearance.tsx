@@ -1006,6 +1006,7 @@ const ar: Record<string, string> = {
     "أدخل تصنيفاً لا يزيد طوله على 500 حرف.",
   "Tag must contain 1–40 characters.": "أدخل وسماً لا يزيد طوله على 40 حرفاً.",
   "Enter the name without / separators.": "أدخل الاسم دون علامة /.",
+  "Enter the name without commas.": "أدخل الاسم دون فواصل.",
   "Enter a display name": "أدخل الاسم الذي يظهر للأعضاء",
   "Enter exactly four digits or leave the last four digits blank.":
     "أدخل أربعة أرقام بالضبط أو اترك آخر أربعة أرقام فارغة.",

@@ -185,6 +185,8 @@ export const sentences = {
     "المتاح من هذه الميزانية {amount} فقط. ارفع حدها الإجمالي أولاً من «تعديل ميزانية الدورة».",
   "This budget leaves out {category}. Remove it from the excluded categories first.":
     "هذه الميزانية تستثني {category}. أزله من التصنيفات المستثناة أولاً.",
+  "{name} already covers {category}. Edit that sub-budget instead.":
+    "{name} تشمل {category} بالفعل. عدّل تلك الميزانية الفرعية بدلاً من ذلك.",
   "Allocated: {amount}": "الموزع: {amount}",
   "Covered recorded spending: {amount}": "الإنفاق المسجل المشمول: {amount}",
   "Unallocated budget: {amount}": "الميزانية غير الموزعة: {amount}",
