@@ -1603,6 +1603,130 @@ Object.assign(ar, {
   "Widgets show quick-entry buttons and up to four saved template names. Balances and amounts stay inside the app. Widget actions open a draft after verifying your account.":
     "تعرض الأدوات أزرار الإدخال السريع وأسماء أربعة قوالب كحد أقصى. تبقى الأرصدة والمبالغ داخل التطبيق. تفتح الأداة مسودة بعد التحقق من حسابك.",
 });
+Object.assign(ar, {
+  "Monthly plan": "الخطة الشهرية",
+  "Start with what comes in": "ابدأ بما يدخل إليك",
+  "Add your salary as the first planned line. Then add deductions, what you pay by card, and what you pay in cash or by transfer. This month’s card lines become next month’s card bill.":
+    "أضف راتبك كأول بند في الخطة. ثم أضف الاستقطاعات وما تدفعه بالبطاقة وما تدفعه نقداً أو بالتحويل. تصبح بنود البطاقة لهذا الشهر فاتورة البطاقة في الشهر القادم.",
+  "Plans are in Bahraini dinars (BHD) and never change your accounts or transactions.":
+    "الخطط بالدينار البحريني (د.ب.) ولا تغير حساباتك أو حركاتك أبداً.",
+  "Add planned line": "إضافة بند",
+  "Plan settings": "إعدادات الخطة",
+  From: "من",
+  To: "إلى",
+  "Choose a range of 120 months or less.": "اختر فترة لا تتجاوز 120 شهراً.",
+  "Months before the plan’s start month have no expected card bill.":
+    "لا توجد فاتورة بطاقة متوقعة للأشهر التي تسبق بداية الخطة.",
+  "NET INCOME": "صافي الدخل",
+  "Income after deductions": "الدخل بعد الاستقطاعات",
+  "GOING OUT": "المبالغ الخارجة",
+  "Card bill and cash lines": "فاتورة البطاقة والبنود النقدية",
+  "LEFT OVER": "المتبقي",
+  "Left over": "المتبقي",
+  "More is going out than coming in": "المبالغ الخارجة أكثر من الداخلة",
+  "Net income after everything going out": "صافي الدخل بعد كل المبالغ الخارجة",
+  EACH: "نصيب كل شخص",
+  "The plan is for one person": "الخطة لشخص واحد",
+  "LEFT OVER IF THE CARD RUNS OVER": "المتبقي إذا زادت فاتورة البطاقة",
+  "Usual card extra": "الزيادة المعتادة في البطاقة",
+  "STILL TO PAY": "المتبقي للدفع",
+  "Bills and cash lines not marked paid":
+    "الفواتير والبنود النقدية غير المحددة كمدفوعة",
+  "To pay": "المطلوب دفعه",
+  "Choose a single month to mark payments.": "اختر شهراً واحداً لتحديد المدفوعات.",
+  "Card bill": "فاتورة البطاقة",
+  "From your statement": "من كشف حسابك",
+  "Expected from last month’s card lines": "متوقعة من بنود البطاقة للشهر الماضي",
+  "Add your first card bill. Enter 0 if there is nothing to pay.":
+    "أضف أول فاتورة بطاقة. أدخل 0 إذا لم يكن هناك ما تدفعه.",
+  "Mark paid": "تحديد كمدفوع",
+  "Mark unpaid": "تحديد كغير مدفوع",
+  "Not paid": "غير مدفوع",
+  "Enter bill": "إدخال الفاتورة",
+  "Edit bill": "تعديل الفاتورة",
+  "On the card this month": "على البطاقة هذا الشهر",
+  "On the card in these months": "على البطاقة في هذه الأشهر",
+  "No card lines planned here.": "لا توجد بنود بطاقة هنا.",
+  "Next month’s bill": "فاتورة الشهر القادم",
+  "Total on the card": "الإجمالي على البطاقة",
+  "Each month’s charges become the bill for the month after.":
+    "تصبح مصروفات كل شهر فاتورة الشهر الذي يليه.",
+  Month: "الشهر",
+  Months: "الأشهر",
+  "Expected bill": "الفاتورة المتوقعة",
+  "Actual bill": "الفاتورة الفعلية",
+  "Extra above plan": "الزيادة عن الخطة",
+  Unknown: "غير معروفة",
+  "Not entered": "لم تُدخل",
+  "All planned lines": "كل بنود الخطة",
+  "Amounts are for the months chosen above.": "المبالغ للأشهر المختارة أعلاه.",
+  Ongoing: "مستمر",
+  Income: "الدخل",
+  "Deduction from income": "استقطاع من الدخل",
+  "Paid by card": "يُدفع بالبطاقة",
+  "Paid in cash or by transfer": "يُدفع نقداً أو بالتحويل",
+  "Change amount": "تغيير المبلغ",
+  "Edit line": "تعديل البند",
+  "End line": "إنهاء البند",
+  "Delete line": "حذف البند",
+  "New planned line": "بند جديد في الخطة",
+  "Edit planned line": "تعديل بند الخطة",
+  "Line name": "اسم البند",
+  "Kind of line": "نوع البند",
+  "Monthly amount (BHD)": "المبلغ الشهري (د.ب.)",
+  "First month": "أول شهر",
+  "Last month (optional)": "آخر شهر (اختياري)",
+  "Changes here apply to every month of this line. Use Change amount for a new price.":
+    "تنطبق التعديلات هنا على كل أشهر هذا البند. استخدم «تغيير المبلغ» لإدخال سعر جديد.",
+  "Plan something paid partly by card and partly in cash as two lines. For a single month, use the same first and last month.":
+    "إذا كان الدفع جزئياً بالبطاقة وجزئياً نقداً فأضف بندين. لشهر واحد فقط، اختر الشهر نفسه كأول وآخر شهر.",
+  "Actual card bill (BHD)": "فاتورة البطاقة الفعلية (د.ب.)",
+  "Enter the total of all your card statements for this month. Leave it blank until they arrive, and enter 0 if there is nothing to pay.":
+    "أدخل مجموع كشوف كل بطاقاتك لهذا الشهر. اتركه فارغاً حتى تصل، وأدخل 0 إذا لم يكن هناك ما تدفعه.",
+  "Plan start month": "شهر بداية الخطة",
+  "Number of people": "عدد الأشخاص",
+  "The start month has no earlier card charges, so enter its card bill yourself. What is left over is divided equally between the people.":
+    "لا توجد مصروفات بطاقة سابقة لشهر البداية، لذا أدخل فاتورته بنفسك. يُقسم المتبقي بالتساوي على الأشخاص.",
+  "Month to change": "الشهر المراد تغييره",
+  "Planned amount (BHD)": "المبلغ المخطط (د.ب.)",
+  "Applies to": "ينطبق على",
+  "From this month on": "من هذا الشهر فصاعداً",
+  "This month only": "هذا الشهر فقط",
+  "Go back to the regular amount": "العودة إلى المبلغ المعتاد",
+  "Earlier months keep their amounts. A change you already planned for a later month still applies from that month.":
+    "تبقى مبالغ الأشهر السابقة كما هي. أي تغيير خططت له لشهر لاحق يظل سارياً من ذلك الشهر.",
+  "Last month included": "آخر شهر مشمول",
+  "The line stops after this month and earlier months stay as they are. Leave it blank to keep the line going.":
+    "يتوقف البند بعد هذا الشهر وتبقى الأشهر السابقة كما هي. اتركه فارغاً ليستمر البند.",
+  "This removes the line from every month, including past ones. To keep earlier months, end the line instead.":
+    "يحذف هذا البند من كل الأشهر بما فيها السابقة. للإبقاء على الأشهر السابقة، أنهِ البند بدلاً من ذلك.",
+  "Choose a valid plan month.": "اختر شهراً صحيحاً للخطة.",
+  "Planned amounts cannot be negative.": "لا يمكن أن تكون المبالغ المخططة سالبة.",
+  "Choose a valid start month and 1–20 people.":
+    "اختر شهر بداية صحيحاً وعدد أشخاص من 1 إلى 20.",
+  "Choose a valid kind of planned line.": "اختر نوعاً صحيحاً للبند.",
+  "Planned lines need one valid amount for each month.":
+    "تحتاج بنود الخطة إلى مبلغ واحد صحيح لكل شهر.",
+  "A planned line cannot end before its first month.":
+    "لا يمكن أن ينتهي البند قبل أول شهر له.",
+  "Invalid planned line note.": "ملاحظة البند غير صحيحة.",
+  "Invalid or duplicate plan month.": "شهر خطة غير صحيح أو مكرر.",
+  "Card bills cannot be negative.": "لا يمكن أن تكون فاتورة البطاقة سالبة.",
+  "Invalid card bill status.": "حالة فاتورة البطاقة غير صحيحة.",
+  "Paid marks must belong to existing cash lines.":
+    "يجب أن ترتبط علامات الدفع ببنود نقدية موجودة.",
+  "This planned line no longer exists.": "لم يعد هذا البند موجوداً.",
+  "Notes can have up to 500 characters.": "يمكن أن تحتوي الملاحظة على 500 حرف كحد أقصى.",
+  "Choose which months this amount applies to.": "اختر الأشهر التي ينطبق عليها المبلغ.",
+  "This line has ended by that month. Change its last month first.":
+    "ينتهي هذا البند قبل ذلك الشهر. غيّر آخر شهر له أولاً.",
+  "This line starts after that month.": "يبدأ هذا البند بعد ذلك الشهر.",
+  "Only cash lines and the card bill can be marked paid.":
+    "يمكن تحديد البنود النقدية وفاتورة البطاقة فقط كمدفوعة.",
+});
+/** Monthly plan labels that end with a line's name, a month or an amount. */
+const planLabel =
+  /^(Mark paid|Mark unpaid|Enter bill|Edit bill|Card bill|Change amount|Edit line|End line|Delete line|Usual card extra): (.+)$/;
 export function translate(value: string, language?: string): string;
 export function translate<T>(value: T, language?: string): T | string;
 export function translate(value: unknown, language = "en"): unknown {
@@ -1625,6 +1749,15 @@ export function translate(value: unknown, language = "en"): unknown {
   if (week) return `تخصيص الأسبوع ${week[1]} (اختياري)`;
   const rate = value.match(/^BHD per 1 ([A-Z]{3})$/);
   if (rate) return `دينار بحريني لكل 1 ${rate[1]}`;
+  const [, action, subject] = value.match(planLabel) ?? [];
+  if (action && subject) return `${ar[action]}: ${subject}`;
+  const number = (digits: string | undefined) =>
+    Number(digits).toLocaleString("ar-BH");
+  const progress = value.match(/^(\d+) of (\d+) paid$/);
+  if (progress)
+    return `دُفع ${number(progress[1])} من ${number(progress[2])}`;
+  const people = value.match(/^Split between (\d+) people$/);
+  if (people) return `مقسوم على عدد الأشخاص: ${number(people[1])}`;
   return value;
 }
 /** Translates interface text; values that are not strings pass through unchanged. */

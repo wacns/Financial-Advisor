@@ -2,6 +2,8 @@ import { organizeCommand, accountAppearance } from "../domain/organizing.ts";
 import type { OrganizeInput } from "../domain/organizing.ts";
 import { commitmentCommand } from "../domain/commitments.ts";
 import type { CommitmentInput } from "../domain/commitments.ts";
+import { planCommand } from "../domain/monthly-plan.ts";
+import type { PlanInput } from "../domain/monthly-plan.ts";
 import { termDetails } from "../domain/accounts.ts";
 import { normalizeWorkspace, validateWorkspace, clone } from "../domain/model.ts";
 import { featureCommand } from "../domain/commands.ts";
@@ -50,6 +52,7 @@ export function newWorkspace(
  */
 export type EntryInput = OrganizeInput &
   CommitmentInput &
+  PlanInput &
   FeatureInput &
   ProjectInput &
   RecurringInput &
@@ -89,7 +92,8 @@ export function applyEntry(
   const next = normalizeWorkspace(state);
   const organized =
     organizeCommand(next, kind, data, id, uuid) ||
-    commitmentCommand(next, kind, data, id, uuid);
+    commitmentCommand(next, kind, data, id, uuid) ||
+    planCommand(next, kind, data, id, uuid);
   if (organized) return organized;
   const feature = featureCommand(next, kind, data, id, uuid);
   if (feature) return validateProjects(feature);

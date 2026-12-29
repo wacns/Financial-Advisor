@@ -57,6 +57,8 @@ const collectionKeys: CollectionKey[] = [
   "tags",
   "subscriptions",
   "installments",
+  "planLines",
+  "planMonths",
 ];
 const normalizeCycleEntry = <T extends StoredCycleBudgetEntry>(
   e: T,
@@ -123,6 +125,8 @@ export function normalizeWorkspace(input: unknown): Workspace {
     tags: s.tags ?? [],
     subscriptions: s.subscriptions ?? [],
     installments: s.installments ?? [],
+    planLines: s.planLines ?? [],
+    planMonths: s.planMonths ?? [],
     settings,
   };
 }
