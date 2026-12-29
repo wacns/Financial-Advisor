@@ -167,6 +167,24 @@ export const sentences = {
   "Week {number} · {date}": "الأسبوع {number} · {date}",
   "Included: {included} · Excluded: {excluded}":
     "المشمول: {included} · المستثنى: {excluded}",
+  "{amount} left": "المتبقي {amount}",
+  "Over by {amount}": "تجاوز بمقدار {amount}",
+  "Cash: {amount} left of {limit}": "نقداً: المتبقي {amount} من {limit}",
+  "Cash: over by {amount} (limit {limit})":
+    "نقداً: تجاوز بمقدار {amount} (الحد {limit})",
+  "Credit card: {amount} left of {limit}":
+    "بطاقة الائتمان: المتبقي {amount} من {limit}",
+  "Credit card: over by {amount} (limit {limit})":
+    "بطاقة الائتمان: تجاوز بمقدار {amount} (الحد {limit})",
+  "Spent in cash: {cash} · On the credit card: {card}":
+    "المنفق نقداً: {cash} · ببطاقة الائتمان: {card}",
+  "Add spending for {name}": "إضافة إنفاق: {name}",
+  "{amount} of this budget is free. Choose the person's name as the category when you record their spending. A credit card account uses the card amount; every other account uses the cash amount.":
+    "المتاح من هذه الميزانية {amount}. اختر اسم الشخص كتصنيف عند تسجيل إنفاقه. يُخصم الإنفاق من حساب بطاقة الائتمان من مبلغ البطاقة، ومن أي حساب آخر من المبلغ النقدي.",
+  "Only {amount} of this budget is free. Raise its total limit first, under Edit cycle budget.":
+    "المتاح من هذه الميزانية {amount} فقط. ارفع حدها الإجمالي أولاً من «تعديل ميزانية الدورة».",
+  "This budget leaves out {category}. Remove it from the excluded categories first.":
+    "هذه الميزانية تستثني {category}. أزله من التصنيفات المستثناة أولاً.",
   "Allocated: {amount}": "الموزع: {amount}",
   "Covered recorded spending: {amount}": "الإنفاق المسجل المشمول: {amount}",
   "Unallocated budget: {amount}": "الميزانية غير الموزعة: {amount}",

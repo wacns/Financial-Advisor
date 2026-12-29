@@ -18,6 +18,7 @@ import {
 import Field from "./Field";
 import { categoryPaths } from "../domain/commands.ts";
 import {
+  budgetParts,
   budgetStats,
   budgetHistory,
   budgetMatches,
@@ -41,7 +42,12 @@ import {
 import type { ScreenProps } from "./screenTypes.ts";
 import { errorMessage, must } from "../guards.ts";
 import type { ReportRange } from "../domain/reports.ts";
-import type { CycleBudget, Warranty, Workspace } from "../domain/types.ts";
+import type {
+  CycleBudget,
+  CycleBudgetEntry,
+  Warranty,
+  Workspace,
+} from "../domain/types.ts";
 export function AdvancedBudgets({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
   const [selected, setSelected] = useState("");
   const budgets = w.state.cycleBudgets || [],
@@ -107,6 +113,60 @@ export function AdvancedBudgets({ workspace: w, open }: Pick<ScreenProps, "works
     </Stack>
   );
 }
+/** What is left of a sub-budget: in total, and of its cash and card parts when it is divided. */
+function BudgetLeft({
+  state,
+  budget: b,
+  child: c,
+  remaining,
+}: {
+  state: Workspace;
+  budget: CycleBudget;
+  child: CycleBudgetEntry;
+  remaining: number;
+}) {
+  const { colors } = useAppearance();
+  const { cash, card } = budgetParts(state, b, c),
+    amount = (value: number | null) =>
+      money(Math.abs(value ?? 0), b.currency),
+    tone = (left: number) => (left < 0 ? { color: colors.danger } : undefined);
+  return (
+    <View style={{ gap: 4 }}>
+      <Label style={[{ fontWeight: "700" }, tone(remaining)]}>
+        {say(remaining < 0 ? "Over by {amount}" : "{amount} left", {
+          amount: amount(remaining),
+        })}
+      </Label>
+      {cash.remaining !== null && card.remaining !== null ? (
+        <>
+          <Label style={tone(cash.remaining)}>
+            {say(
+              cash.remaining < 0
+                ? "Cash: over by {amount} (limit {limit})"
+                : "Cash: {amount} left of {limit}",
+              { amount: amount(cash.remaining), limit: amount(cash.limit) },
+            )}
+          </Label>
+          <Label style={tone(card.remaining)}>
+            {say(
+              card.remaining < 0
+                ? "Credit card: over by {amount} (limit {limit})"
+                : "Credit card: {amount} left of {limit}",
+              { amount: amount(card.remaining), limit: amount(card.limit) },
+            )}
+          </Label>
+        </>
+      ) : card.spent > 0 ? (
+        <Muted>
+          {say("Spent in cash: {cash} · On the credit card: {card}", {
+            cash: amount(cash.spent),
+            card: amount(card.spent),
+          })}
+        </Muted>
+      ) : null}
+    </View>
+  );
+}
 function CycleDetails({
   workspace: w,
   budget: b,
@@ -118,7 +178,9 @@ function CycleDetails({
   const covered = stats.rows
     .filter((t) => b.children.some((c) => budgetMatches(c, t.category)))
     .reduce((n, t) => n + recordValue(w.state, t, b.currency), 0);
-  const history = budgetHistory(w.state, b);
+  const history = budgetHistory(w.state, b),
+    today = bahrainDate(),
+    current = b.from <= today && today < b.until;
   return (
     <Stack>
       <Card>
@@ -168,17 +230,30 @@ function CycleDetails({
       <Card>
         <Row style={{ justifyContent: "space-between" }}>
           <Heading>Category sub-budgets</Heading>
-          <Button
-            secondary
-            onPress={() => open("subBudget", null, { parentId: b.id })}
-          >
-            New sub-budget
-          </Button>
+          <Row>
+            <Button
+              secondary
+              onPress={() => open("personalBudget", null, { parentId: b.id })}
+            >
+              Add personal money
+            </Button>
+            <Button
+              secondary
+              onPress={() => open("subBudget", null, { parentId: b.id })}
+            >
+              New sub-budget
+            </Button>
+          </Row>
         </Row>
         {b.children.map((c) => {
-          const value = budgetStats(w.state, b, c);
+          const value = budgetStats(w.state, b, c),
+            category = c.categoryMode === "selected" ? c.include[0] : undefined;
           return (
-            <View key={c.id} style={{ gap: 9, paddingVertical: 12 }}>
+            <View
+              key={c.id}
+              testID="sub-budget"
+              style={{ gap: 9, paddingVertical: 12 }}
+            >
               <Row style={{ justifyContent: "space-between" }}>
                 <Heading>{asTyped(c.name)}</Heading>
                 <Label>
@@ -187,6 +262,12 @@ function CycleDetails({
                 </Label>
               </Row>
               <Progress value={value.percent} />
+              <BudgetLeft
+                state={w.state}
+                budget={b}
+                child={c}
+                remaining={value.remaining}
+              />
               <Muted>
                 {say("Included: {included} · Excluded: {excluded}", {
                   included:
@@ -196,6 +277,16 @@ function CycleDetails({
                 })}
               </Muted>
               <Row>
+                {current && category ? (
+                  <Button
+                    label={say("Add spending for {name}", { name: c.name })}
+                    onPress={() =>
+                      open("transaction", null, { draft: { category } })
+                    }
+                  >
+                    Add spending
+                  </Button>
+                ) : null}
                 <Button
                   secondary
                   onPress={() => open("subBudget", c.id, { parentId: b.id })}

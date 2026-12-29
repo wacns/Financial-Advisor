@@ -11,8 +11,8 @@ import type {
 } from "./enhancementForms.ts";
 import { currencyCodes } from "../domain/model.ts";
 import { categoryPaths } from "../domain/commands.ts";
-import { cycleKey, splitWeeks } from "../domain/cycles.ts";
-import { bahrainDate } from "../locale.ts";
+import { cycleKey, evenWeeks } from "../domain/cycles.ts";
+import { bahrainDate, formatMoney, toFils } from "../locale.ts";
 import {
   asTyped,
   categoryChoices,
@@ -342,6 +342,9 @@ export function featureForm(
           ]
         : []),
       n("Total limit", "limit"),
+      ...(kind === "subBudget"
+        ? [n("Of this, on the credit card (optional)", "cardLimit")]
+        : []),
       ...Array.from({ length: 4 }, (_, i) =>
         n(`Week ${i + 1} allocation (optional)`, `week${i + 1}`),
       ),
@@ -355,12 +358,35 @@ export function featureForm(
         include: typedCategories(b.include),
         exclude: typedCategories(b.exclude),
         ...Object.fromEntries(
-          b.weeks.map((value, i) => [`week${i + 1}`, value]),
+          // An even split stays empty, so it follows the limit when that changes.
+          b.weeks.map((value, i) => [`week${i + 1}`, evenWeeks(b) ? "" : value]),
         ),
       };
     note = say(
       "Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: {paths}. Sub-budgets must fit their parent and cannot overlap categories.",
       { paths: listed(categoryOptions.map(categoryName)) },
+    );
+  } else if (kind === "personalBudget") {
+    const parent = must(
+      s.cycleBudgets.find((b) => b.id === context.parentId),
+      "cycle budget",
+    );
+    title = "Personal money";
+    fields = [
+      f("Person's name", "name"),
+      n("Cash amount", "cash"),
+      n("Credit card amount", "card"),
+    ];
+    note = say(
+      "{amount} of this budget is free. Choose the person's name as the category when you record their spending. A credit card account uses the card amount; every other account uses the cash amount.",
+      {
+        amount: formatMoney(
+          (toFils(parent.limit) -
+            parent.children.reduce((sum, c) => sum + toFils(c.limit), 0)) /
+            1000,
+          parent.currency,
+        ),
+      },
     );
   } else if (kind === "copyCycle") {
     title = "Copy budget to another cycle";

@@ -208,6 +208,8 @@ export interface CycleBudgetEntry {
   include: string[];
   exclude: string[];
   categoryMode: CategoryMode;
+  /** How much of a sub-budget's limit is for the credit card; the rest is cash. Unset: not divided. */
+  cardLimit?: number;
 }
 
 export interface CycleBudget extends CycleBudgetEntry {

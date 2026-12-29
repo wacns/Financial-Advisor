@@ -82,6 +82,74 @@ test("cycle budget and sub-budget workflow validates allocation before saving", 
   await dialog(p).getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog(p).getByRole("alert")).toContainText("overlap");
 });
+test("personal money shows what each person has left in cash and on the card", async ({
+  page: p,
+}) => {
+  const errors = watchErrors(p);
+  await p.goto("/#/demo/accounts");
+  await p.getByRole("button", { name: "Add account", exact: true }).first().click();
+  await p.getByLabel("Account name", { exact: true }).fill("Family card");
+  await p.getByLabel("Account type", { exact: true }).selectOption("Credit card");
+  await save(p);
+  await p.goto("/#/demo/advanced-budgets");
+  await p.getByRole("button", { name: "New cycle budget", exact: true }).click();
+  await p.getByLabel("Budget name", { exact: true }).fill("Household");
+  await p.getByLabel("Total limit", { exact: true }).fill("60");
+  await save(p);
+  const add = async (name: string, cash: string, card: string) => {
+    await p.getByRole("button", { name: "Add personal money", exact: true }).click();
+    await p.getByLabel("Person's name", { exact: true }).fill(name);
+    await p.getByLabel("Cash amount", { exact: true }).fill(cash);
+    await p.getByLabel("Credit card amount", { exact: true }).fill(card);
+  };
+  await add("Sam", "30", "20");
+  await save(p);
+  await add("Alex", "25", "15");
+  await dialog(p).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(p).getByRole("alert")).toContainText(
+    /Only BHD.10\.000 of this budget is free/,
+  );
+  await p.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The weeks were never typed, so a higher total is all that is needed.
+  await p.getByRole("button", { name: "Edit cycle budget", exact: true }).click();
+  await p.getByLabel("Total limit", { exact: true }).fill("90");
+  await save(p);
+  await add("Alex", "25", "15");
+  await save(p);
+
+  const person = (name: string) =>
+    p
+      .getByTestId("sub-budget")
+      .filter({ has: p.getByRole("heading", { name, exact: true }) });
+  const spend = async (name: string, amount: string, account?: string) => {
+    await p
+      .getByRole("button", { name: `Add spending for ${name}`, exact: true })
+      .click();
+    await expect(p.getByLabel("Category", { exact: true })).toHaveValue(name);
+    await p.getByLabel("Description", { exact: true }).fill("Personal purchase");
+    await p.getByLabel("Amount (BHD)", { exact: true }).fill(amount);
+    if (account)
+      await p.getByLabel("Account", { exact: true }).selectOption({ label: account });
+    await save(p);
+  };
+  await spend("Sam", "7.25");
+  await spend("Sam", "22.5", "Family card");
+  await spend("Alex", "5");
+  for (const reload of [false, true]) {
+    if (reload) await p.reload();
+    await expect(person("Sam")).toContainText(/BHD.20\.250 left/);
+    await expect(person("Sam")).toContainText(/Cash: BHD.22\.750 left of BHD.30\.000/);
+    await expect(person("Sam")).toContainText(
+      /Credit card: over by BHD.2\.500 \(limit BHD.20\.000\)/,
+    );
+    await expect(person("Alex")).toContainText(/BHD.35\.000 left/);
+    await expect(person("Alex")).toContainText(/Cash: BHD.20\.000 left of BHD.25\.000/);
+    await expect(person("Alex")).toContainText(
+      /Credit card: BHD.15\.000 left of BHD.15\.000/,
+    );
+  }
+  expect(errors).toEqual([]);
+});
 test("project allocation, agreement, milestone and payment update the same ledger", async ({
   page: p,
 }) => {

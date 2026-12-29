@@ -14,14 +14,20 @@ import {
   currencyCodes,
   isCurrencyCode,
 } from "./model.ts";
-import { cycleRange, splitWeeks, validateCycleBudgets } from "./cycles.ts";
+import {
+  budgetMatches,
+  cycleRange,
+  splitWeeks,
+  validateCycleBudgets,
+  weeksTaken,
+} from "./cycles.ts";
 import {
   saveTransaction,
   deleteTransaction,
   copyTransaction,
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
-import { bahrainDate, toFils } from "../locale.ts";
+import { bahrainDate, formatMoney, toFils } from "../locale.ts";
 import { say, storedCategory, typedList, unmarked } from "../sentences.ts";
 import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
@@ -55,6 +61,13 @@ const categoryList = (s: Workspace, value: unknown): string[] =>
     ? value
     : typedList(value).map((name) => storedCategory(name, categoryPaths(s)));
 const positive = (value: unknown) => amount(value, true);
+const isBlank = (value: unknown) => value == null || String(value).trim() === "";
+/** A cash or card part of a budget. */
+function budgetPart(value: unknown): number {
+  const result = isBlank(value) ? 0 : amount(value);
+  if (result < 0) throw Error("Budget amounts cannot be negative.");
+  return result;
+}
 /** Fields the settings and management forms submit; each command kind reads its own subset. */
 export type FeatureInput = TransactionInput &
   TermInput &
@@ -65,6 +78,9 @@ export type FeatureInput = TransactionInput &
     interest?: unknown;
     apr?: unknown;
     limit?: unknown;
+    cardLimit?: unknown;
+    cash?: unknown;
+    card?: unknown;
     cost?: unknown;
     last4?: unknown;
     frequency?: unknown;
@@ -408,13 +424,33 @@ export function featureCommand(
       ? parent.children.find((c) => c.id === id)
       : main;
     const limit = positive(data.limit),
+      // Odd fils go where the main budget has room, or where its sub-budgets need them.
+      need = parent
+        ? weeksTaken(parent, id).map((n, i) => toFils(parent.weeks[i]) - n)
+        : main && weeksTaken(main),
+      even = splitWeeks(limit, need),
       weeks = [0, 1, 2, 3].map((i) =>
         data[`week${i + 1}`] === "" || data[`week${i + 1}`] == null
-          ? must(splitWeeks(limit)[i], "weekly allocation")
+          ? must(even[i], "weekly allocation")
           : amount(data[`week${i + 1}`]),
       );
+    const { cardLimit: before, ...kept } = existing ?? {},
+      // A form without the field leaves the card part as it is; an emptied field removes it.
+      cardLimit =
+        data.cardLimit === undefined
+          ? before
+          : isBlank(data.cardLimit)
+            ? undefined
+            : budgetPart(data.cardLimit);
+    if (
+      data.cardLimit !== undefined &&
+      cardLimit !== undefined &&
+      cardLimit > limit
+    )
+      throw Error("The credit card part cannot be more than the total limit.");
     const record = checkedLater<CycleBudgetEntry>({
-      ...existing,
+      ...kept,
+      ...(parent && cardLimit !== undefined ? { cardLimit } : {}),
       id: id || uuid(),
       name: text(data.name),
       limit,
@@ -443,6 +479,60 @@ export function featureCommand(
       s.cycleBudgets.push(budget);
     }
     validateCycleBudgets(s);
+  } else if (kind === "personalBudget") {
+    // One person's own money: a sub-budget for a category with their name.
+    const parent = s.cycleBudgets.find((b) => b.id === data.parentId);
+    if (!parent) throw Error("Choose a main cycle budget.");
+    const name = storedCategory(text(data.name), categoryPaths(s));
+    if (name.includes(" / "))
+      throw Error("Enter the name without / separators.");
+    const cash = toFils(budgetPart(data.cash)),
+      card = toFils(budgetPart(data.card)),
+      free =
+        toFils(parent.limit) -
+        parent.children.reduce((sum, c) => sum + toFils(c.limit), 0);
+    if (!(cash + card > 0))
+      throw Error("Enter a cash amount, a card amount or both.");
+    if (cash + card > free)
+      throw Error(
+        say(
+          "Only {amount} of this budget is free. Raise its total limit first, under Edit cycle budget.",
+          { amount: formatMoney(Math.max(0, free) / 1000, parent.currency) },
+        ),
+      );
+    const path =
+      categoryPaths(s).find((c) => c.toLowerCase() === name.toLowerCase()) ??
+      name;
+    if (!categoryPaths(s).includes(path)) {
+      s.settings.categories.push(path);
+      s.settings.hiddenCategories = (s.settings.hiddenCategories || []).filter(
+        (c) => c !== path,
+      );
+    }
+    if (!budgetMatches(parent, path) && parent.categoryMode === "selected")
+      parent.include.push(path);
+    if (!budgetMatches(parent, path))
+      throw Error(
+        say(
+          "This budget leaves out {category}. Remove it from the excluded categories first.",
+          { category: path },
+        ),
+      );
+    return featureCommand(
+      s,
+      "subBudget",
+      {
+        parentId: parent.id,
+        name: text(data.name),
+        limit: (cash + card) / 1000,
+        cardLimit: card / 1000,
+        categoryMode: "selected",
+        include: [path],
+        exclude: [],
+      },
+      undefined,
+      uuid,
+    );
   } else if (kind === "copyCycle") {
     const original = row(s.cycleBudgets),
       copy = clone(original);
