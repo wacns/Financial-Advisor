@@ -81,6 +81,9 @@ const config: { expo: ExpoConfig } = {
         },
       ],
       "expo-system-ui",
+      "expo-font",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker",
       ["expo-build-properties", { ios: { useFrameworks: "static" } }],
       "./plugins/with-financial-advisor.ts",
       ...(androidFirebase || iosFirebase
