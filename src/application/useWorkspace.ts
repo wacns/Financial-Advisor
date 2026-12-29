@@ -28,6 +28,32 @@ import { aiOptions } from "./assistantClient.ts";
 type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
   Partial<NotificationStatus>;
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
+/** Which workspace a route belongs to. The pages of one workspace share what was loaded. */
+const spaceOf = (route: string) =>
+  route.startsWith("demo/") ? "demo" : route.startsWith("app/") ? "app" : "none";
+/** What the demo last saved on this device, or null when there is nothing usable. */
+async function savedDemo(): Promise<Workspace | null> {
+  let saved: unknown;
+  try {
+    // String() is the same conversion JSON.parse applies to a stored null.
+    saved = JSON.parse(String(await runtime.preferences.get(DEMO_STORAGE_KEY)));
+  } catch {
+    return null;
+  }
+  return saved ? normalizeWorkspace(requireBahrainWorkspace(saved)) : null;
+}
+/** What the server holds for a person, or null before their first save. */
+async function savedWorkspace(owner: string): Promise<Workspace | null> {
+  if (!client) return null;
+  const result = await client
+    .from("northline_workspaces")
+    .select("data")
+    .eq("user_id", owner)
+    .maybeSingle();
+  if (result.error) throw databaseError(result.error);
+  const stored: unknown = result.data?.data;
+  return stored ? normalizeWorkspace(requireBahrainWorkspace(stored)) : null;
+}
 /** An empty workspace for the sign-in screen, which stays in the language used until then. */
 const signedOutState = (previous: Workspace) =>
   newWorkspace(previous.settings.language);
@@ -48,7 +74,10 @@ export function useWorkspace(startLanguage: Settings["language"]) {
   const identity = useRef<User | null>(null),
     stateRef = useRef(state),
     writeLock = useRef(false),
-    generation = useRef(0);
+    // Counts the workspaces opened and the saves begun, to tell an answer that is out of date.
+    generation = useRef(0),
+    saves = useRef(0),
+    loadedRoute = useRef<string | null>(null);
   const lastLanguage = useRef(startLanguage),
     { language } = state.settings;
   useEffect(() => {
@@ -57,7 +86,8 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     // Only the next start needs it, so the workspace works on if the device can't save it.
     runtime.preferences.set(LANGUAGE_STORAGE_KEY, language).catch(() => {});
   }, [language]);
-  const demo = route.startsWith("demo/");
+  const space = spaceOf(route),
+    demo = space === "demo";
   const notifyRef = useRef<ReturnType<typeof createNotifications> | null>(null);
   if (!notifyRef.current)
     notifyRef.current = createNotifications({
@@ -128,34 +158,28 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       subscription?.data.subscription.unsubscribe();
     };
   }, [notifications]);
+  // Opens a workspace. Its pages don't open it again: that would show them a loading screen, and
+  // would put back what the server held before a save that is still on its way.
   useEffect(() => {
     if (!ready) return;
     const attempt = ++generation.current;
     let active = true;
+    loadedRoute.current = null;
     async function load() {
       setLoading(true);
       try {
-        if (route.startsWith("demo/")) {
+        if (space === "demo") {
           identity.current = null;
           setUser(null);
           notifications.reset();
-          let saved: unknown;
-          try {
-            // String() is the same conversion JSON.parse applies to a stored null.
-            saved = JSON.parse(
-              String(await runtime.preferences.get(DEMO_STORAGE_KEY)),
-            );
-          } catch {
-            saved = null;
-          }
-          const next = saved
-            ? normalizeWorkspace(requireBahrainWorkspace(saved))
-            : newWorkspace(stateRef.current.settings.language, demoState());
+          const next =
+            (await savedDemo()) ??
+            newWorkspace(stateRef.current.settings.language, demoState());
           if (active && attempt === generation.current) {
             stateRef.current = next;
             setState(next);
           }
-        } else if (route.startsWith("app/")) {
+        } else if (space === "app") {
           if (!client) {
             runtime.navigate("login");
             return;
@@ -169,17 +193,9 @@ export function useWorkspace(startLanguage: Settings["language"]) {
             return;
           }
           const verifiedUser = verified.data.user;
-          const result = await client
-            .from("northline_workspaces")
-            .select("data")
-            .eq("user_id", verifiedUser.id)
-            .maybeSingle();
-          if (result.error) throw databaseError(result.error);
+          const saved = await savedWorkspace(verifiedUser.id);
           if (!active || attempt !== generation.current) return;
-          const stored: unknown = result.data?.data;
-          const next = stored
-            ? normalizeWorkspace(requireBahrainWorkspace(stored))
-            : newWorkspace(stateRef.current.settings.language);
+          const next = saved ?? newWorkspace(stateRef.current.settings.language);
           identity.current = verifiedUser;
           setUser(verifiedUser);
           stateRef.current = next;
@@ -191,6 +207,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
           stateRef.current = signedOutState(stateRef.current);
           setState(stateRef.current);
         }
+        loadedRoute.current = runtime.currentRoute();
       } catch (error) {
         if (active) {
           setMessage(
@@ -208,7 +225,34 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     return () => {
       active = false;
     };
-  }, [route, ready, notifications]);
+  }, [space, ready, notifications]);
+  /** Brings in what another device saved, without a loading screen. Gives way to any save. */
+  const refresh = useCallback(async () => {
+    const attempt = generation.current,
+      before = saves.current,
+      owner = identity.current?.id;
+    if (writeLock.current || (!demo && !owner)) return;
+    try {
+      const next = demo ? await savedDemo() : await savedWorkspace(String(owner));
+      if (
+        !next ||
+        attempt !== generation.current ||
+        before !== saves.current ||
+        owner !== identity.current?.id ||
+        JSON.stringify(next) === JSON.stringify(stateRef.current)
+      )
+        return;
+      stateRef.current = next;
+      setState(next);
+    } catch {
+      // Without a connection, the pages go on with what is already open.
+    }
+  }, [demo]);
+  useEffect(() => {
+    if (loadedRoute.current === null || loadedRoute.current === route) return;
+    loadedRoute.current = route;
+    void refresh();
+  }, [route, refresh]);
   const persist = useCallback(
     async (next: Workspace) => {
       requireBahrainWorkspace(next);
@@ -217,6 +261,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       validateProjects(next);
       if (writeLock.current) throw Error("Please wait for the current save.");
       writeLock.current = true;
+      saves.current++;
       setSaving(true);
       const attempt = generation.current,
         owner = identity.current?.id;
