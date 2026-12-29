@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { shiftPeriod } from "../domain/cycles.ts";
 import { bahrainDate, formatDate, isCivilDate } from "../locale.ts";
+import { typingProblem } from "./fieldOptions.ts";
 import { useAppearance } from "./appearance.tsx";
 import { IconButton, Label, styles as ui } from "./ui.tsx";
 import Icon from "./kit/Icon";
@@ -30,7 +31,8 @@ function MonthField({ month, setMonth }: { month: string; setMonth: (month: stri
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
       const { value } = event.target;
       setDraft(value);
-      if (/^\d{4}-\d{2}$/.test(value) && isCivilDate(`${value}-01`)) setMonth(value);
+      const day = `${value}-01`;
+      if (isCivilDate(day) && !typingProblem("date", day)) setMonth(value);
     },
     // What was only half typed is dropped.
     onBlur: () => setDraft(month),
@@ -51,7 +53,7 @@ function MonthField({ month, setMonth }: { month: string; setMonth: (month: stri
   return (
     <View style={styles.middle} {...{ dataSet: { month: "" } }}>
       <View style={styles.over}>
-        <Label aria-hidden numberOfLines={1} style={[type.headline, ui.amount]}>
+        <Label aria-hidden numberOfLines={2} style={[type.headline, ui.amount, styles.words]}>
           {monthName(month)}
         </Label>
       </View>
@@ -91,7 +93,7 @@ export default function MonthPicker({
           }))}
         >
           <View style={styles.name}>
-            <Label numberOfLines={1} style={[type.headline, ui.amount]}>
+            <Label numberOfLines={2} style={[type.headline, ui.amount, styles.words]}>
               {monthName(month)}
             </Label>
             <Icon name="expand" size={18} color={colors.muted} />
@@ -116,7 +118,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     minHeight: touch,
   },
-  middle: { flex: 1, minWidth: 150 },
+  middle: { flex: 1, minWidth: 0 },
+  words: { textAlign: "center", flexShrink: 1 },
   over: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",

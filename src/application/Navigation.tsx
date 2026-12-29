@@ -171,7 +171,7 @@ export function MorePages({ page, href, go }: Going) {
               <Label style={styles.pageName}>{pageNames[id]}</Label>
               <Icon
                 name={id === page ? "check" : "forward"}
-                flip
+                flip={id !== page}
                 size={18}
                 color={id === page ? colors.tint : colors.muted}
               />
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     gap: space.s,
     minHeight: 52,
     paddingVertical: space.xs,
-    paddingHorizontal: space.s,
+    paddingHorizontal: space.l,
   },
   pageName: { flex: 1 },
   none: { textAlign: "center", paddingVertical: space.xxl },

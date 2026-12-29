@@ -39,7 +39,7 @@ export default function TrendChart({ state, month }: { state: Workspace; month: 
     // Two colors of different lightness also stay apart for people who see few colors.
     series = [
       { label: "Money in", of: "income", color: colors.field },
-      { label: "Money out", of: "expenses", color: colors.action },
+      { label: "Money out", of: "expenses", color: colors.ink },
     ] as const;
   return (
     <Section title="Last six months" testID="trend-details">

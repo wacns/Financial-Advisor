@@ -48,6 +48,14 @@ html[data-theme="dark"] :focus-visible {
   background: #193b35;
   color: #fff;
 }
+/* Browsers draw the hint too faint to read on some of our surfaces. */
+::placeholder {
+  color: #52615b;
+  opacity: 1;
+}
+html[data-theme="dark"] ::placeholder {
+  color: #b0c3b9;
+}
 input:focus,
 select:focus,
 textarea:focus {
@@ -143,6 +151,12 @@ textarea {
 [data-thumb] {
   transition: inset 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+[data-switch] {
+  transition:
+    transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 200ms ease-out,
+    border-color 200ms ease-out;
+}
 [data-menu] {
   animation: menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -163,6 +177,14 @@ textarea {
 }
 [data-sheet="dialog"] {
   animation: sheet-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-sheet="bottom-leaving"] {
+  animation: sheet-down 260ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
 }
 @keyframes sheet-up {
   from {
@@ -217,6 +239,21 @@ textarea {
 @keyframes roll-out-down {
   to {
     transform: translateY(100%);
+  }
+}
+[data-edge] {
+  transition: opacity 160ms ease-out;
+}
+[data-edge="off"] {
+  opacity: 0;
+}
+/* The shape of a page while its records are on their way, unless they are there in no time. */
+[data-places] {
+  animation: places-in 160ms ease-out 250ms backwards;
+}
+@keyframes places-in {
+  from {
+    opacity: 0;
   }
 }
 /* A light that passes over the place where something will be. */

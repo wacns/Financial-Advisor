@@ -5,3 +5,5 @@ export const spring = {
   crisp: { duration: 320, dampingRatio: 1 },
   lively: { duration: 380, dampingRatio: 0.82 },
 } as const;
+/** How tall the strip with Done is that KeyboardBar puts on top of the keyboard. */
+export const keyboardBar = 42;

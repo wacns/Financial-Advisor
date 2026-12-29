@@ -337,7 +337,8 @@ export function firstTime(state: Workspace, step: Step, { uuid, now }: Source): 
   if (step.type === "entry") {
     const { kind, target, data } = step;
     step.wanted = standing(next, kind, target, data);
-    if (correctsBalance(kind)) step.moved = toFils(data.balance) - balanceOf(state, target);
+    if (correctsBalance(kind) && data.balance !== undefined)
+      step.moved = toFils(data.balance) - balanceOf(state, target);
     // What the person saw stays, though the rates or the language can be others by the next time.
     const entry = next.transactions.find((t) => t.id === target || change.ids.includes(t.id)),
       settled = Array.isArray(data.typed) ? [...data.typed] : [];

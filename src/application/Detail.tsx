@@ -56,6 +56,7 @@ export default function Detail({
   main,
   facts = [],
   actions = [],
+  footer,
   children,
   testID,
 }: {
@@ -74,6 +75,8 @@ export default function Detail({
   /** Label and value. Empty values are left out, and so is what a condition turned off. */
   facts?: [label: string, value: ReactNode][];
   actions?: MenuItem[];
+  /** Under the actions, such as why one of them is missing. */
+  footer?: string;
   children?: ReactNode;
   testID?: string;
 }) {
@@ -109,7 +112,7 @@ export default function Detail({
       ) : null}
       {children}
       {actions.length ? (
-        <Section>
+        <Section footer={footer}>
           {actions.map((action) => {
             const ink = action.danger ? colors.danger : colors.tint;
             return (
@@ -153,7 +156,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
   },
   name: { flexShrink: 0 },
-  value: { ...type.rowAmount, fontWeight: "500", flexShrink: 1 },
+  value: { ...type.rowAmount, fontWeight: "500", flexShrink: 1, minWidth: 0 },
   action: {
     minHeight: 50,
     flexDirection: "row",

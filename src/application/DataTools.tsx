@@ -102,11 +102,14 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
       run("csv", async () => {
         const result = importCSV(w.state, csv, account);
         await w.replace(result.state);
+        const { added, skipped, transfers } = result;
         w.setMessage(
-          say("{added} records imported; {skipped} duplicates skipped.", {
-            added: result.added,
-            skipped: result.skipped,
-          }),
+          transfers
+            ? say(
+                "{added} records imported; {skipped} duplicates skipped. {transfers} transfers were left out: record them between your accounts.",
+                { added, skipped, transfers },
+              )
+            : say("{added} records imported; {skipped} duplicates skipped.", { added, skipped }),
         );
         setCSV("");
         setPasting(false);

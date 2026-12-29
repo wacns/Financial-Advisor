@@ -1,20 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { View } from "react-native";
 import { Card, Muted, Row } from "./ui.tsx";
-import Shimmer from "./kit/Shimmer";
+import Shimmer, { Places } from "./kit/Shimmer";
 import { radius, space } from "./theme.ts";
-/** The shape of a page while its records are on their way. It stays out of sight for a quick start. */
+/** The shape of a page while its records are on their way. */
 export default function Skeleton() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 250);
-    return () => clearTimeout(timer);
-  }, []);
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={{ gap: space.xxl, opacity: slow ? 1 : 0 }}
-    >
+    <Places style={{ gap: space.xxl }}>
       <Muted>Opening your FinancialAdvisor workspace…</Muted>
       <Shimmer style={{ height: 148, borderRadius: radius.card }} />
       <Row>
@@ -34,6 +26,6 @@ export default function Skeleton() {
           </View>
         ))}
       </Card>
-    </View>
+    </Places>
   );
 }

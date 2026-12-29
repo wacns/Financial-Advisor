@@ -70,6 +70,8 @@ export interface Transaction {
   scheduledFor?: string;
   contractId?: string;
   milestoneId?: string;
+  /** What the payment was worth to its milestone on the day it was recorded, in the project's currency. */
+  milestoneValue?: number;
 }
 
 /** A transaction-shaped record that has no id or date of its own yet (templates, plans). */
@@ -99,6 +101,8 @@ export interface Recurring extends Omit<Transaction, "date"> {
   anchorDay: number;
   anchorMonth?: number;
   paused?: boolean;
+  /** Paused by the app itself, because the loan is repaid. */
+  repaid?: boolean;
   loanInstallment?: boolean;
   interest?: number;
   isSalary?: boolean;

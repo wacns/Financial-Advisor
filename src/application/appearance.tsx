@@ -85,7 +85,6 @@ const ar: Record<string, string> = {
   Edit: "تعديل",
   Copy: "نسخ",
   Template: "قالب",
-  "Confirm deletion": "تأكيد الحذف",
   // Shown in place of a page, or of the whole app, that cannot be drawn.
   "This page could not be shown.": "تعذر عرض هذه الصفحة.",
   "Try again, or choose another page from the menu. This problem did not change your records.":
@@ -126,8 +125,14 @@ const ar: Record<string, string> = {
     "تحويل بين حساباتك",
   "Edit account": "تعديل الحساب",
   "Reconcile balance": "تسوية الرصيد",
-  "Reconcile account": "تسوية الحساب",
   "Delete account": "حذف الحساب",
+  "Keep it": "الإبقاء عليه",
+  "Its details and its balance go. Nothing else uses this account.":
+    "ستُحذف تفاصيله ورصيده. لا يوجد ما يستخدم هذا الحساب.",
+  "Its budget, agreements and documents go. Its payments stay in your transactions.":
+    "ستُحذف ميزانيته واتفاقياته ومستنداته. تبقى دفعاته ضمن حركاتك.",
+  "It has records, so it cannot be deleted. Edit the account to leave it out of your total.":
+    "لهذا الحساب سجلات، لذلك لا يمكن حذفه. عدّل الحساب لاستثنائه من الإجمالي.",
   "Final signed account balance": "الرصيد النهائي بإشارته",
   "Final signed balance": "الرصيد النهائي بإشارته",
   "Adjustment date": "تاريخ التسوية",
@@ -150,7 +155,6 @@ const ar: Record<string, string> = {
   "All accounts": "كل الحسابات",
   "Export CSV": "تصدير CSV",
   "Edit transaction": "تعديل الحركة",
-  "Save transaction template": "حفظ قالب حركة",
   "Template name": "اسم القالب",
   "Use template": "استخدام القالب",
   "Delete template": "حذف القالب",
@@ -189,6 +193,7 @@ const ar: Record<string, string> = {
   "Show text": "إظهار النص",
   "Hide text": "إخفاء النص",
   "New category": "تصنيف جديد",
+  "Add category": "إضافة تصنيف",
   Rename: "إعادة تسمية",
   "Rename category": "إعادة تسمية التصنيف",
   "Category name": "اسم التصنيف",
@@ -200,8 +205,8 @@ const ar: Record<string, string> = {
   "Edit cycle budget": "تعديل ميزانية الدورة",
   "Copy to another cycle": "نسخ إلى دورة أخرى",
   "Delete cycle budget": "حذف ميزانية الدورة",
-  "Cycle budget": "ميزانية الدورة",
   "New sub-budget": "ميزانية فرعية جديدة",
+  "Edit sub-budget": "تعديل الميزانية الفرعية",
   "Add personal money": "إضافة مال شخصي",
   "Personal money": "المال الشخصي",
   "No cycle budget yet": "لا توجد ميزانية دورة بعد",
@@ -247,13 +252,29 @@ const ar: Record<string, string> = {
   "Cycle month": "شهر الدورة",
   "Budget currency": "عملة الميزانية",
   "Total limit": "الحد الإجمالي",
-  "Category mode": "نمط التصنيف",
   all: "الكل",
   selected: "المحدد",
-  "Included categories (comma separated, optional)":
-    "التصنيفات المشمولة (مفصولة بفواصل)",
-  "Excluded categories (comma separated, optional)":
-    "التصنيفات المستثناة (مفصولة بفواصل)",
+  "Included categories": "التصنيفات المشمولة",
+  "Excluded categories (optional)": "التصنيفات المستثناة (اختياري)",
+  "Leave all weeks empty for equal parts. Week 4 includes the remaining days.":
+    "اترك كل الأسابيع فارغة لتقسيم متساوٍ. يشمل الأسبوع 4 الأيام المتبقية.",
+  "It must fit in the main budget, and no two sub-budgets can share a category. Leave all weeks empty for equal parts.":
+    "يجب ألا تتجاوز الميزانية الرئيسية، ولا يمكن لميزانيتين فرعيتين أن تتشاركا تصنيفاً. اترك كل الأسابيع فارغة لتقسيم متساوٍ.",
+  // Colors and icons, for a screen reader.
+  Green: "أخضر",
+  Blue: "أزرق",
+  Purple: "بنفسجي",
+  Orange: "برتقالي",
+  Olive: "زيتوني",
+  Indigo: "نيلي",
+  Automatic: "تلقائي",
+  Card: "بطاقة",
+  Bank: "بنك",
+  Growth: "نمو",
+  Banknotes: "أوراق نقدية",
+  House: "منزل",
+  Star: "نجمة",
+  "As it is now": "كما هو الآن",
   SPENT: "المنفق",
   REMAINING: "المتبقي",
   "Cycle budgets & weekly allocations": "ميزانيات الدورات والتوزيع الأسبوعي",
@@ -425,10 +446,8 @@ const ar: Record<string, string> = {
   "Keep contracts, quotes and receipts with the project.":
     "احفظ العقود وعروض الأسعار والإيصالات مع المشروع.",
   "Set contingency": "تحديد الاحتياطي",
-  "Project contingency": "احتياطي المشروع",
   "Contingency reserve": "الاحتياطي",
   "New project category": "تصنيف مشروع جديد",
-  "Project category allocation": "توزيع تصنيف المشروع",
   "Allocated budget": "الميزانية المخصصة",
   "Edit allocation": "تعديل التخصيص",
   "Delete allocation": "حذف التخصيص",
@@ -443,11 +462,9 @@ const ar: Record<string, string> = {
   "Edit agreement": "تعديل الاتفاقية",
   "Delete agreement": "حذف الاتفاقية",
   "Add variation": "إضافة تغيير",
-  "Contract variation": "تغيير العقد",
   "Variation name": "اسم التغيير",
   "Delete variation": "حذف التغيير",
   "New milestone": "مرحلة جديدة",
-  "Scheduled project payment": "دفعة مشروع مجدولة",
   "Milestone name": "اسم المرحلة",
   "Milestone amount": "قيمة المرحلة",
   "Due date": "تاريخ الاستحقاق",
@@ -465,7 +482,6 @@ const ar: Record<string, string> = {
   "Edit payment": "تعديل الدفعة",
   "Unlink payment": "إلغاء ربط الدفعة",
   "Attach document": "إرفاق مستند",
-  "Attach project document": "إرفاق مستند للمشروع",
   "Document name": "اسم المستند",
   "Document file": "ملف المستند",
   "Agreement (optional)": "الاتفاقية (اختياري)",
@@ -539,8 +555,9 @@ const ar: Record<string, string> = {
   "Check your email to confirm your account. Open the confirmation link on this device.":
     "راجع بريدك الإلكتروني لتأكيد حسابك. افتح رابط التأكيد على هذا الجهاز.",
   // Overview and accounts
-  "Across included tracked accounts": "عبر الحسابات المشمولة",
-  "No spending baseline in the previous month.":
+  "In all your accounts": "في كل حساباتك",
+  Dates: "التواريخ",
+  "Nothing was spent last month":
     "لا يوجد إنفاق في الشهر السابق للمقارنة.",
   "Explore goals": "استكشف الأهداف",
   "Net this month": "صافي هذا الشهر",
@@ -959,18 +976,12 @@ const ar: Record<string, string> = {
   "Planned monthly payment (BHD)": "الدفعة الشهرية المخططة (د.ب.)",
   "Tracking a debt does not change an account balance. Record repayments to update both your account and outstanding principal.":
     "لا تغير متابعة الدين رصيد أي حساب. سجل السداد لتحديث حسابك والمتبقي من الأصل معاً.",
-  "This reverses the expense from the account balance and reopens the linked installment or subscription payment.":
-    "يعكس هذا أثر المصروف على رصيد الحساب ويعيد فتح دفعة القسط أو الاشتراك المرتبطة.",
-  "This reverses the transaction from account balances. Bill and salary schedule due dates remain unchanged.":
-    "يعكس هذا أثر الحركة على أرصدة الحسابات. تبقى مواعيد جداول الفواتير والرواتب كما هي.",
   "Renaming updates linked transactions, plans, templates and budget rules. Only unused categories can be deleted.":
     "تحدّث إعادة التسمية الحركات والخطط والقوالب وقواعد الميزانية المرتبطة. يمكن حذف التصنيفات غير المستخدمة فقط.",
-  "Copy budget to another cycle": "نسخ الميزانية إلى دورة أخرى",
   "Destination cycle month": "شهر الدورة الجديدة",
   "Change in value (negative for reduction)":
     "التغيير في القيمة (سالب للتخفيض)",
   "Payment kind": "نوع الدفعة",
-  "Record project payment": "تسجيل دفعة مشروع",
   "Amount in payment account currency": "المبلغ بعملة حساب الدفع",
   "Account color": "لون الحساب",
   "Account icon": "رمز الحساب",
@@ -1122,6 +1133,9 @@ const ar: Record<string, string> = {
   "Tag must contain 1–40 characters.": "أدخل وسماً لا يزيد طوله على 40 حرفاً.",
   "Enter the name without / separators.": "أدخل الاسم دون علامة /.",
   "Enter the name without commas.": "أدخل الاسم دون فواصل.",
+  "Enter an amount other than zero.": "أدخل مبلغاً غير الصفر.",
+  "This loan is already repaid. Pause or delete its schedule.":
+    "تم سداد هذا القرض بالكامل. أوقف جدولته مؤقتاً أو احذفها.",
   "Enter a display name": "أدخل الاسم الذي يظهر للأعضاء",
   "Enter exactly four digits or leave the last four digits blank.":
     "أدخل أربعة أرقام بالضبط أو اترك آخر أربعة أرقام فارغة.",
@@ -1520,6 +1534,8 @@ const ar: Record<string, string> = {
   "Sign-in could not be completed. Please try again.":
     "تعذر إكمال تسجيل الدخول. حاول مرة أخرى.",
   "Add an account before recording payments.": "أضف حساباً قبل تسجيل الدفعات.",
+  "Add another account in the loan's currency to pay it from.":
+    "أضف حساباً آخر بعملة القرض للسداد منه.",
   "Add at least two accounts before recording a transfer.":
     "أضف حسابين على الأقل قبل تسجيل تحويل.",
   "Location must be at most 200 characters.":
@@ -1653,7 +1669,8 @@ const ar: Record<string, string> = {
   "Left in budgets": "المتبقي في الميزانيات",
   "All budgets are on track.": "جميع الميزانيات ضمن الحد.",
   "Still to pay": "المتبقي للدفع",
-  "Next scheduled payments this month": "الدفعات المجدولة القادمة هذا الشهر",
+  "Bills due this month": "فواتير مستحقة هذا الشهر",
+  "Change limit": "تغيير الحد",
   "View all transactions": "عرض كل الحركات",
   "Nothing recorded this month yet.": "لا توجد حركات مسجلة هذا الشهر بعد.",
   "View all accounts": "عرض كل الحسابات",
@@ -1726,8 +1743,6 @@ const ar: Record<string, string> = {
   Done: "تم",
   "Leave the description empty to use the category's name.":
     "اترك الوصف فارغاً لاستخدام اسم التصنيف.",
-  "This reverses the repayment from the account balance and the debt. If it is the latest one, its month becomes due again.":
-    "يعكس هذا السداد من رصيد الحساب ومن الدين. إذا كان آخر سداد، يصبح شهره مستحقاً من جديد.",
   "This could not be undone because the records have changed since.":
     "تعذر التراجع لأن السجلات تغيرت منذ ذلك الحين.",
   Filters: "عوامل التصفية",
@@ -1778,7 +1793,6 @@ Object.assign(ar, {
   "No warranties match this view.": "لا توجد ضمانات تطابق هذا العرض.",
   "Only unused categories without subcategories can be deleted.":
     "يمكن حذف التصنيفات غير المستخدمة التي لا تحتوي على تصنيفات فرعية فقط.",
-  "Category sub-budget": "ميزانية تصنيف فرعي",
   "Account currencies and historical amounts stay unchanged. Reports use your saved manual exchange rates.":
     "تبقى عملات الحسابات والمبالغ التاريخية كما هي. تستخدم التقارير أسعار الصرف اليدوية المحفوظة.",
   "Illustrative defaults are not live quotes. Enter your own rates; changing rates changes converted reports, never account balances.":
@@ -1789,8 +1803,6 @@ Object.assign(ar, {
     "يسجل الفرق مرة واحدة كتسوية. القيمة السالبة تمثل ديناً.",
   "Your balances are updated to match. For a transfer between currencies, enter the amount that arrived.":
     "تُحدَّث أرصدتك تلقائياً. وللتحويل بين عملتين أدخل المبلغ الذي وصل.",
-  "Delete this record? Linked records may prevent deletion. This action is saved only when you press Delete.":
-    "هل تريد حذف هذا السجل؟ قد تمنع السجلات المرتبطة حذفه. ينفذ الحذف عند الضغط على حذف فقط.",
   "This labels recorded income without creating another transaction or changing balances.":
     "يعين هذا الدخل المسجل لشهر راتب دون إنشاء حركة جديدة أو تعديل الأرصدة.",
   "Schedules are reminders. Record each payment after it happens; future payments do not change your balance.":
@@ -1810,16 +1822,13 @@ Object.assign(ar, {
     "ملفات PDF والنصوص وصور الإيصالات حتى 1 ميغابايت. تتضمن النسخة الاحتياطية الخاصة مستنداتك.",
   "Linking or unlinking an existing payment changes project totals only. Account balances are unchanged.":
     "يغير ربط الدفعة أو إلغاء ربطها إجماليات المشروع فقط دون أرصدة الحسابات.",
-  "Reminder preferences": "تفضيلات التذكير",
-  "Reminder hour in Bahrain (0–23)": "ساعة التذكير بتوقيت البحرين (0–23)",
-  "Reminder frequency": "تكرار التذكير",
-  "Payment reminders": "تذكيرات الدفع",
-  "Salary reminders": "تذكيرات الراتب",
-  "Educational check-ins": "تذكيرات تعليمية",
-  "Choose what reminders to receive. Delivery also requires notification permission on your installed mobile app.":
-    "اختر التذكيرات التي تريدها. يتطلب التوصيل إذن الإشعارات في تطبيق الهاتف المثبت.",
+  Reminders: "التذكيرات",
+  "How often": "التكرار",
+  "Time in Bahrain": "الوقت في البحرين",
+  "Payments due": "الدفعات المستحقة",
+  "Salary due": "الراتب المستحق",
+  "Money tips": "نصائح مالية",
   "Schedule installment": "جدولة قسط",
-  "Schedule loan installment": "جدولة قسط قرض",
   "Principal transfer amount": "مبلغ أصل القسط",
   "Interest and fees (separate expense)": "الفوائد والرسوم (مصروف مستقل)",
   "Tenure in months (optional)": "المدة بالأشهر (اختياري)",

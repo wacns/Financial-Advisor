@@ -7,7 +7,8 @@ import {
 } from "./model.ts";
 import { validateCycleBudgets } from "./cycles.ts";
 import { validateProjects } from "./projects.ts";
-import { saveTransaction } from "./ledger.ts";
+import { fullTime, saveTransaction } from "./ledger.ts";
+import { typedNumber } from "../locale.ts";
 import { say } from "../sentences.ts";
 import { errorMessage, field } from "../guards.ts";
 import type { Rates, Workspace } from "./types.ts";
@@ -308,6 +309,7 @@ export function parseCSV(content: string): string[][] {
   if (row.some((v) => v.trim())) rows.push(row);
   return rows;
 }
+/** What makes two rows the same payment. */
 type CsvKeyFields = {
   accountId?: unknown;
   date?: unknown;
@@ -347,14 +349,19 @@ export function importCSV(
         t.type,
         Number(t.amount),
         t.category,
-        t.name,
+        String(t.name).trim(),
       ]),
-    known = new Set(next.transactions.map(key));
-  let added = 0;
+    // Two equal rows are two payments, such as two bus rides on one day. Only what was recorded
+    // before this import can make a row a duplicate, and each record only for one row.
+    before = new Map<string, number>();
+  for (const t of next.transactions) before.set(key(t), (before.get(key(t)) ?? 0) + 1);
+  let added = 0,
+    transfers = 0;
   function read(cells: string[]) {
     if (cells.length !== header?.length) throw Error("It does not have as many columns as the first row.");
     const r: Record<string, string | undefined> = Object.fromEntries(
-      header.map((h, i) => [h, cells[i]]),
+      // This app puts an apostrophe before =, +, - and @, so that a spreadsheet takes them for text.
+      header.map((h, i) => [h, cells[i]?.replace(/^\s*'(?=[=+@\-−\t\r])/, "")]),
     );
     const type = (r.type = String(r.type || "")
       .trim()
@@ -367,18 +374,28 @@ export function importCSV(
       throw Error(
         "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
       );
-    if (!["expense", "income"].includes(type))
+    // A file from this app also has transfers, which need the account on the other side as well.
+    if (type === "transfer") {
+      transfers++;
+      return;
+    }
+    if (!["expense", "income", "adjustment"].includes(type))
       throw Error("Its type must be expense or income.");
     const t = {
       ...r,
       accountId,
-      amount: Number(r.amount),
-      name: r.name || r.description || r.note || r.category || "Imported entry",
-      category: r.category || "Other",
+      amount: typedNumber((r.amount ?? "").trim()),
+      time: fullTime((r.time ?? "").trim()),
+      name:
+        (r.name || r.description || r.note || r.category || "").trim() || "Imported entry",
+      category: r.category?.trim() || "Other",
     };
-    if (known.has(key(t))) return;
+    const same = before.get(key(t)) ?? 0;
+    if (same) {
+      before.set(key(t), same - 1);
+      return;
+    }
     saveTransaction(next, t, undefined, uuid);
-    known.add(key(t));
     added++;
   }
   for (const [index, cells] of rows.entries())
@@ -390,5 +407,5 @@ export function importCSV(
       throw Error(`${row}: ${errorMessage(error)}`);
     }
   validateWorkspace(next);
-  return { state: next, added, skipped: rows.length - added };
+  return { state: next, added, skipped: rows.length - added - transfers, transfers };
 }

@@ -78,6 +78,8 @@ export interface RollingModule {
 export type ShimmerProps = { style?: StyleProp<ViewStyle> };
 export interface ShimmerModule {
   default: ComponentType<ShimmerProps>;
+  /** Holds the places that shimmer. They come into view after a moment, so a quick start shows none. */
+  Places: ComponentType<{ children: ReactNode; style?: StyleProp<ViewStyle> }>;
 }
 
 export type IconProps = {
@@ -145,6 +147,11 @@ export interface MenuModule {
   default: ComponentType<MenuProps>;
 }
 
+export type SwitchMarkProps = { on: boolean };
+export interface SwitchMarkModule {
+  default: ComponentType<SwitchMarkProps>;
+}
+
 export type ThumbProps = {
   /** Which of how many places it is in. */
   at: number;
@@ -171,7 +178,14 @@ export interface HoldMenuModule {
 }
 
 /** What letting go of a row that was pulled aside does. */
-export type SwipeAction = { label: string; icon: IconName; danger?: boolean; onSwipe: () => void };
+export type SwipeAction = {
+  label: string;
+  icon: IconName;
+  danger?: boolean;
+  /** The record goes at once, so its row leaves with the finger instead of sliding back. */
+  leaves?: boolean;
+  onSwipe: () => void;
+};
 export type SwipeProps = {
   /** Pulled away from the side a line starts on, and toward it. */
   leading?: SwipeAction;

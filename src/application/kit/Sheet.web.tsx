@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import type { Satisfies } from "../../platform/contracts.ts";
 import { useAppearance } from "../appearance.tsx";
@@ -24,13 +24,20 @@ export default function Sheet({
   const { colors, language, t } = useAppearance(),
     { width } = useWindowDimensions(),
     still = useStill(),
-    wide = width >= 640;
+    wide = width >= 640,
+    [scrolled, setScrolled] = useState(false);
   const leave = () => {
     if (!locked) onRequestClose();
   };
   const arrived = useEarlyEscape(open, leave);
   useOnePress(open);
   useCover(open);
+  // While it leaves, a second press of Enter would do the same thing again.
+  const panel = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    const box: unknown = panel.current;
+    if (box instanceof HTMLElement) box.inert = !open;
+  }, [open]);
   return (
     <Modal
       visible={open}
@@ -67,8 +74,9 @@ export default function Sheet({
           }}
         />
         <View
+          ref={panel}
           testID={testID}
-          {...{ dataSet: { sheet: wide ? "dialog" : "bottom" } }}
+          {...{ dataSet: { sheet: wide ? "dialog" : open ? "bottom" : "bottom-leaving" } }}
           {...reading(language).props}
           style={{
             width: "100%",
@@ -80,12 +88,21 @@ export default function Sheet({
             borderBottomLeftRadius: wide ? radius.sheet : 0,
             borderBottomRightRadius: wide ? radius.sheet : 0,
             backgroundColor: colors.sheet,
+            // Room above the buttons of the bar, where a phone has the handle.
+            paddingTop: space.xs,
             overflow: "hidden",
           }}
         >
           {bar}
+          {/* The bar has an edge only while something is passing under it. */}
+          <View
+            {...{ dataSet: { edge: scrolled ? "on" : "off" } }}
+            style={{ height: 1, marginTop: -1, backgroundColor: colors.line }}
+          />
           <ScrollView
-            contentContainerStyle={{ padding: space.xl, paddingTop: space.s, gap: space.l }}
+            onScroll={(event) => setScrolled(event.nativeEvent.contentOffset.y > 4)}
+            scrollEventThrottle={50}
+            contentContainerStyle={{ padding: space.l, paddingTop: space.s, paddingBottom: space.xl, gap: space.l }}
             keyboardShouldPersistTaps="handled"
           >
             {children}

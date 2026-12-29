@@ -1,5 +1,5 @@
 import type { FormField, FormSpec } from "./enhancementForms.ts";
-import { isCivilDate, typedNumber } from "../locale.ts";
+import { isCivilDate, toFils, typedNumber } from "../locale.ts";
 import { forgetChoices } from "./remembered.ts";
 type Draft = { values: Record<string, unknown>; touched: string[] };
 /**
@@ -25,6 +25,32 @@ export function keepDraft(form: FormSpec, draft: Draft, of: string) {
 }
 export const dropDraft = (form: FormSpec) => drafts.delete(keyOf(form));
 
+/** The field of each message that names another one, or none. */
+const about: [message: RegExp, field: string][] = [
+  [/^Expiry must/, "expires"],
+  [/^Maturity must/, "maturity"],
+  [/^Enter a start date/, "startDate"],
+  [/^Tenure must/, "tenure"],
+  [/^Installments need/, "count"],
+  [/^Choose (different|two existing) accounts/, "toAccountId"],
+  [/^Select at least one category|^Sub-budget categories overlap/, "include"],
+  [/^Time must/, "time"],
+  [/^Use up to five tags/, "labels"],
+  [/last four digits|four digits/i, "last4"],
+  [/^The credit card part/, "cardLimit"],
+  [/^Enter a cash amount/, "cash"],
+  [/^The principal portion/, "principal"],
+  [/^Enter the name without|already exists\.$/, "name"],
+];
+/** Whether an amount has more decimals than the smallest coin. */
+const tooFine = (text: string) => {
+  try {
+    toFils(text);
+    return false;
+  } catch {
+    return true;
+  }
+};
 const words = (label: string) => label.replace(/\(.*?\)/g, "").trim().toLowerCase();
 /** The shown field a message is about, as the commands only say what is wrong in words. */
 export function fieldOf(
@@ -36,6 +62,13 @@ export function fieldOf(
     held = (field: FormField) => String(values[field.name] ?? "").trim();
   const wrong = (type: string, bad: (field: FormField) => boolean) =>
     fields.find((field) => field.type === type && !field.label.includes("(optional)") && bad(field));
+  const named = about.find(([text]) => text.test(message))?.[1],
+    known = fields.find((field) => field.name === named);
+  if (known) return known.name;
+  if (said.includes("decimal places")) {
+    const fine = fields.find((field) => field.type === "number" && tooFine(held(field)));
+    if (fine) return fine.name;
+  }
   const found =
     (said.includes("amount") || said.includes("number")
       ? wrong("number", (field) => !held(field) || !(typedNumber(held(field)) > 0))

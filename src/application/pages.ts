@@ -80,4 +80,11 @@ export const pageActions: Partial<Record<PageId, PageForm>> = {
   warranties: { label: "New warranty", form: "warranty" },
 };
 /** The pages that show one month at a time. */
-export const monthly: PageId[] = ["overview", "transactions", "budgets", "calendar", "insights"];
+export const monthly: PageId[] = [
+  "overview",
+  "transactions",
+  "budgets",
+  "salary",
+  "calendar",
+  "insights",
+];

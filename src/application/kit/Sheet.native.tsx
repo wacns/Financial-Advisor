@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
   interpolate,
   Extrapolation,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -19,14 +20,13 @@ import { radius, space } from "../theme.ts";
 import type { SheetModule, SheetProps } from "./contracts.ts";
 import { Layer } from "./Layers.native.tsx";
 import { useCover } from "./cover.ts";
+import { coast, easeOut, thrown } from "./easing.native.ts";
 import { useStill } from "./motion";
-import { spring, time } from "./timing.ts";
+import { keyboardBar, spring, time } from "./timing.ts";
 import type * as Self from "./Sheet.native.tsx";
 /** Pulled this far down, or flicked this fast, the sheet leaves. */
 const far = 0.28,
-  fast = 900,
-  /** The strip with Done that KeyboardBar puts on top of the keyboard. */
-  keyboardBar = 42;
+  fast = 500;
 /**
  * A sheet that follows the finger. It is part of the app's own screen rather than a window above
  * it, so the lock screen covers it and the keyboard moves it.
@@ -59,22 +59,34 @@ function Panel({
   const buttons = Platform.OS === "android" && insets.bottom > 30 ? insets.bottom : 0;
   const down = useSharedValue(height),
     shown = useSharedValue(0),
-    size = useSharedValue(height);
+    size = useSharedValue(height),
+    held = useSharedValue(0),
+    scrolled = useSharedValue(0);
+  // The page behind is drawn again while the sheet leaves, which is no reason to leave once more.
+  const closed = useRef(onClosed),
+    opened = useRef(open),
+    /** Whether a flick is taking the sheet away, or has done so before the app closed it. */
+    flight = useRef<"away" | "gone" | null>(null);
+  closed.current = onClosed;
+  opened.current = open;
+  const gone = useCallback(() => closed.current(), []);
   useEffect(() => {
     if (open) {
       down.set(still ? 0 : withSpring(0, spring.crisp));
-      shown.set(withTiming(1, { duration: time.quick }));
+      shown.set(withTiming(1, { duration: time.quick, easing: easeOut }));
       return;
     }
     const left = (finished?: boolean) => {
       "worklet";
-      if (finished) scheduleOnRN(onClosed);
+      if (finished) scheduleOnRN(gone);
     };
     // A field that was in use would keep its keyboard over the page.
     Keyboard.dismiss();
-    shown.set(withTiming(0, { duration: time.quick }, still ? left : undefined));
-    if (!still) down.set(withTiming(height, { duration: time.move }, left));
-  }, [open, still, height, onClosed, down, shown]);
+    shown.set(withTiming(0, { duration: time.quick, easing: easeOut }, still ? left : undefined));
+    if (still || flight.current === "away") return;
+    if (flight.current === "gone") return gone();
+    down.set(withTiming(size.get(), { duration: time.move, easing: easeOut }, left));
+  }, [open, still, gone, down, shown, size]);
   const leave = useCallback(() => {
     if (!locked) onRequestClose();
   }, [locked, onRequestClose]);
@@ -86,21 +98,60 @@ function Panel({
     return () => back.remove();
   }, [leave]);
   const settle = useCallback(() => haptics.tapped(), []);
+  const flung = useCallback(() => {
+      flight.current = "away";
+      leave();
+    }, [leave]),
+    landed = useCallback(() => {
+      if (!opened.current) return gone();
+      flight.current = "gone";
+      // Whoever opened the sheet has not closed it, so it comes back.
+      setTimeout(() => {
+        if (!opened.current) return;
+        flight.current = null;
+        down.set(withSpring(0, spring.crisp));
+      }, time.settle);
+    }, [gone, down]);
   const pull = usePanGesture({
     enabled: !locked && !still,
     activeOffsetY: [-8, 8],
+    // It can be caught while it moves, and goes on from there.
+    onActivate: (event) => {
+      held.set(down.get() - event.translationY);
+    },
     onUpdate: (event) => {
+      const at = held.get() + event.translationY;
       // Upward the sheet resists, as there is nothing above it to show.
-      down.set(event.translationY > 0 ? event.translationY : event.translationY / 12);
+      down.set(at > 0 ? at : at / 12);
     },
     onDeactivate: (event) => {
-      if (event.translationY > size.get() * far || event.velocityY > fast) scheduleOnRN(leave);
-      else {
+      if (event.velocityY > fast || (down.get() > size.get() * far && event.velocityY > -fast / 3)) {
+        // It leaves as fast as the finger let go of it.
+        const way = size.get() - down.get();
+        down.set(
+          withTiming(
+            size.get(),
+            { duration: thrown(way, event.velocityY, time.move), easing: coast },
+            (finished) => {
+              "worklet";
+              if (finished) scheduleOnRN(landed);
+            },
+          ),
+        );
+        scheduleOnRN(flung);
+      } else {
         down.set(withSpring(0, { ...spring.crisp, velocity: event.velocityY }));
         scheduleOnRN(settle);
       }
     },
   });
+  const onScroll = useAnimatedScrollHandler((event) => {
+      scrolled.set(event.contentOffset.y);
+    }),
+    // The bar has an edge only while something is passing under it.
+    edge = useAnimatedStyle(() => ({
+      opacity: interpolate(scrolled.get(), [2, 14], [0, 1], Extrapolation.CLAMP),
+    }));
   const panel = useAnimatedStyle(() => ({
       opacity: still ? shown.get() : 1,
       transform: [{ translateY: down.get() }],
@@ -123,6 +174,8 @@ function Panel({
       <Animated.View
         testID={testID}
         accessibilityLabel={t(label)}
+        // While it leaves, a second tap would do the same thing again.
+        pointerEvents={open ? "auto" : "none"}
         onLayout={(event) => size.set(event.nativeEvent.layout.height)}
         style={[
           styles.panel,
@@ -142,10 +195,13 @@ function Panel({
               <View style={[styles.grabber, { backgroundColor: colors.line }]} />
             </View>
             {bar}
+            <Animated.View style={[styles.edge, { backgroundColor: colors.line }, edge]} />
           </View>
         </GestureDetector>
         <KeyboardAwareScrollView
           bottomOffset={64}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           // The room for the keyboard is part of the content, so a short sheet grows by it
           // instead of staying behind it.
           mode="layout"
@@ -177,6 +233,13 @@ const styles = StyleSheet.create({
   },
   fields: { gap: space.l },
   grab: { alignItems: "center", paddingTop: 8, paddingBottom: 2 },
+  edge: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    left: 0,
+    height: StyleSheet.hairlineWidth,
+  },
   grabber: { width: 36, height: 5, borderRadius: 3 },
 });
 // Compile-time check that this module matches the sheet contract.

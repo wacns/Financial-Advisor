@@ -29,6 +29,7 @@ import {
   nameFromCategory,
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
+import { settlePayments } from "./milestones.ts";
 import { bahrainDate, formatDate, formatMoney, toFils, typedNumber } from "../locale.ts";
 import {
   categoryName,
@@ -67,7 +68,12 @@ export const categoryPaths = (s: Workspace): string[] =>
 const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
-    : typedList(value).map((name) => storedCategory(name, categoryPaths(s)));
+    : typedList(value, categoryPaths(s)).map((name) => storedCategory(name, categoryPaths(s)));
+/** Whether records, schedules, plans or templates need this account. */
+export const accountInUse = (s: Workspace, id: string | null | undefined): boolean =>
+  [...s.transactions, ...s.recurring, ...s.templates.map((t) => t.record)].some(
+    (t) => t.accountId === id || t.toAccountId === id,
+  ) || [...s.subscriptions, ...s.installments].some((p) => p.accountId === id);
 const positive = (value: unknown) => amount(value, true);
 const isBlank = (value: unknown) => value == null || String(value).trim() === "";
 /** A cash or card part of a budget. */
@@ -80,7 +86,7 @@ function budgetPart(value: unknown): number {
 function freeCycle(s: Workspace, key: string) {
   const taken = cycleBudgetIn(s, key),
     day = (value: string) =>
-      formatDate(value, { day: "2-digit", month: "short", year: "numeric" });
+      formatDate(value, { day: "numeric", month: "short", year: "numeric" });
   if (taken)
     throw Error(
       say(
@@ -202,6 +208,8 @@ export function featureCommand(
     );
     r.loanInstallment = true;
     r.interest = interest;
+    r.paused = false;
+    delete r.repaid;
     loan.installment = principal;
   } else if (kind === "editTransaction")
     saveTransaction(
@@ -249,7 +257,9 @@ export function featureCommand(
         uuid,
       );
   } else if (kind === "editAccount") {
-    const a = row(s.accounts);
+    const a = row(s.accounts),
+      // Left out, the balance stays as it is by now.
+      target = data.balance === undefined ? a.balance : amount(data.balance);
     if (
       data.currency !== a.currency &&
       [...s.transactions, ...s.recurring].some(
@@ -258,7 +268,7 @@ export function featureCommand(
     )
       throw Error("An account with transactions cannot change currency.");
     Object.assign(a, {
-      ...termDetails(data),
+      ...termDetails({ ...data, balance: target }),
       ...accountAppearance(data),
       name: text(data.name),
       type: data.type,
@@ -287,7 +297,6 @@ export function featureCommand(
       r.received = installment;
     }
     // A balance correction is an explicit adjustment rather than a hidden edit.
-    const target = amount(data.balance);
     if (target !== a.balance)
       saveTransaction(
         s,
@@ -303,18 +312,10 @@ export function featureCommand(
         uuid,
       );
   } else if (kind === "deleteAccount") {
-    if (
-      s.transactions.some((t) => t.accountId === id || t.toAccountId === id) ||
-      s.recurring.some((r) => r.accountId === id || r.toAccountId === id) ||
-      s.templates.some(
-        (t) => t.record.accountId === id || t.record.toAccountId === id,
-      )
-    )
+    if (accountInUse(s, id))
       throw Error(
         "An account linked to records or schedules cannot be deleted.",
       );
-    if ([...s.subscriptions, ...s.installments].some((p) => p.accountId === id))
-      throw Error("This account has linked commitments.");
     s.accounts = s.accounts.filter((a) => a.id !== id);
     if (s.settings.defaultAccountId === id) s.settings.defaultAccountId = "";
   } else if (kind === "editGoal")
@@ -364,6 +365,7 @@ export function featureCommand(
       motion: data.motion !== "no",
     });
   } else if (kind === "rates") {
+    settlePayments(s);
     delete s.settings.ratesAsOf;
     delete s.settings.ratesSource;
     for (const code of currencyCodes)

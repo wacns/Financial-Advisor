@@ -7,8 +7,9 @@ import { IconTile, Label, Muted } from "./ui.tsx";
 import Icon from "./kit/Icon";
 import Menu from "./kit/Menu";
 import Press from "./kit/Press";
+import SwitchMark from "./kit/SwitchMark";
 import type { IconName } from "./kit/iconNames.ts";
-import { radius, space, type } from "./theme.ts";
+import { space, type } from "./theme.ts";
 type Look = {
   icon: IconName;
   title: string;
@@ -158,25 +159,7 @@ export function SwitchRow({
       <Face
         icon={icon}
         title={title}
-        end={
-          <View
-            style={[
-              styles.track,
-              on
-                ? { backgroundColor: colors.tint, borderColor: colors.tint }
-                : { backgroundColor: colors.soft, borderColor: colors.field },
-            ]}
-          >
-            <View
-              style={[
-                styles.knob,
-                on
-                  ? [styles.on, { backgroundColor: colors.white }]
-                  : [styles.offKnob, { backgroundColor: colors.field }],
-              ]}
-            />
-          </View>
-        }
+        end={<SwitchMark on={on} />}
       />
     </Press>
   );
@@ -201,15 +184,4 @@ const styles = StyleSheet.create({
   name: { flexGrow: 1, maxWidth: "100%" },
   value: { maxWidth: "100%" },
   off: { opacity: 0.5 },
-  track: {
-    width: 50,
-    height: 30,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    justifyContent: "center",
-  },
-  knob: { borderRadius: radius.pill, marginHorizontal: 3 },
-  on: { width: 20, height: 20, alignSelf: "flex-end" },
-  // Smaller while off, so the two states differ in more than color and place.
-  offKnob: { width: 14, height: 14, alignSelf: "flex-start" },
 });

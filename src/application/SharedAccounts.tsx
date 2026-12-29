@@ -41,7 +41,7 @@ const most = 5000,
   firstTransactions = 20,
   firstActivity = 5;
 const fullDate = (date: string) =>
-  formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+  formatDate(date, { day: "numeric", month: "short", year: "numeric" });
 /** The day in Bahrain of a moment the database wrote down. */
 const dayOf = (moment: string) => fullDate(bahrainDate(new Date(moment)));
 const cell = (value: unknown) =>

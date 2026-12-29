@@ -53,6 +53,8 @@ const config: { expo: ExpoConfig } = {
       versionCode: 8,
       ...(androidFirebase ? { googleServicesFile: androidFirebaseFile } : {}),
       permissions: ["POST_NOTIFICATIONS", "RECORD_AUDIO"],
+      // `cream` in src/application/theme.ts. The plugin below adds the dark one.
+      backgroundColor: "#f5f6f2",
       allowBackup: false,
     },
     plugins: [

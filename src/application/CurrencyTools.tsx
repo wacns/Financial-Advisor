@@ -21,14 +21,14 @@ import {
   formatMoney as money,
   typedNumber,
 } from "../locale.ts";
-import { fixed, say } from "../sentences.ts";
+import { asTyped, fixed, say } from "../sentences.ts";
 import { errorMessage, field, must } from "../guards.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import { space } from "./theme.ts";
 type Quotes = ReturnType<typeof exchangeSnapshot>;
 type Part = "rates" | "review" | "map";
 const fullDate = (date: string) =>
-  formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+  formatDate(date, { day: "numeric", month: "short", year: "numeric" });
 /** What one of a currency is worth in dinars. The cheap ones need more than three decimals. */
 const rateText = (rate: number, decimals = 4) =>
   new Intl.NumberFormat(displayLanguage() === "ar" ? "ar-BH" : "en-BH", {
@@ -188,7 +188,7 @@ export default function CurrencyTools({
                 <ListRow
                   key={code}
                   title={currencyNames[code]}
-                  subtitle={say("1 {code}", { code })}
+                  subtitle={asTyped(`1 ${code}`)}
                   value={rateText(settings.rates[code] ?? 0)}
                   chevron={history.length > 0}
                   onPress={history.length ? () => detail.show(code) : undefined}
@@ -271,7 +271,7 @@ export default function CurrencyTools({
           onClosed={detail.closed}
           title={currencyNames[detail.record.code]}
           value={rateText(settings.rates[detail.record.code] ?? 0, 6)}
-          subtitle={say("1 {code}", { code: detail.record.code })}
+          subtitle={asTyped(`1 ${detail.record.code}`)}
         >
           <RateHistory code={detail.record.code} history={history} />
         </Detail>

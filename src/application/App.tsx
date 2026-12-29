@@ -8,8 +8,12 @@ import PrivacyGate from "../platform/PrivacyGate";
 import Login from "./Login.tsx";
 import { AppBoundary, PageBoundary } from "./ErrorBoundary.tsx";
 import EntryModal from "./EntryModal.tsx";
+import ConfirmSheet from "./ConfirmSheet.tsx";
+import { useSheet } from "./TitledSheet.tsx";
+import { asTyped, say } from "../sentences.ts";
 import { setDraftOwner } from "./formState.ts";
 import MonthPicker from "./MonthPicker.tsx";
+import KeptPages from "./KeptPages.tsx";
 import { PageMenuSlot } from "./PageMenu.tsx";
 import type { MainAction } from "./PageMenu.tsx";
 import Icon from "./kit/Icon";
@@ -87,7 +91,17 @@ const screens: Record<PageId, ComponentType<ScreenProps>> = {
   data: DataTools,
 };
 /** What takes many other records or files with it is asked about before it is deleted. */
-const asksFirst = new Set(["deleteAccount", "deleteProject"]);
+const asksFirst: Record<string, { yes: string; what: string }> = {
+  deleteAccount: {
+    yes: "Delete account",
+    what: "Its details and its balance go. Nothing else uses this account.",
+  },
+  deleteProject: {
+    yes: "Delete project",
+    what: "Its budget, agreements and documents go. Its payments stay in your transactions.",
+  },
+};
+type Question = { kind: string; id?: string | null; context: FormContext; name: string };
 /** A form on screen. The number tells a second one from the first, even for the same record. */
 type OpenedForm = { number: number; spec: FormSpec };
 function WorkspaceApp({
@@ -127,19 +141,22 @@ function WorkspaceApp({
     // Pages visited in this workspace; an entry is undefined if a route had no page segment.
     historyRef = useRef<(string | undefined)[]>([]);
   const rawPage = w.route.split("/")[1],
-    page = isPage(rawPage) ? rawPage : "overview",
-    month =
-      chosenMonth ?? (page === "calendar" ? bahrainDate().slice(0, 7) : cycleKey(w.state));
+    page = isPage(rawPage) ? rawPage : "overview";
+  const asked = useSheet(),
+    { show: ask, close: dropQuestion } = asked;
+  const monthOf = (id: PageId) =>
+    chosenMonth ?? (id === "calendar" ? bahrainDate().slice(0, 7) : cycleKey(w.state));
   useEffect(() => {
     setMenu((shown) => (shown ? "closing" : null));
     setForm(null);
+    dropQuestion();
     if (routeRef.current !== w.route) {
       if (!login && routeRef.current.split("/")[0] === w.route.split("/")[0])
         historyRef.current.push(routeRef.current.split("/")[1]);
       else historyRef.current = [];
       routeRef.current = w.route;
     }
-  }, [w.route, login]);
+  }, [w.route, login, dropQuestion]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const subscription = BackHandler.addEventListener(
@@ -170,10 +187,22 @@ function WorkspaceApp({
     latestSave = useRef(w.save);
   latest.current = w.state;
   latestSave.current = w.save;
+  const [question, setQuestion] = useState<Question>(),
+    asking = question && asksFirst[question.kind];
   const open = useCallback(
     (kind: string, id?: string | null, context: FormContext = {}) => {
       // The notice that follows takes a delete back, which is quicker than a question before it.
-      if (isDelete(kind) && !asksFirst.has(kind)) {
+      if (asksFirst[kind]) {
+        const { accounts, projects } = latest.current;
+        setQuestion({
+          kind,
+          id,
+          context,
+          name: [...accounts, ...projects].find((one) => one.id === id)?.name ?? "",
+        });
+        return ask();
+      }
+      if (isDelete(kind)) {
         latestSave.current(kind, context, id).then(haptics.succeeded, (error: unknown) => {
           haptics.failed();
           tellProblem(error);
@@ -191,7 +220,7 @@ function WorkspaceApp({
         show({ ...entryForm("account", null, latest.current, {}), why: error.message });
       }
     },
-    [show, tellProblem],
+    [show, tellProblem, ask],
   );
   const [quickEntry, setQuickEntry] = useState<QuickEntry | null>(null);
   const [capture, setCapture] = useState<CaptureRequest | null>(null);
@@ -242,14 +271,6 @@ function WorkspaceApp({
         else w.navigate(id);
       },
     };
-  const Screen = screens[page],
-    opens = pageActions[page],
-    action: MainAction | null = opens
-      ? {
-          label: opens.label,
-          onPress: () => open(opens.form, null, opens.draft ? { draft: opens.draft } : {}),
-        }
-      : main;
   if (login)
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }}>
@@ -271,39 +292,81 @@ function WorkspaceApp({
       </Press>
     ) : null;
   const under = wide ? 0 : tabBar + insets.bottom;
-  const more =
-    extras.length && !w.loading ? (
-      <Menu label="More actions" items={extras}>
-        <View style={styles.more}>
-          <Icon name="more" size={22} color={colors.tint} />
-        </View>
-      </Menu>
-    ) : null;
-  const actions = w.loading ? null : wide ? (
-    <>
-      {more}
-      {action ? (
-        <Button icon={action.icon ?? "add"} onPress={action.onPress}>
-          {action.label}
-        </Button>
-      ) : null}
-    </>
-  ) : (
-    <>
-      {more}
-      {page === "overview" ? (
-        <IconButton icon="settings" label="Settings" onPress={() => w.navigate("settings")} />
-      ) : null}
-      {action ? (
-        <IconButton
-          icon={action.icon ?? "add"}
-          filled
-          label={action.label}
-          onPress={action.onPress}
-        />
-      ) : null}
-    </>
-  );
+  const actionsOf = (id: PageId) => {
+    // What only the page itself can say comes from the one on screen.
+    const items = id === page ? extras : [],
+      opens = pageActions[id],
+      action: MainAction | null = opens
+        ? {
+            label: opens.label,
+            onPress: () => open(opens.form, null, opens.draft ? { draft: opens.draft } : {}),
+          }
+        : id === page
+          ? main
+          : null;
+    return (
+      <>
+        {items.length ? (
+          <Menu label="More actions" items={items}>
+            <View style={styles.more}>
+              <Icon name="more" size={22} color={colors.tint} />
+            </View>
+          </Menu>
+        ) : null}
+        {id === "overview" && !wide ? (
+          <IconButton icon="settings" label="Settings" onPress={() => w.navigate("settings")} />
+        ) : null}
+        {!action ? null : wide ? (
+          <Button icon={action.icon ?? "add"} onPress={action.onPress}>
+            {action.label}
+          </Button>
+        ) : (
+          <IconButton
+            icon={action.icon ?? "add"}
+            filled
+            label={action.label}
+            onPress={action.onPress}
+          />
+        )}
+      </>
+    );
+  };
+  const draw = (id: PageId) => {
+    const Screen = screens[id];
+    return (
+      <Page
+        // A page that is not kept starts at its top.
+        key={id}
+        handle={handle}
+        title={pageNames[id]}
+        bottom={under}
+        lead={wide ? null : (waiting ?? (w.demo ? <Chip>Demo</Chip> : null))}
+        actions={w.loading ? null : actionsOf(id)}
+        accessory={
+          monthly.includes(id) && !w.loading ? (
+            <MonthPicker month={monthOf(id)} setMonth={setMonth} />
+          ) : null
+        }
+      >
+        {w.loading ? (
+          <Skeleton />
+        ) : (
+          <PageBoundary page={id} navigate={w.navigate}>
+            <PageMenuSlot value={slots}>
+              <Screen
+                capture={id === "capture" ? capture : null}
+                onCaptureConsumed={consumeCapture}
+                workspace={w}
+                month={monthOf(id)}
+                setMonth={setMonth}
+                open={open}
+              />
+            </PageMenuSlot>
+          </PageBoundary>
+        )}
+      </Page>
+    );
+  };
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.cream }}
@@ -353,39 +416,7 @@ function WorkspaceApp({
             </View>
           ) : null}
           <View style={styles.main}>
-            <Page
-              // Each page starts at its top.
-              key={page}
-              handle={handle}
-              title={pageNames[page]}
-              bottom={under}
-              lead={
-                wide ? null : (waiting ?? (w.demo ? <Chip>Demo</Chip> : null))
-              }
-              actions={actions}
-              accessory={
-                monthly.includes(page) && !w.loading ? (
-                  <MonthPicker month={month} setMonth={setMonth} />
-                ) : null
-              }
-            >
-              {w.loading ? (
-                <Skeleton />
-              ) : (
-                <PageBoundary page={page} navigate={w.navigate}>
-                  <PageMenuSlot value={slots}>
-                    <Screen
-                      capture={page === "capture" ? capture : null}
-                      onCaptureConsumed={consumeCapture}
-                      workspace={w}
-                      month={month}
-                      setMonth={setMonth}
-                      open={open}
-                    />
-                  </PageMenuSlot>
-                </PageBoundary>
-              )}
-            </Page>
+            <KeptPages key={owner} page={page} ready={!w.loading} draw={draw} />
             {wide ? null : (
               <TabBar
                 {...going}
@@ -430,6 +461,18 @@ function WorkspaceApp({
               entered.current = true;
             }}
           />
+        ) : null}
+        {question && asking ? (
+          <ConfirmSheet
+            sheet={asked}
+            title={say("Delete {name}?", { name: asTyped(question.name) })}
+            icon="delete"
+            yes={asking.yes}
+            no="Keep it"
+            onYes={() => w.save(question.kind, question.context, question.id)}
+          >
+            {asking.what}
+          </ConfirmSheet>
         ) : null}
         {notice ? (
           <Layer passing>

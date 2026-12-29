@@ -12,12 +12,13 @@ import { demoState } from "../finance.ts";
 import { LANGUAGE_STORAGE_KEY, displayLanguage } from "../locale.ts";
 import { signInError } from "../service-errors.ts";
 import { say } from "../sentences.ts";
+import { fullDate } from "./plans.ts";
 import { translate } from "./appearance.tsx";
 import { createNotifications } from "../notifications.ts";
 import { finishNativeAuth } from "../auth.ts";
 import { newWorkspace } from "./workspace.ts";
 import { aiOptions } from "./assistantClient.ts";
-import { check, entryStep, planStep, undoStep, wholeStep } from "./sync-changes.ts";
+import { check, entryStep, planStep, sameData, undoStep, wholeStep } from "./sync-changes.ts";
 import type { Step } from "./sync-changes.ts";
 import { changeName, noticeAfter, noticeWhenSaved, reportNotice, unsavedText } from "./sync-notices.ts";
 import type { Notice } from "./sync-notices.ts";
@@ -439,8 +440,16 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       after = sync.snapshot().workspace;
     if (!isDelete(kind) || !after) return confirm("Saved.");
     const step = undoStep(change, workspace, after);
+    // It was gone already, and there may still be an Undo on screen that brings it back.
+    if (step.type === "undo" && sameData(step.before, step.after)) return;
+    const bill = workspace.transactions.find((t) => t.id === id)?.recurringId,
+      schedule = after.recurring.find((r) => r.id === bill);
     tell({
-      text: "Deleted.",
+      // Otherwise a bill that was recorded by mistake would silently count as paid.
+      text:
+        kind === "deleteTransaction" && schedule
+          ? say("Deleted. The next due date is still {date}.", { date: fullDate(schedule.nextDue) })
+          : "Deleted.",
       tone: "good",
       action: { label: "Undo", onPress: () => undo(opened, step) },
     });

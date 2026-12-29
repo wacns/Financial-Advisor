@@ -126,18 +126,35 @@ export function normalizeWorkspace(input: unknown): Workspace {
     settings,
   };
 }
+function ratesFor(
+  s: { settings?: Partial<Settings> },
+  from: string,
+  to: string,
+): [number, number] {
+  const rates: Rates = s.settings?.rates || defaultRates;
+  const fromRate = rates[from] ?? 0,
+    toRate = rates[to] ?? 0;
+  if (!(fromRate > 0 && toRate > 0))
+    throw Error("Set a positive exchange rate for both currencies.");
+  return [fromRate, toRate];
+}
 export function convert(
   s: { settings?: Partial<Settings> },
   amount: unknown,
   from: string = "BHD",
   to: string = s.settings?.base || "BHD",
 ): number {
-  const rates: Rates = s.settings?.rates || defaultRates;
-  const fromRate = rates[from] ?? 0,
-    toRate = rates[to] ?? 0;
-  if (!(fromRate > 0 && toRate > 0))
-    throw Error("Set a positive exchange rate for both currencies.");
+  const [fromRate, toRate] = ratesFor(s, from, to);
   return Math.round((toFils(amount) * fromRate) / toRate) / 1000;
+}
+/** What one unit of a currency is worth in another. */
+export function rateBetween(
+  s: { settings?: Partial<Settings> },
+  from: string,
+  to: string,
+): number {
+  const [fromRate, toRate] = ratesFor(s, from, to);
+  return fromRate / toRate;
 }
 export const accountCurrency = (
   s: Pick<Workspace, "accounts">,

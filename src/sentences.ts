@@ -48,6 +48,14 @@ export const sentences = {
     few: "{count} حركات",
     many: "{count} حركة",
   },
+  "In {some} of {all} accounts": "في {some} من {all} حسابات",
+  "All {count} transactions": {
+    one: "الحركة الوحيدة",
+    two: "الحركتان",
+    few: "كل الحركات وعددها {count}",
+    many: "كل الحركات وعددها {count}",
+    other: "كل الحركات وعددها {count}",
+  },
   "{count} accounts": {
     one: "حساب واحد",
     two: "حسابان",
@@ -88,10 +96,8 @@ export const sentences = {
 
   // Overview and reports
   "Net this month: {amount}": "صافي الشهر: {amount}",
-  "{percent}% less spending than the previous month.":
-    "إنفاق أقل بنسبة {percent}٪ من الشهر السابق.",
-  "{percent}% more spending than the previous month.":
-    "إنفاق أكثر بنسبة {percent}٪ من الشهر السابق.",
+  "{percent}% less spent than last month": "إنفاق أقل بنسبة {percent}٪ من الشهر الماضي",
+  "{percent}% more spent than last month": "إنفاق أكثر بنسبة {percent}٪ من الشهر الماضي",
   "Was {amount}": "كان {amount}",
   "{percent}% less": "أقل بنسبة {percent}٪",
   "{percent}% more": "أكثر بنسبة {percent}٪",
@@ -192,8 +198,6 @@ export const sentences = {
     "{name} تشمل {category} بالفعل. عدّل تلك الميزانية الفرعية بدلاً من ذلك.",
   "{name} already covers {from} to {to}. Choose another month, or edit that budget instead.":
     "{name} تغطي الفترة من {from} إلى {to} بالفعل. اختر شهراً آخر، أو عدّل تلك الميزانية بدلاً من ذلك.",
-  "Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: {paths}. Sub-budgets must fit their parent and cannot overlap categories.":
-    "اترك كل حقول الأسابيع فارغة للتوزيع بالتساوي. يشمل الأسبوع 4 الأيام المتبقية. اكتب التصنيفات بهذه الأسماء: {paths}. يجب ألا تتجاوز الميزانيات الفرعية الميزانية الرئيسية وألا تتداخل تصنيفاتها.",
 
   // Schedules, subscriptions and installments
   "{date}, {count} payment": "{date}، دفعة واحدة",
@@ -238,6 +242,7 @@ export const sentences = {
     many: "سُددت {number} من {count} دفعة",
   },
   "Cancel {name}?": "هل تريد إلغاء {name}؟",
+  "Delete {name}?": "هل تريد حذف {name}؟",
   "left of {amount}": "المتبقي من {amount}",
   "Payment {number}": "الدفعة {number}",
   "{number} / {count} paid · {paid} paid · {remaining} remaining": {
@@ -256,8 +261,8 @@ export const sentences = {
   "{source} · Quote date {date}": "{source} · تاريخ السعر {date}",
   "Quote date: {date}": "تاريخ السعر: {date}",
   // An equation keeps its direction from left to right.
-  "1 {from} = {rate} {to}": "1 {from} = {rate} {to}",
-  "1 {code}": "1 {code}",
+  // An equation reads from the left in Arabic too.
+  "1 {from} = {rate} {to}": "\u20661 {from} = {rate} {to}\u2069",
 
   // Capture and assistant
   "Review entry {number}": "مراجعة الإدخال {number}",
@@ -305,6 +310,9 @@ export const sentences = {
   // Data, updates and problems
   "{added} records imported; {skipped} duplicates skipped.":
     "السجلات المستوردة: {added}، والمكررة التي تم تخطيها: {skipped}.",
+  "{added} records imported; {skipped} duplicates skipped. {transfers} transfers were left out: record them between your accounts.":
+    "السجلات المستوردة: {added}، والمكررة التي تم تخطيها: {skipped}. لم تُستورد التحويلات وعددها {transfers}، فسجّلها بين حساباتك.",
+  "Deleted. The next due date is still {date}.": "تم الحذف. ما زال تاريخ الاستحقاق التالي {date}.",
   "Version {version}": "الإصدار {version}",
   "Unable to load your workspace: {problem}": "تعذر تحميل مساحة عملك: {problem}",
 
@@ -455,11 +463,25 @@ export const recordProblem = (message: string) =>
     : undefined;
 /** Text for a record or an input, without the marks that only matter on screen. */
 export const unmarked = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
-/** The names typed into one field, such as tags. An Arabic keyboard types its own comma. */
-export const typedList = (value: unknown): string[] =>
-  String(value || "")
-    .split(inArabic() ? /[,،]/ : ",")
-    .map((name) => name.trim())
-    .filter(Boolean);
+/**
+ * The names typed into one field, such as tags. An Arabic keyboard types its own comma. A known name
+ * that has a comma of its own stays whole.
+ */
+export function typedList(value: unknown, known: readonly string[] = []): string[] {
+  const comma = inArabic() ? /[,،]/ : ",",
+    parts = (text: string) => text.split(comma).map((part) => part.trim()),
+    typed = parts(String(value || "")),
+    whole = known
+      .map((name) => ({ name, is: parts(name) }))
+      .filter(({ is }) => is.length > 1)
+      .sort((a, b) => b.is.length - a.is.length),
+    names: string[] = [];
+  for (let at = 0; at < typed.length; ) {
+    const found = whole.find(({ is }) => is.every((part, i) => part === typed[at + i]));
+    names.push(found?.name ?? typed[at] ?? "");
+    at += found?.is.length ?? 1;
+  }
+  return names.filter(Boolean);
+}
 /** Several names in a row. */
 export const listed = (names: readonly string[]) => names.join(inArabic() ? "، " : ", ");

@@ -61,10 +61,9 @@ test("cycle budget and sub-budget workflow validates allocation before saving", 
   await p.getByRole("button", { name: /^New sub-budget/ }).click();
   await p.getByLabel("Budget name", { exact: true }).fill("Food envelope");
   await p.getByLabel("Total limit", { exact: true }).fill("100");
-  await p.getByLabel("Category mode").selectOption("selected");
-  await p
-    .getByLabel("Included categories (comma separated, optional)")
-    .fill("Food & drink");
+  await p.getByRole("button", { name: "Add category: Included categories" }).click();
+  await p.getByRole("menuitem", { name: "Food & drink", exact: true }).click();
+  await expect(p.getByRole("button", { name: "Remove Food & drink" })).toBeVisible();
   await save(p);
   const envelope = p.getByTestId("sub-budget").filter({ hasText: "Food envelope" });
   await expect(envelope).toBeVisible();
@@ -73,10 +72,9 @@ test("cycle budget and sub-budget workflow validates allocation before saving", 
   await p.getByRole("button", { name: "New sub-budget", exact: true }).click();
   await p.getByLabel("Budget name", { exact: true }).fill("Duplicate envelope");
   await p.getByLabel("Total limit", { exact: true }).fill("50");
-  await p.getByLabel("Category mode").selectOption("selected");
-  await p
-    .getByLabel("Included categories (comma separated, optional)")
-    .fill("Food & drink");
+  await p.getByRole("button", { name: "Add category: Included categories" }).click();
+  await p.getByRole("menuitem", { name: "Food & drink", exact: true }).click();
+  await expect(p.getByRole("button", { name: "Remove Food & drink" })).toBeVisible();
   await dialog(p).getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog(p).getByRole("alert")).toContainText("overlap");
 });

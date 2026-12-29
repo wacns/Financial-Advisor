@@ -5,6 +5,7 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
@@ -12,7 +13,9 @@ import type { Satisfies } from "../../platform/contracts.ts";
 import { useAppearance } from "../appearance.tsx";
 import { radius } from "../theme.ts";
 import type { ShimmerModule, ShimmerProps } from "./contracts.ts";
+import { easeOut } from "./easing.native.ts";
 import { useStill } from "./motion";
+import { time } from "./timing.ts";
 import type * as Self from "./Shimmer.native.tsx";
 /** A place where something will be, with a light passing over it. */
 export default function Shimmer({ style }: ShimmerProps) {
@@ -51,5 +54,18 @@ export default function Shimmer({ style }: ShimmerProps) {
     </Animated.View>
   );
 }
+/** The wait runs beside JavaScript, which is busy with the records themselves at that time. */
+export const Places: ShimmerModule["Places"] = ({ children, style }) => {
+  const seen = useSharedValue(0);
+  useEffect(() => {
+    seen.set(withDelay(time.quick, withTiming(1, { duration: time.quick, easing: easeOut })));
+  }, [seen]);
+  const look = useAnimatedStyle(() => ({ opacity: seen.get() }));
+  return (
+    <Animated.View accessibilityLiveRegion="polite" style={[style, look]}>
+      {children}
+    </Animated.View>
+  );
+};
 // Compile-time check that this module matches the shimmer contract.
 export type ShimmerCheck = Satisfies<ShimmerModule, typeof Self>;

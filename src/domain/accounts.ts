@@ -33,9 +33,6 @@ export function termDetails(data: TermInput) {
     startDate,
     maturity,
     installment: amount(data.installment || 0),
-    loanOriginal: amount(
-      data.loanOriginal ||
-        (data.type === "Loan" ? Math.max(0, -Number(data.balance)) : 0),
-    ),
+    loanOriginal: amount(data.loanOriginal || 0),
   };
 }

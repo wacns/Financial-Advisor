@@ -1,5 +1,5 @@
-import React from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import React, { useRef } from "react";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import type { ReactNode } from "react";
 import { useAppearance } from "./appearance.tsx";
 import { Label } from "./ui.tsx";
@@ -102,8 +102,23 @@ export function PressChip({
 }
 /** Chips on one line, which scrolls sideways when the window is too narrow for all of them. */
 export function ChipRow({ children }: { children?: ReactNode }) {
+  const { language } = useAppearance(),
+    row = useRef<React.ComponentRef<typeof ScrollView>>(null),
+    /** The language in which someone has moved it. */
+    moved = useRef(""),
+    // Android begins every row at its left end, which in Arabic is the last chip.
+    fromRight = Platform.OS === "android" && language === "ar";
   return (
     <ScrollView
+      // The place where it stands belongs to one direction.
+      key={language}
+      ref={row}
+      onScrollBeginDrag={() => {
+        moved.current = language;
+      }}
+      onContentSizeChange={() => {
+        if (fromRight && moved.current !== language) row.current?.scrollToEnd({ animated: false });
+      }}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"

@@ -64,7 +64,7 @@ export function formatDate(
       .map((key) => parts.find((p) => p.type === key)?.value)
       .join(" / ");
   }
-  options ||= { day: "2-digit", month: "short" };
+  options ||= { day: "numeric", month: "short" };
   // Stored transaction dates are civil dates, not UTC timestamps.
   return dateFormat(locale, { calendar: "gregory", ...options }).format(
     new Date(`${date}T12:00:00+03:00`),
@@ -103,17 +103,26 @@ export function formatMoney(
   return format.format(Math.round(amount * 1000) / 1000 || 0).replace("-", "−");
 }
 
-/** Number(), also reading Arabic and Persian digits and the Arabic decimal mark. */
+/** Arabic and Persian digits as 0 to 9. */
+export const plainDigits = (text: string): string =>
+  text
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776));
+/**
+ * A typed or pasted number the way Number() reads it. Commas between thousands go only when they can
+ * be nothing else: 1,250.500 is clear, while 1,250 is one and a quarter in some countries.
+ */
+export function plainNumber(text: string): string {
+  const plain = plainDigits(text.trim()).replace("٫", ".").replace(/^−/, "-");
+  return /^-?\d{1,3}(٬\d{3})+(\.\d*)?$/.test(plain) ||
+    /^-?\d{1,3}(,\d{3})+\.\d*$/.test(plain) ||
+    /^-?\d{1,3}(,\d{3}){2,}$/.test(plain)
+    ? plain.replace(/[,٬]/g, "")
+    : plain;
+}
+/** Number(), also reading what plainNumber does. */
 export const typedNumber = (value: unknown): number =>
-  Number(
-    typeof value === "string"
-      ? value
-          .trim()
-          .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
-          .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
-          .replace("٫", ".")
-      : value,
-  );
+  Number(typeof value === "string" ? plainNumber(value) : value);
 export function toFils(value: unknown): number {
   const amount = typedNumber(value);
   const fils = Math.round(amount * 1000);
@@ -137,11 +146,13 @@ export function requireBahrainWorkspace<T>(state: T): T {
   return state;
 }
 
+const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** Whether this is a day of the calendar. Counted by hand, as every save asks it for every entry. */
 export function isCivilDate(value: unknown): value is string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
-  const parsed = new Date(`${value}T12:00:00Z`);
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-  );
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4)),
+    month = Number(value.slice(5, 7)),
+    day = Number(value.slice(8)),
+    leap = month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day > 0 && day <= (monthDays[month - 1] ?? 0) + (leap ? 1 : 0);
 }

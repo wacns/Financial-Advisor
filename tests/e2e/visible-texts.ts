@@ -151,7 +151,7 @@ export async function everyText(page: Page, route: string, state: Workspace): Pr
     await read();
     if (await form.count()) {
       // Two or fewer optional fields are already on screen.
-      const more = form.locator('[aria-expanded="false"]');
+      const more = form.locator('[aria-expanded="false"]:not([aria-haspopup])');
       if (await more.count()) await more.click();
       await tryChoices(form);
       await read();

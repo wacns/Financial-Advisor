@@ -37,19 +37,13 @@ import { bahrainDate, formatDate, formatMoney as money, toFils } from "../locale
 import { asTyped, categoryName, listed, say } from "../sentences.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import type { CycleBudget, CycleBudgetEntry, Transaction, Workspace } from "../domain/types.ts";
+import { difference } from "./plans.ts";
 import { space, type } from "./theme.ts";
 type Open = ScreenProps["open"];
 type SheetState = { open: boolean; onClose: () => void; onClosed: () => void };
 const dayMonth = (date: string) => formatDate(date, { day: "numeric", month: "short" }),
   fullDate = (date: string) =>
     formatDate(date, { day: "numeric", month: "short", year: "numeric" });
-/** Such as "BHD 40.000 left" or "Over by BHD 5.000". */
-const difference = (remaining: number, currency: string) => ({
-  value: say(remaining < 0 ? "Over by {amount}" : "{amount} left", {
-    amount: money(Math.abs(remaining), currency),
-  }),
-  tone: remaining < 0 ? ("danger" as const) : undefined,
-});
 /** How much of a limit is used. Spending where nothing was planned is over at once. */
 const used = (spent: number, limit: number) =>
   limit > 0 ? (spent / limit) * 100 : spent > 0 ? 101 : 0;

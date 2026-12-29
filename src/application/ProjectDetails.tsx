@@ -7,8 +7,9 @@ import DueLine from "./DueLine.tsx";
 import ListRow from "./ListRow.tsx";
 import { useMore } from "./useMore.tsx";
 import { fullDate, total } from "./plans.ts";
-import { milestonePaid, milestoneStatus, projectTotals } from "../domain/projects.ts";
-import { accountCurrency, recordValue } from "../domain/model.ts";
+import { milestonePaid, projectValue } from "../domain/milestones.ts";
+import { milestoneStatus, projectTotals } from "../domain/projects.ts";
+import { accountCurrency } from "../domain/model.ts";
 import { formatMoney as money, toFils } from "../locale.ts";
 import { asTyped, say } from "../sentences.ts";
 import { space, touch } from "./theme.ts";
@@ -462,7 +463,7 @@ function Payments({
             ]
               .filter(Boolean)
               .join(" · ")}
-            value={money(recordValue(state, t, p.currency), p.currency)}
+            value={money(projectValue(state, t, p), p.currency)}
             says="Edit payment"
             onPress={() => edit("editTransaction", t.id)}
             menu={[

@@ -7,6 +7,7 @@ import { remembered } from "./remembered.ts";
 import ListRow from "./ListRow.tsx";
 import PageMenu from "./PageMenu.tsx";
 import { GroupRow, GroupSheet } from "./ReportGroups.tsx";
+import { accountNames } from "./accountNames.ts";
 import type { ReportGroup } from "./ReportGroups.tsx";
 import { useSheet } from "./TitledSheet.tsx";
 import TrendChart from "./TrendChart.tsx";
@@ -143,7 +144,7 @@ export function Insights({
             onChange={(id) => setView({ account: id })}
             options={[
               { value: "all", label: "All accounts" },
-              ...state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
+              ...state.accounts.map((a) => ({ value: a.id, label: accountNames(state.accounts)(a) })),
             ]}
           />
         ) : null}

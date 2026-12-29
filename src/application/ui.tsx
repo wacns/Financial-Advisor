@@ -7,6 +7,7 @@ import Press from "./kit/Press";
 import { Label, even, joined, start, systemFont } from "./Label.tsx";
 import Rolling from "./kit/Rolling";
 import Icon from "./kit/Icon";
+import type { Feel } from "./kit/contracts.ts";
 import type { IconName } from "./kit/iconNames.ts";
 import { radius, sidebar, space, touch, type } from "./theme.ts";
 export { Label };
@@ -63,8 +64,10 @@ export function Button({
   quiet = false,
   danger = false,
   disabled = false,
+  settling = false,
   busy = false,
   expanded,
+  feel = quiet || secondary ? "none" : "tap",
   icon,
   label,
   style,
@@ -78,10 +81,14 @@ export function Button({
   /** Marks an action that removes something. */
   danger?: boolean;
   disabled?: boolean;
+  /** Takes no press yet, for a moment too short to look any different. */
+  settling?: boolean;
   /** At work on the last press, so another one waits. */
   busy?: boolean;
   /** For a button that shows or hides something: whether it is shown now. */
   expanded?: boolean;
+  /** The haptic when it is pressed. Phones only. */
+  feel?: Feel;
   icon?: IconName;
   label?: string;
   style?: StyleProp<ViewStyle>;
@@ -113,12 +120,12 @@ export function Button({
     <Press
       accessibilityRole="button"
       accessibilityLabel={t(label)}
-      accessibilityState={{ disabled: off, expanded, busy }}
+      accessibilityState={{ disabled: off || settling, expanded, busy }}
       aria-expanded={expanded}
-      disabled={off}
+      disabled={off || settling}
       onPress={onPress}
       testID={testID}
-      feel={quiet || secondary ? "none" : "tap"}
+      feel={feel}
       style={({ hovered, pressed }) => [
         styles.button,
         { backgroundColor: back },

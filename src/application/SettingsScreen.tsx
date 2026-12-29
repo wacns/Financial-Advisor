@@ -2,9 +2,9 @@ import React from "react";
 import { View } from "react-native";
 import { Body, Columns, Section } from "./ui.tsx";
 import AppUpdates from "./AppUpdates.tsx";
-import { LookSettings, MoneySettings, WidgetSettings } from "./ExtendedSettings.tsx";
+import { LookSettings, MoneySettings, WidgetSettings, keep } from "./ExtendedSettings.tsx";
 import Problem from "./Problem.tsx";
-import SettingRow, { SwitchRow } from "./SettingRow.tsx";
+import SettingRow, { ChoiceRow, SwitchRow } from "./SettingRow.tsx";
 import { useAppearance } from "./appearance.tsx";
 import { capital } from "./fieldOptions.ts";
 import { backupText } from "../domain/imports.ts";
@@ -19,10 +19,23 @@ const hourText = (hour: number) =>
     displayLanguage() === "ar" ? "ar-BH" : "en-BH",
     { timeZone: "UTC", hour: "numeric", minute: "2-digit" },
   );
-function NotificationSettings({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
-  const { t } = useAppearance(),
-    { frequency = "daily", hour = 9 } = w.state.settings.reminders ?? {},
-    { push } = w;
+const hours = Array.from({ length: 24 }, (_, hour) => hour);
+function NotificationSettings({ workspace: w }: Pick<ScreenProps, "workspace">) {
+  const { reminders } = w.state.settings,
+    { frequency = "daily", hour = 9, expenses = true, salary = false, advice = false } =
+      reminders ?? {},
+    { push } = w,
+    yes = (on: boolean) => (on ? "yes" : "no");
+  /** They are saved together, so changing one sends the others as they are. */
+  const change = (some: Record<string, string>) =>
+    void keep(w, "reminderPreferences", {
+      hour: String(hour),
+      frequency,
+      expenses: yes(expenses),
+      salary: yes(salary),
+      advice: yes(advice),
+      ...some,
+    });
   async function run(action: "enable" | "disable" | "test") {
     try {
       await w.notifications[action]();
@@ -44,23 +57,61 @@ function NotificationSettings({ workspace: w, open }: Pick<ScreenProps, "workspa
         }
       >
         {!native ? (
-          <SettingRow icon="bell" title="Payment reminders" value="Mobile app feature" />
+          <SettingRow icon="bell" title="Reminders" value="Mobile app feature" />
         ) : w.demo ? null : (
           <SwitchRow
             icon="bell"
-            title="Payment reminders"
+            title="Reminders"
             on={push.enabled}
             disabled={push.busy}
             onChange={(on) => run(on ? "enable" : "disable")}
           />
         )}
-        <SettingRow
-          icon="history"
-          title="Reminder preferences"
-          value={`${t(capital(frequency))} · ${hourText(hour)}`}
-          opens
-          onPress={() => open("reminderPreferences")}
-        />
+        {/* What they are about says nothing while they are off on this phone. */}
+        {native && !w.demo && !push.enabled
+          ? null
+          : [
+              <ChoiceRow
+                key="frequency"
+                icon="calendar"
+                title="How often"
+                value={frequency}
+                options={[
+                  { value: "daily", label: "Daily" },
+                  { value: "weekly", label: "Weekly" },
+                ]}
+                onChange={(frequency) => change({ frequency })}
+              />,
+              <ChoiceRow
+                key="hour"
+                icon="history"
+                title="Time in Bahrain"
+                value={String(hour)}
+                options={hours.map((one) => ({ value: String(one), label: hourText(one) }))}
+                onChange={(hour) => change({ hour })}
+              />,
+              <SwitchRow
+                key="expenses"
+                icon="bills"
+                title="Payments due"
+                on={expenses}
+                onChange={(on) => change({ expenses: yes(on) })}
+              />,
+              <SwitchRow
+                key="salary"
+                icon="salary"
+                title="Salary due"
+                on={salary}
+                onChange={(on) => change({ salary: yes(on) })}
+              />,
+              <SwitchRow
+                key="advice"
+                icon="info"
+                title="Money tips"
+                on={advice}
+                onChange={(on) => change({ advice: yes(on) })}
+              />,
+            ]}
         {native && !w.demo && push.enabled ? (
           <SettingRow
             icon="success"
@@ -100,7 +151,7 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
         <MoneySettings workspace={w} />
       </Body>
       <Body>
-        <NotificationSettings workspace={w} open={open} />
+        <NotificationSettings workspace={w} />
         <WidgetSettings workspace={w} />
         {native ? (
           <Section title="Security">

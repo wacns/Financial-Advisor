@@ -19,11 +19,14 @@ import {
   accountCurrency,
   normalizeWorkspace,
   currencyCodes,
+  rateBetween,
 } from "../domain/model.ts";
 import { earnedPoints } from "../domain/ledger.ts";
-import { bahrainDate, typedNumber } from "../locale.ts";
-import { asTyped, categoryChoices, say } from "../sentences.ts";
-import { frequencies } from "../planning.ts";
+import { bahrainDate, plainDigits, plainNumber, typedNumber } from "../locale.ts";
+import { categoryChoices, say } from "../sentences.ts";
+import { accountNames } from "./accountNames.ts";
+import { cycleKey } from "../domain/cycles.ts";
+import { frequencies, loanRepaid, repaymentDue, scheduledAmount } from "../planning.ts";
 import { must } from "../guards.ts";
 export type { FormField, FormSpec } from "./enhancementForms.ts";
 const field = (
@@ -71,6 +74,15 @@ export function followChange(
       if (suggested !== undefined && !touched.has(field.name))
         next[field.name] = String(suggested);
     }
+  for (const { name, share } of form.fields) {
+    if (!share || touched.has(name) || (changed !== "amount" && changed !== "accountId")) continue;
+    const rate = share.rate[String(next.accountId)],
+      paid = typedNumber(next.amount);
+    // Rounded down, so that it never comes to more than what was paid.
+    if (touched.has("amount") && rate && paid > 0)
+      next[name] = String(Math.min(share.most, Math.floor(paid * rate * 1000 + 1e-6) / 1000));
+    else next[name] = form.values[name];
+  }
   const exchange = ["amount", "accountId", "toAccountId"];
   // Empty, it is worked out by the saved rates. Back at the first amount, the first one fits again.
   if (exchange.includes(changed) && follows("received"))
@@ -88,6 +100,15 @@ function categoryForType(form: FormSpec, values: Record<string, unknown>): unkno
   if (values.category !== "Income") return values.category;
   return form.values.category === "Income" ? field?.value : form.values.category;
 }
+/** What was typed into a field, in the digits everything else reads. */
+function readable({ type, name }: FormField, value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return type === "number"
+    ? plainNumber(value)
+    : name === "time" || name === "last4"
+      ? plainDigits(value)
+      : value;
+}
 /**
  * What a form saves. A field that is not shown keeps the value the form was opened with, and the
  * command learns which worked-out amounts the person typed.
@@ -97,16 +118,20 @@ export function valuesToSave(
   values: Record<string, unknown>,
   touched: ReadonlySet<string>,
 ): Record<string, unknown> {
-  const typed = ["received", "rewardPoints"].filter((name) => touched.has(name));
-  return {
-    ...values,
-    ...Object.fromEntries(
-      form.fields
-        .filter((f) => !isShown(f, values))
-        .map((f) => [f.name, form.values[f.name]]),
-    ),
-    ...(typed.length ? { typed } : {}),
-  };
+  const typed = ["received", "rewardPoints"].filter((name) => touched.has(name)),
+    saved: Record<string, unknown> = {
+      ...values,
+      ...Object.fromEntries(
+        form.fields.map((f) => [
+          f.name,
+          isShown(f, values) ? readable(f, values[f.name]) : form.values[f.name],
+        ]),
+      ),
+      ...(typed.length ? { typed } : {}),
+    };
+  // The balance can have moved on while the form was open, and saving the old one would correct it.
+  if (form.kind === "editAccount" && !touched.has("balance")) delete saved.balance;
+  return saved;
 }
 export function entryForm(
   kind: string,
@@ -117,10 +142,8 @@ export function entryForm(
   const state = normalizeWorkspace(input);
   const feature = featureForm(kind, id, state, context);
   if (feature) return feature;
-  const accounts = state.accounts.map((a) => ({
-    value: a.id,
-    label: asTyped(a.name),
-  }));
+  const named = accountNames(state.accounts),
+    accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
   const draft: Record<string, unknown> = { ...context.draft };
   const chosenAccount = String(
     draft.accountId || state.settings.defaultAccountId || accounts[0]?.value || "",
@@ -257,7 +280,10 @@ export function entryForm(
     note =
       "Balances are tracked manually in the selected account currency. Never enter bank credentials.";
   } else if (kind === "budget") {
-    title = "Set a budget";
+    const budget = state.budgets.find((b) => b.id === id);
+    title = budget ? "Change limit" : "Set a budget";
+    if (budget)
+      values = { ...budget, period: budget.period || "Monthly", currency: budget.currency || "BHD" };
     fields = [
       {
         ...category(),
@@ -345,13 +371,10 @@ export function entryForm(
       : "Record repayment";
     // Debts have no account of their own.
     const from = String(draft.accountId || schedule?.accountId || chosenAccount),
-      suggested = schedule
-        ? perAccount(
-            state,
-            schedule.amount,
-            accountCurrency(state, schedule.accountId),
-          )
-        : perAccount(state, debt?.installment ?? 0, debt?.currency || "BHD");
+      due = schedule ? scheduledAmount(state, schedule) : debt ? repaymentDue(debt) : 0,
+      owedIn = schedule ? accountCurrency(state, schedule.accountId) : debt?.currency || "BHD",
+      suggested = perAccount(state, due, owedIn);
+    if (schedule?.loanInstallment && !due) throw Error(loanRepaid);
     fields = [
       account("Pay from account", "accountId", from),
       {
@@ -366,11 +389,13 @@ export function entryForm(
     ];
     if (debt)
       fields.push({
-        ...amount(
-          "Principal portion (BHD)",
-          "principal",
-          Math.min(debt.installment, debt.balance),
-        ),
+        ...amount("Principal portion (BHD)", "principal", due),
+        share: {
+          most: debt.balance,
+          rate: Object.fromEntries(
+            state.accounts.map((a) => [a.id, rateBetween(state, accountCurrency(state, a.id), owedIn)]),
+          ),
+        },
         // The debt goes down in its own currency, whichever account pays.
         currency: debt.currency || "BHD",
       });
@@ -383,7 +408,12 @@ export function entryForm(
       fields.push(schedule.received ? received : extra(received));
     }
     if (schedule?.type === "income") {
-      const month = field("Salary month (optional)", "salaryMonth", "month", "");
+      const month = field(
+        "Salary month (optional)",
+        "salaryMonth",
+        "month",
+        schedule.isSalary ? cycleKey(state, schedule.nextDue) : "",
+      );
       fields.push(schedule.isSalary ? month : extra(month));
     }
     values = { scheduledFor: row.nextDue };
@@ -428,7 +458,7 @@ export function entryForm(
                 currencyCodes,
               ),
             ]),
-        date("Start date (optional)", "startDate", bahrainDate()),
+        date("Start date (optional)", "startDate", row ? "" : bahrainDate()),
       ].map(extra),
     ];
     if (row) values = { ...row };

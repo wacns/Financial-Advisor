@@ -10,6 +10,8 @@ Severity: **high** blocks, confuses or slows a common task. **Medium** is felt o
 | --- | --- | --- | --- | --- | --- | --- |
 | 0, before any work | 4 | 6 | 3 | 2 | 5 | Code reading and browser screenshots only. Nothing had been run on a phone or emulator. |
 | 1 | 8 | 8 | 8 | 8 | 8.5 | Every page opened on an Android emulator in light, the main ones in dark, and in the browser at 320, 390 and 1280 px in English and Arabic. A release build measured with 5,000 entries. 150 browser tests, 16 signed-in browser tests, 348 unit tests. |
+| 2 | 8.5 | 8 | 8.5 | 9 | 8.5 | Sheets, swipes, tabs and cold starts measured and filmed in a release build on the emulator. |
+| 3 | 9 | 8 | 9 | 9 | 9 | Two code reviews and one tester: 38 findings, all fixed except L10. A design review besides. The changed pages seen on the emulator in light, dark and Arabic. 155 browser tests, 16 signed-in browser tests, 379 unit tests. L3 holds logic at 8. |
 
 Target: 9.5 in every category. An open high-severity item caps its category at 6, an open medium one at 8, and anything untested on a real device at 9.
 
@@ -17,8 +19,8 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 
 | Id | Severity | Area | Where | Problem | Next step |
 | --- | --- | --- | --- | --- | --- |
-| F10 | medium | Speed | Tabs | Going back to a tab builds its page again and starts at its top. | Keep the main pages while the app is open. |
 | L3 | medium | Logic | `sync.ts` | Two devices that write in the same instant can still overwrite each other, and the same record changed on two devices keeps the later change. | Needs a database change, so it waits for the owner. |
+| L10 | low | Logic | Salary | With a month that does not start on day 1, salaries recorded by version 1.8.0 or older keep the calendar month they were given. The first one recorded after the update counts for the following month, so one month in between can show no salary. | "Change salary month" corrects each one. Changing them all by itself could undo a month someone chose, so it belongs in the release notes. |
 | V2 | low | Visual | Android, with a keyboard attached | The focus highlight on round buttons is square. | React Native draws it; look again after an update. |
 
 ## Shipped
@@ -50,6 +52,18 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | 1 | V1 | 200% text on the main pages and sheets. | Emulator |
 | 1 | L5 | Amounts, dates and rates read Arabic digits and separators everywhere. CSV errors name the row. | Unit tests |
 | 1 | L6 | Money rules corrected: transfers and repayments between currencies, installment counts, what is left on agreements, repeated Save presses. | Unit tests |
+| 2 | F10 | The main tabs stay as they were left, and are prepared in the background, so a first visit is quick as well. | Release build: a tab's first opening is done in 0.3 to 0.7 s on the emulator, against more than a second before |
+| 2 | M5 | A sheet follows a flick at the finger's speed, can be caught while it moves, and leaves the way it came. Rows swiped away close the gap. Switches slide. A row no longer lights up when it is only scrolled past. | Films of the release build, frame by frame |
+| 2 | M6 | The start picture has the page's own color in light and dark, and the skeleton no longer waits for the app's code. | Release build, cold starts |
+| 3 | L7 | Money rules corrected after a review: loan installments and repayments, schedules whose rhythm changes, salary months, what is still to pay, project milestones, equal rows in a CSV file. | Unit tests |
+| 3 | L8 | Pressing Enter twice on a delete no longer hides its Undo. An adjustment can lower a balance. "BD" in a message is read as dinars. A new loan starts at what is owed. | A tester's 15 reproductions, unit tests |
+| 3 | L9 | A second review of this cycle: a new limit keeps a budget's currency; a repaid loan rests and is due again when it owes money; paid milestones and what is left on agreements no longer move with the rates; a CSV file imported twice adds nothing, also with times like 9:30 and names that begin with a minus; "BD.500" is no longer read as 500; the suggested salary month follows the first day of the month; a project may have no start date. | Failing tests first, then unit tests |
+| 3 | F14 | The first digit of an amount can be corrected without losing the zeros behind it. A question about a delete closes with its page. | Browser tests |
+| 3 | F11 | Categories, colors and icons are picked, not typed. Accounts with the same name are told apart. A problem is shown at the field it is about. | Emulator, browser tests, unit tests |
+| 3 | F12 | An account with records says why it cannot be deleted, and leads to all of its transactions. One without records, and a project, ask in one sentence. | Emulator, browser tests |
+| 3 | F13 | Reminders are set with switches in Settings instead of a form with "yes" and "no". | Browser test, emulator |
+| 3 | V3 | Smaller day headings with the weekday, one month control in the same place on every page, a line under a sheet's bar only while content passes under it, and forms named after the button that opens them. | Emulator, browser |
+| 3 | V4 | In Arabic on Android, filter rows begin at their first chip. A field low on a page rises above the keyboard. | Emulator |
 
 ## Not tested yet
 

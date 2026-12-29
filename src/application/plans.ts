@@ -1,9 +1,10 @@
 // What the pages about bills, debts, projects and the calendar have in common.
-import { formatDate, toFils } from "../locale.ts";
+import { formatDate, formatMoney as money, toFils } from "../locale.ts";
+import { say } from "../sentences.ts";
 import { recordValue } from "../domain/model.ts";
 import type { Recurring, Workspace } from "../domain/types.ts";
 export const fullDate = (date: string) =>
-  formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+  formatDate(date, { day: "numeric", month: "short", year: "numeric" });
 type Planned = {
   type: string;
   amount: number;
@@ -28,3 +29,10 @@ export const incomeOf = (state: Workspace, row: Planned): number =>
   row.type === "income" ? toFils(recordValue(state, row)) : 0;
 /** Adds up fils and gives the amount to show. */
 export const total = (fils: number[]): number => fils.reduce((sum, one) => sum + one, 0) / 1000;
+/** Such as "BHD 40.000 left" or "Over by BHD 5.000". */
+export const difference = (remaining: number, currency?: string) => ({
+  value: say(remaining < 0 ? "Over by {amount}" : "{amount} left", {
+    amount: money(Math.abs(remaining), currency),
+  }),
+  tone: remaining < 0 ? ("danger" as const) : undefined,
+});

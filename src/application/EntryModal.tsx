@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, Platform, StyleSheet, View } from "react-native";
 import { useAppearance } from "./appearance.tsx";
 import Field from "./Field";
 import FileField from "./FileField.tsx";
+import { CategoryPicks, Swatches } from "./Picks.tsx";
+import { accountIcon, categoryIcon, savedIcons } from "./accountIcon.ts";
 import { Button, Heading, Muted, Label } from "./ui.tsx";
 import Sheet from "./kit/Sheet";
 import Press from "./kit/Press";
@@ -91,6 +93,8 @@ export default function EntryModal({
       return;
     }
     saving.current = true;
+    // Put away at once: the keyboard need not wait until the change is worked out.
+    if (Platform.OS !== "web") Keyboard.dismiss();
     // Most changes are saved before anyone could read that they are being saved.
     const slow = setTimeout(() => setBusy(true), 200);
     setFailure(null);
@@ -112,7 +116,7 @@ export default function EntryModal({
       clearTimeout(slow);
     }
   }
-  const change = (name: string, value: string, fileName?: string | number) => {
+  const change = (name: string, value: unknown, fileName?: string | number) => {
     const now = new Set(touched).add(name);
     setTouched(now);
     setValues((previous) =>
@@ -134,6 +138,11 @@ export default function EntryModal({
       form.reportingCurrency ||
       "BHD",
   );
+  /** What the first of the icons stands for: the one that suits the account or the category. */
+  const automatic =
+    form.kind === "category"
+      ? categoryIcon(form.id ?? "") ?? "categories"
+      : accountIcon({ type: String(values.type ?? "") });
   const draw = (field: FormField) => {
     const props = {
       ...field,
@@ -148,9 +157,30 @@ export default function EntryModal({
       onChange: (value: string, fileName?: string | number) =>
         change(field.name, value, fileName),
     };
-    return ["image", "file"].includes(field.type)
-      ? React.createElement(FileField, { key: field.name, ...props })
-      : React.createElement(Field, { key: field.name, ...props });
+    switch (field.type) {
+      case "image":
+      case "file":
+        return React.createElement(FileField, { key: field.name, ...props });
+      case "categories":
+        return (
+          <CategoryPicks
+            key={field.name}
+            {...props}
+            onChange={(paths) => change(field.name, paths)}
+          />
+        );
+      case "color":
+      case "icon":
+        return (
+          <Swatches
+            key={field.name}
+            {...props}
+            icons={field.type === "icon" ? savedIcons(automatic) : undefined}
+          />
+        );
+      default:
+        return React.createElement(Field, { key: field.name, ...props });
+    }
   };
   return (
     <Sheet
@@ -169,7 +199,14 @@ export default function EntryModal({
           </View>
           <Heading style={styles.title}>{form.title}</Heading>
           <View style={[styles.side, styles.end]}>
-            <Button busy={busy} onPress={submit} testID="entry-save" style={styles.save}>
+            <Button
+              busy={busy}
+              // It is felt once the change is saved.
+              feel="none"
+              onPress={submit}
+              testID="entry-save"
+              style={styles.save}
+            >
               {busy ? "Saving…" : form.submitLabel || "Save"}
             </Button>
           </View>
@@ -224,13 +261,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
-    paddingHorizontal: space.xs,
-    paddingVertical: space.xs,
+    // The words of Cancel and the end of Save stand in line with the fields.
+    paddingStart: space.xxs,
+    paddingEnd: space.l,
+    paddingVertical: space.xxs,
   },
-  side: { flexDirection: "row" },
+  side: { flexDirection: "row", flexShrink: 0 },
   end: { justifyContent: "flex-end" },
-  title: { ...type.headline, flex: 1, textAlign: "center" },
-  save: { minHeight: touch - 6, paddingVertical: 8, paddingHorizontal: space.l },
+  title: { ...type.headline, flex: 1, minWidth: 0, textAlign: "center" },
+  save: { minHeight: touch, paddingVertical: 8, paddingHorizontal: space.l },
   draft: {
     flexDirection: "row",
     alignItems: "center",

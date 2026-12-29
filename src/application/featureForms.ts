@@ -1,4 +1,5 @@
 import {
+  NeedsAccount,
   enhancementForm,
   accountAppearanceFields,
   contactFields,
@@ -14,18 +15,18 @@ import type {
 } from "./enhancementForms.ts";
 import { accountCurrency, convert, currencyCodes } from "../domain/model.ts";
 import { categoryPaths } from "../domain/commands.ts";
-import { evenWeeks, freeCycleKey } from "../domain/cycles.ts";
+import { cycleKey, evenWeeks, freeCycleKey } from "../domain/cycles.ts";
 import { earnedPoints } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney, toFils } from "../locale.ts";
 import {
   asTyped,
   categoryChoices,
   categoryName,
-  listed,
   say,
   unmarked,
 } from "../sentences.ts";
 import { must } from "../guards.ts";
+import { accountNames } from "./accountNames.ts";
 import type { Transaction, Workspace } from "../domain/types.ts";
 export const f = (
   label: string,
@@ -90,10 +91,8 @@ export function featureForm(
 ): FormSpec | null {
   const enhanced = enhancementForm(kind, id, s, context);
   if (enhanced) return enhanced;
-  const accountOptions = s.accounts.map((a) => ({
-      value: a.id,
-      label: `${a.name} · ${a.currency || "BHD"}`,
-    })),
+  const named = accountNames(s.accounts, true),
+    accountOptions = s.accounts.map((a) => ({ value: a.id, label: named(a) })),
     categoryOptions = categoryPaths(s),
     project = s.projects.find((p) => p.id === context.projectId);
   // A form for a project item fails clearly when its project is gone, where it used to crash.
@@ -105,31 +104,12 @@ export function featureForm(
   const account = () => select("Account", "accountId", accountOptions),
     category = () =>
       select("Category", "category", categoryChoices(categoryOptions));
-  // Categories typed into a text box, by the names the lists show.
-  const typedCategories = (paths: readonly string[]) =>
-    unmarked(listed(paths.map(categoryName)));
-  if (kind.startsWith("delete") || kind === "projectDeleteItem") {
-    const t =
-      kind === "deleteTransaction"
-        ? s.transactions.find((t) => t.id === id)
-        : undefined;
-    return {
-      kind,
-      id,
-      title: "Confirm deletion",
-      fields: [],
-      submitLabel: "Delete",
-      note:
-        kind === "deleteTransaction"
-          ? t?.commitmentId
-            ? "This reverses the expense from the account balance and reopens the linked installment or subscription payment."
-            : t?.debtId
-              ? "This reverses the repayment from the account balance and the debt. If it is the latest one, its month becomes due again."
-              : "This reverses the transaction from account balances. Bill and salary schedule due dates remain unchanged."
-          : "Delete this record? Linked records may prevent deletion. This action is saved only when you press Delete.",
-      values: { ...context },
-    };
-  } else if (kind === "editAccount") {
+  /** Several categories from a list. Ones that no list has any more stay until they are taken out. */
+  const categories = (label: string, name: string, chosen: readonly string[] = []): FormField => ({
+    ...f(label, name, chosen, "categories"),
+    options: categoryChoices([...new Set([...categoryOptions, ...chosen])]),
+  });
+  if (kind === "editAccount") {
     const a = s.accounts.find((a) => a.id === id);
     title = "Edit account";
     fields = fitAccountType(
@@ -173,20 +153,15 @@ export function featureForm(
       r = s.recurring.find(
         (r) => r.loanInstallment && r.toAccountId === loan.id,
       );
-    title = "Schedule loan installment";
+    const payFrom = accountOptions.filter(
+      ({ value }) =>
+        value !== loan.id && s.accounts.find((a) => a.id === value)?.currency === loan.currency,
+    );
+    if (!payFrom.length)
+      throw new NeedsAccount("Add another account in the loan's currency to pay it from.");
+    title = "Schedule installment";
     fields = [
-      select(
-        "Pay from account",
-        "accountId",
-        accountOptions.filter(
-          (a) =>
-            a.value !== loan.id &&
-            must(
-              s.accounts.find((x) => x.id === a.value),
-              "account",
-            ).currency === loan.currency,
-        ),
-      ),
+      select("Pay from account", "accountId", payFrom),
       n("Principal transfer amount", "amount", loan.installment || ""),
       n("Interest and fees (separate expense)", "interest", 0),
       d("Next due date", "nextDue"),
@@ -195,7 +170,7 @@ export function featureForm(
     note =
       "Recording pays principal into the loan account and records interest as a separate expense. No real money is sent.";
   } else if (kind === "reconcile") {
-    title = "Reconcile account";
+    title = "Reconcile balance";
     fields = [
       n(
         "Final signed account balance",
@@ -246,7 +221,7 @@ export function featureForm(
     note =
       "Your balances are updated to match. For a transfer between currencies, enter the amount that arrived.";
   } else if (kind === "template") {
-    title = "Save transaction template";
+    title = "Save as template";
     fields = [
       f(
         "Template name",
@@ -280,38 +255,6 @@ export function featureForm(
       extra(f("Person or lender (optional)", "lender")),
     ];
     values = s.debts.find((g) => g.id === id);
-  } else if (kind === "reminderPreferences") {
-    const r = s.settings.reminders || {
-      hour: 9,
-      frequency: "daily",
-      expenses: true,
-      salary: false,
-      advice: false,
-    };
-    title = "Reminder preferences";
-    fields = [
-      n("Reminder hour in Bahrain (0–23)", "hour", r.hour),
-      select(
-        "Reminder frequency",
-        "frequency",
-        ["daily", "weekly"],
-        r.frequency,
-      ),
-      ...(["expenses", "salary", "advice"] as const).map((key) =>
-        select(
-          {
-            expenses: "Payment reminders",
-            salary: "Salary reminders",
-            advice: "Educational check-ins",
-          }[key],
-          key,
-          ["yes", "no"],
-          r[key] ? "yes" : "no",
-        ),
-      ),
-    ];
-    note =
-      "Choose what reminders to receive. Delivery also requires notification permission on your installed mobile app.";
   } else if (kind === "preferences") {
     title = "Workspace preferences";
     fields = [
@@ -391,7 +334,14 @@ export function featureForm(
         kind === "cycleBudget"
           ? s.cycleBudgets.find((b) => b.id === id)
           : parent?.children.find((c) => c.id === id);
-    title = kind === "cycleBudget" ? "Cycle budget" : "Category sub-budget";
+    title =
+      kind === "cycleBudget"
+        ? b
+          ? "Edit cycle budget"
+          : "New cycle budget"
+        : b
+          ? "Edit sub-budget"
+          : "New sub-budget";
     fields = [
       f("Budget name", "name"),
       // A saved budget keeps its month and its currency.
@@ -412,11 +362,23 @@ export function featureForm(
         : []),
       // A sub-budget is about its categories; a main budget usually covers them all.
       ...[
-        select("Category mode", "categoryMode", ["all", "selected"]),
-        f("Included categories (comma separated, optional)", "include"),
+        select(
+          "Categories",
+          "categoryMode",
+          ["all", "selected"],
+          kind === "subBudget" ? "selected" : "all",
+        ),
+        // Some also belong to a budget for all, such as one part of a category that is left out.
+        b?.categoryMode === "all" && b.include.length
+          ? categories("Included categories", "include", b.include)
+          : when(
+              "categoryMode",
+              ["selected"],
+              categories("Included categories", "include", b?.include),
+            ),
       ].map((field) => (kind === "subBudget" ? field : extra(field))),
       ...[
-        f("Excluded categories (comma separated, optional)", "exclude"),
+        categories("Excluded categories (optional)", "exclude", b?.exclude),
         ...Array.from({ length: 4 }, (_, i) =>
           n(`Week ${i + 1} allocation (optional)`, `week${i + 1}`),
         ),
@@ -425,8 +387,6 @@ export function featureForm(
     if (b)
       values = {
         ...b,
-        include: typedCategories(b.include),
-        exclude: typedCategories(b.exclude),
         // The page caps a card part that is above a total lowered by an older version.
         ...(b.cardLimit === undefined
           ? {}
@@ -436,10 +396,10 @@ export function featureForm(
           b.weeks.map((value, i) => [`week${i + 1}`, evenWeeks(b) ? "" : value]),
         ),
       };
-    note = say(
-      "Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: {paths}. Sub-budgets must fit their parent and cannot overlap categories.",
-      { paths: listed(categoryOptions.map(categoryName)) },
-    );
+    note =
+      kind === "subBudget"
+        ? "It must fit in the main budget, and no two sub-budgets can share a category. Leave all weeks empty for equal parts."
+        : "Leave all weeks empty for equal parts. Week 4 includes the remaining days.";
   } else if (kind === "personalBudget") {
     const parent = must(
       s.cycleBudgets.find((b) => b.id === context.parentId),
@@ -463,12 +423,13 @@ export function featureForm(
       },
     );
   } else if (kind === "copyCycle") {
-    title = "Copy budget to another cycle";
+    title = "Copy to another cycle";
     fields = [f("Destination cycle month", "key", freeCycleKey(s), "month")];
   } else if (kind === "salaryLink") {
     title = "Assign salary month";
+    const income = s.transactions.find((t) => t.id === id);
     fields = [
-      f("Salary month", "salaryMonth", bahrainDate().slice(0, 7), "month"),
+      f("Salary month", "salaryMonth", income?.salaryMonth || cycleKey(s, income?.date), "month"),
     ];
     note =
       "This labels recorded income without creating another transaction or changing balances.";
@@ -489,14 +450,14 @@ export function featureForm(
     ];
     values = s.warranties.find((w) => w.id === id) || {};
   } else if (kind === "projectReserve") {
-    title = "Project contingency";
+    title = "Contingency";
     fields = [n("Contingency reserve", "reserve", projectFor().reserve)];
   } else if (kind === "projectCategory") {
-    title = "Project category allocation";
+    title = id ? "Edit allocation" : "New project category";
     fields = [f("Category name", "name"), n("Allocated budget", "budget")];
     values = projectFor().categories.find((c) => c.id === id) || {};
   } else if (kind === "projectContract") {
-    title = "Vendor agreement";
+    title = id ? "Edit agreement" : "New agreement";
     fields = [
       f("Agreement name", "name"),
       select(
@@ -517,14 +478,14 @@ export function featureForm(
     ];
     values = projectFor().contracts.find((c) => c.id === id) || {};
   } else if (kind === "projectVariation") {
-    title = "Contract variation";
+    title = "Add variation";
     fields = [
       f("Variation name", "name"),
       n("Change in value (negative for reduction)", "amount"),
       d("Date", "date"),
     ];
   } else if (kind === "projectMilestone") {
-    title = "Scheduled project payment";
+    title = id ? "Edit milestone" : "New milestone";
     fields = [
       f("Milestone name", "name"),
       select(
@@ -547,7 +508,9 @@ export function featureForm(
       projectFor().milestones.find((m) => m.id === context.milestoneId),
       "milestone",
     );
-    title = "Record project payment";
+    if (!s.accounts.length)
+      throw new NeedsAccount("Add an account before recording payments.");
+    title = "Record milestone payment";
     fields = [
       f("Description", "name", m.name),
       account(),
@@ -581,7 +544,7 @@ export function featureForm(
       ),
     ];
   } else if (kind === "projectDocument") {
-    title = "Attach project document";
+    title = "Attach document";
     fields = [
       f("Document name", "name"),
       f("Document file", "file", "", "file"),

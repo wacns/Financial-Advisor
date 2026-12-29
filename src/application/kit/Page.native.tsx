@@ -10,14 +10,18 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "../../platform/safe-area";
 import type { Satisfies } from "../../platform/contracts.ts";
+import { useAppearance } from "../appearance.tsx";
 import { Heading, Label, pageEdge, sidebarFrom } from "../ui.tsx";
 import { bar, space, type } from "../theme.ts";
 import type { PageModule, PageProps } from "./contracts.ts";
 import Glass from "./Glass";
 import { NearEnd, nearEndListeners } from "./growing.ts";
 import { useStill } from "./motion";
+import { keyboardBar } from "./timing.ts";
 import type * as Self from "./Page.native.tsx";
 /** This close to the end of the page, a long list draws its next rows. */
 const near = 1400;
@@ -38,8 +42,9 @@ export default function Page({
     { width } = useWindowDimensions(),
     edge = pageEdge(width),
     still = useStill(),
+    { language } = useAppearance(),
     top = insets.top + bar;
-  const list = useAnimatedRef<Animated.ScrollView>(),
+  const list = useAnimatedRef<KeyboardAwareScrollViewRef>(),
     y = useSharedValue(0),
     told = useSharedValue(0),
     [ends] = useState(nearEndListeners);
@@ -80,8 +85,11 @@ export default function Page({
     }));
   return (
     <View style={styles.page}>
-      <Animated.ScrollView
+      <KeyboardAwareScrollView
         ref={list}
+        // A field low on the page rises above the keyboard, which covers the tabs as well.
+        bottomOffset={64}
+        extraKeyboardSpace={keyboardBar - bottom}
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
@@ -94,14 +102,21 @@ export default function Page({
       >
         <View style={styles.content}>
           <View style={styles.head}>
-            <Animated.View style={[styles.large, large]}>
+            <Animated.View
+              // Pulled down, the title grows from where its words begin.
+              style={[
+                styles.large,
+                { transformOrigin: language === "ar" ? "right center" : "left center" },
+                large,
+              ]}
+            >
               <Heading level={1}>{title}</Heading>
             </Animated.View>
             {accessory}
           </View>
           <NearEnd value={ends.listen}>{children}</NearEnd>
         </View>
-      </Animated.ScrollView>
+      </KeyboardAwareScrollView>
       <View style={[styles.bar, { height: top, paddingTop: insets.top }]} pointerEvents="box-none">
         <Animated.View style={[styles.fill, surface]} pointerEvents="none">
           <Glass edge="bottom" />
@@ -131,7 +146,7 @@ const styles = StyleSheet.create({
   fill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   content: { width: "100%", maxWidth: 1160, alignSelf: "center", gap: space.xxl },
   head: { gap: space.xs },
-  large: { transformOrigin: "left center", paddingTop: space.xxs },
+  large: { paddingTop: space.xxs },
   bar: { position: "absolute", top: 0, right: 0, left: 0 },
   row: { height: bar, flexDirection: "row", alignItems: "center", gap: space.xs },
   side: { flexDirection: "row", alignItems: "center", flexGrow: 1, flexBasis: 0, minWidth: 0 },

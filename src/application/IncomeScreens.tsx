@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useAppearance } from "./appearance.tsx";
 import { Body, Button, Columns, Empty, Hero, Muted, Section } from "./ui.tsx";
 import ListRow from "./ListRow.tsx";
-import MonthPicker, { monthName } from "./MonthPicker.tsx";
+import { monthName } from "./MonthPicker.tsx";
 import { useGrowing } from "./kit/growing.ts";
 import type { MenuItem } from "./kit/contracts.ts";
 import type { IconName } from "./kit/iconNames.ts";
@@ -161,14 +161,14 @@ export function Salary({
   workspace: w,
   open,
   month,
-}: Pick<ScreenProps, "workspace" | "open" | "month">) {
+  setMonth,
+}: Pick<ScreenProps, "workspace" | "open" | "month" | "setMonth">) {
   const { colors } = useAppearance(),
     { state } = w,
-    today = bahrainDate(),
-    [selected, setSelected] = useState(month);
+    today = bahrainDate();
   const { months, without } = useMemo(() => salaryMonths(state), [state]),
-    chosen = months.find((one) => one.month === selected),
-    history = months.filter((one) => one.month !== selected),
+    chosen = months.find((one) => one.month === month),
+    history = months.filter((one) => one.month !== month),
     shown = useGrowing(without.length, 12),
     schedules = state.recurring
       .filter((r) => r.type === "income" && r.isSalary)
@@ -179,9 +179,8 @@ export function Salary({
     next = schedules.find((r) => !r.paused);
   const accountName = (id: string) =>
       asTyped(state.accounts.find((account) => account.id === id)?.name ?? ""),
-    record = (r: Recurring) => open("record", r.id, { draft: { salaryMonth: selected } }),
-    assign = (t: Transaction) =>
-      open("salaryLink", t.id, { draft: { salaryMonth: t.salaryMonth || t.date.slice(0, 7) } });
+    record = (r: Recurring) => open("record", r.id),
+    assign = (t: Transaction) => open("salaryLink", t.id);
   const received = (t: Transaction, says: string, onPress: () => void, menu: MenuItem[]) => (
     <ListRow
       key={t.id}
@@ -199,9 +198,8 @@ export function Salary({
   );
   return (
     <Body>
-      <MonthPicker month={selected} setMonth={setSelected} />
       <Hero
-        label={say("Received for {month}", { month: monthName(selected) })}
+        label={say("Received for {month}", { month: monthName(month) })}
         value={money(chosen?.sum ?? 0)}
         facts={
           next
@@ -223,7 +221,7 @@ export function Salary({
                 label="Record other income"
                 onPress={() =>
                   open("transaction", null, {
-                    draft: { type: "income", category: "Income", salaryMonth: selected },
+                    draft: { type: "income", category: "Income", salaryMonth: month },
                   })
                 }
               >
@@ -336,7 +334,7 @@ export function Salary({
                     title={monthName(one.month)}
                     value={money(one.sum)}
                     chevron
-                    onPress={() => setSelected(one.month)}
+                    onPress={() => setMonth(one.month)}
                   />
                 ))}
               </Section>

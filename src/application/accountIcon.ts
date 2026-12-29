@@ -10,6 +10,11 @@ const saved: Record<string, IconName> = {
   "⌂": "overview",
   "✦": "star",
 };
+/** What each saved character looks like, given what the automatic one comes to. */
+export const savedIcons = (automatic: IconName): Record<string, IconName> => ({
+  ...saved,
+  "▣": automatic,
+});
 /** The icon someone chose for an account, or the one that suits its type. */
 export function accountIcon(account: Pick<Account, "icon" | "type">): IconName {
   const chosen = account.icon ? saved[account.icon] : undefined;

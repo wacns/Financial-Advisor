@@ -1,15 +1,15 @@
 import { upcomingCommitments } from "./domain/commitments.ts";
-import { cycleRange } from "./domain/cycles.ts";
+import { cycleKey } from "./domain/cycles.ts";
 import { accountCurrency, convert } from "./domain/model.ts";
 import { receivedAmount, staleReceived } from "./domain/ledger.ts";
-import { frequencies, nextOccurrence } from "./domain/schedules.ts";
+import { frequencies, nextOccurrence, repaymentDue, scheduledAmount } from "./domain/schedules.ts";
 import { addTransaction, addTransfer } from "./finance.ts";
 import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
 import { checkedLater, isOneOf, must } from "./guards.ts";
 import { say, unmarked } from "./sentences.ts";
 import type { TransactionInput } from "./domain/ledger.ts";
 import type { Debt, Project, Recurring, Workspace } from "./domain/types.ts";
-export { everyFew, frequencies, nextOccurrence } from "./domain/schedules.ts";
+export { everyFew, frequencies, nextOccurrence, repaymentDue, scheduledAmount } from "./domain/schedules.ts";
 
 export function normalizePlanning<
   T extends { recurring?: unknown[]; debts?: unknown[]; projects?: unknown[] },
@@ -67,7 +67,10 @@ export function saveRecurring(
   )
     throw Error("Choose different accounts for the recurring transfer.");
   const nextDue = validDate(data.nextDue);
-  const changedDate = old?.nextDue !== nextDue;
+  // A weekly schedule keeps no day of the month, so one that becomes monthly begins at its next date.
+  const changedDate =
+    old?.nextDue !== nextDue ||
+    (old.frequency !== data.frequency && ["daily", "weekly"].includes(old.frequency));
   const transfer = data.type === "transfer";
   const record = checkedLater<Recurring>({
     id,
@@ -109,6 +112,7 @@ export function saveRecurring(
       loanInstallment: true,
       interest: old.interest || 0,
       received: record.amount,
+      ...(old.repaid ? { repaid: true } : {}),
     });
   }
   const index = state.recurring.findIndex((r) => r.id === id);
@@ -116,6 +120,7 @@ export function saveRecurring(
   else state.recurring[index] = record;
   return record;
 }
+export const loanRepaid = "This loan is already repaid. Pause or delete its schedule.";
 /** Values the "record payment" form submits for a schedule occurrence. */
 export type OccurrenceInput = {
   scheduledFor?: unknown;
@@ -160,7 +165,8 @@ export function recordRecurring(
       source.currency !== loan.currency
     )
       throw Error("Loan installments require accounts in the same currency.");
-    if (toFils(data.amount) > toFils(Math.max(0, -loan.balance)))
+    if (loan.balance >= 0) throw Error(loanRepaid);
+    if (toFils(data.amount) > toFils(-loan.balance))
       throw Error("Principal exceeds the remaining loan balance.");
   }
   (schedule.type === "transfer" ? addTransfer : addTransaction)(state, {
@@ -180,7 +186,7 @@ export function recordRecurring(
         : undefined,
     salaryMonth:
       data.salaryMonth ||
-      (schedule.isSalary ? schedule.nextDue.slice(0, 7) : undefined),
+      (schedule.isSalary ? cycleKey(state, schedule.nextDue) : undefined),
     id: transactionId,
     name: schedule.name,
     type: schedule.type,
@@ -209,6 +215,9 @@ export function recordRecurring(
       scheduledFor: schedule.nextDue,
     });
   schedule.nextDue = next;
+  // The last installment ends its schedule, until the loan owes money again.
+  if (schedule.loanInstallment && !scheduledAmount(state, schedule))
+    Object.assign(schedule, { paused: true, repaid: true });
 }
 /** Values the debt form submits. */
 export type DebtInput = { [K in keyof Debt]?: unknown };
@@ -303,7 +312,8 @@ export function saveProject(
   data: ProjectFormInput,
   id: string = crypto.randomUUID(),
 ): Project {
-  const old = state.projects.find((p) => p.id === id);
+  const old = state.projects.find((p) => p.id === id),
+    startsOn = data.startDate ?? (old ? old.startDate : bahrainDate());
   const record = checkedLater<Project>({
     id,
     name: name(data.name),
@@ -319,7 +329,8 @@ export function saveProject(
     contracts: old?.contracts || [],
     milestones: old?.milestones || [],
     documents: old?.documents || [],
-    startDate: data.startDate || old?.startDate || bahrainDate(),
+    // A date someone took out stays out.
+    startDate: startsOn ? validDate(startsOn) : "",
   });
   const index = state.projects.findIndex((p) => p.id === id);
   if (index < 0) state.projects.push(record);
@@ -352,21 +363,16 @@ export function upcomingPayments(state: Workspace) {
     ...upcomingCommitments(state),
     ...state.recurring
       .filter((r) => !r.paused)
-      .map((r) => ({ ...r, kind: "recurring" as const })),
+      .map((r) => ({ ...r, amount: scheduledAmount(state, r), kind: "recurring" as const }))
+      // A loan that was repaid in another way has nothing due.
+      .filter((r) => r.amount > 0),
     ...state.debts
       .filter((d) => d.balance > 0)
       .map((d) => ({
         ...d,
-        amount: d.installment,
+        amount: repaymentDue(d),
         type: d.direction === "lent" ? ("income" as const) : ("expense" as const),
         kind: "debt" as const,
       })),
   ].sort((a, b) => a.nextDue.localeCompare(b.nextDue));
-}
-/** The next payments that are due inside a reporting cycle, which can start on any day. */
-export function paymentsDueInCycle(state: Workspace, month: string) {
-  const { from, until } = cycleRange(state, month);
-  return upcomingPayments(state).filter(
-    (row) => row.nextDue >= from && row.nextDue < until,
-  );
 }

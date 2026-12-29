@@ -8,6 +8,7 @@ import {
   Columns,
   Empty,
   Facts,
+  Heading,
   Hero,
   Label,
   Muted,
@@ -30,13 +31,17 @@ import SheetBar from "./SheetBar.tsx";
 import { useGrowing } from "./kit/growing.ts";
 import { AccountChoices } from "./AccountChoices.tsx";
 import { TransactionList } from "./TransactionList.tsx";
+import { accountNames } from "./accountNames.ts";
+import { monthName } from "./MonthPicker.tsx";
+import { accountInUse } from "../domain/commands.ts";
 import { paymentForm, planIcon } from "./planKinds.ts";
 import { accountIcon, categoryIcon } from "./accountIcon.ts";
 import { totalBalance, summary, monthTransactions } from "../finance.ts";
-import { formatMoney as money, formatDate, toFils } from "../locale.ts";
+import { bahrainDate, formatMoney as money, formatDate, toFils } from "../locale.ts";
 import { asTyped, categoryName, fixed, numeral, say } from "../sentences.ts";
-import { paymentsDueInCycle, upcomingPayments, dueStatus } from "../planning.ts";
-import { budgetHealth, shiftMonth } from "../reports.ts";
+import { upcomingPayments, dueStatus } from "../planning.ts";
+import { budgetHealth, plannedInCycle, shiftMonth } from "../reports.ts";
+import { costOf, difference, fullDate, total } from "./plans.ts";
 import { transactionCSV } from "./workspace.ts";
 import { exportFile } from "../platform/runtime";
 import { accountDetails, basicBudgetStats } from "../domain/reports.ts";
@@ -44,13 +49,26 @@ import { filterTransactions, transactionGroups } from "../domain/organizing.ts";
 import { recordValue } from "../domain/model.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import { errorMessage } from "../guards.ts";
-import { savedColor, space } from "./theme.ts";
+import { savedColor, space, type } from "./theme.ts";
 import type { TransactionFilter } from "../domain/organizing.ts";
 import type { Account, Budget, Goal, Workspace } from "../domain/types.ts";
+/** The page names the month, so a day needs its year only when it is not of this one. */
 const longDate = (date: string) =>
-  formatDate(date, { day: "numeric", month: "long", year: "numeric" });
-const fullDate = (date: string) =>
-  formatDate(date, { day: "2-digit", month: "short", year: "numeric" });
+  formatDate(date, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(date.slice(0, 4) === bahrainDate().slice(0, 4) ? {} : { year: "numeric" }),
+  });
+/** The day above its transactions: smaller than a section, as there is one for every day. */
+function DayHeading({ children }: { children: string }) {
+  const { colors } = useAppearance();
+  return (
+    <Heading level={3} style={[type.subhead, { fontWeight: "600", color: colors.muted }]}>
+      {children}
+    </Heading>
+  );
+}
 const percent = (value: number) => say("{percent}%", { percent: Math.round(value) });
 /** The form that records the next payment of a plan, by the list the plan is in. */
 export function Overview({
@@ -65,10 +83,13 @@ export function Overview({
     upcoming = upcomingPayments(state);
   const prior = summary(state, shiftMonth(month, -1)).expenses,
     change = prior ? Math.round(((totals.expenses - prior) / prior) * 100) : null;
-  const planned =
-    paymentsDueInCycle(state, month)
-      .filter((row) => row.type === "expense")
-      .reduce((sum, row) => sum + toFils(recordValue(state, row)), 0) / 1000;
+  const { late, due } = plannedInCycle(state, month),
+    today = bahrainDate(),
+    planned = total([...late, ...due].map((row) => costOf(state, row))),
+    overdue = total(
+      [...late, ...due.filter((row) => row.date < today)].map((row) => costOf(state, row)),
+    );
+  const detail = useDetail(state.accounts);
   const net = (toFils(totals.income) - toFils(totals.expenses)) / 1000,
     recent = monthTransactions(state, month).slice(0, 6);
   if (!state.accounts.length)
@@ -91,7 +112,7 @@ export function Overview({
           label="Total balance"
           value={money(totalBalance(state))}
           testID="balance"
-          note="Across included tracked accounts"
+          note={counted(state)}
           facts={[
             { label: "Money in", value: money(totals.income) },
             { label: "Money out", value: money(totals.expenses) },
@@ -145,11 +166,11 @@ export function Overview({
               title="Left after spending"
               subtitle={
                 change === null
-                  ? "No spending baseline in the previous month."
+                  ? "Nothing was spent last month"
                   : say(
                       change <= 0
-                        ? "{percent}% less spending than the previous month."
-                        : "{percent}% more spending than the previous month.",
+                        ? "{percent}% less spent than last month"
+                        : "{percent}% more spent than last month",
                       { percent: Math.abs(change) },
                     )
               }
@@ -182,7 +203,11 @@ export function Overview({
               <ListRow
                 icon="bills"
                 title="Still to pay"
-                subtitle="Next scheduled payments this month"
+                subtitle={
+                  overdue
+                    ? say("Including {amount} overdue", { amount: money(overdue) })
+                    : "Bills due this month"
+                }
                 value={money(planned)}
                 chevron
                 onPress={() => w.navigate("bills")}
@@ -254,12 +279,15 @@ export function Overview({
                 title={asTyped(a.name)}
                 value={money(a.balance, a.currency || "BHD")}
                 tone={a.balance < 0 ? "danger" : undefined}
-                onPress={() => w.navigate("accounts")}
+                onPress={() => detail.show(a.id)}
               />
             ))}
           </Section>
         </Body>
       </Columns>
+      {detail.record ? (
+        <AccountSheet workspace={w} account={detail.record} open={open} sheet={detail} />
+      ) : null}
     </Body>
   );
 }
@@ -308,7 +336,7 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
         <Hero
           label="Total balance"
           value={money(totalBalance(state))}
-          note="Across included tracked accounts"
+          note={counted(state)}
         />
       </View>
       {accountGroups.map(({ title, has }) => {
@@ -357,28 +385,34 @@ export function Accounts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
       </Muted>
       {detail.record ? (
         <AccountSheet
-          state={state}
+          workspace={w}
           account={detail.record}
           open={open}
-          sheet={{ open: detail.open, onClose: detail.close, onClosed: detail.closed }}
+          sheet={detail}
         />
       ) : null}
     </Body>
   );
 }
-type SheetState = { open: boolean; onClose: () => void; onClosed: () => void };
+/** Which accounts a total is about, as some can be left out of it. */
+function counted({ accounts }: Workspace) {
+  const some = accounts.filter((a) => a.includeInTotal !== false).length;
+  return some === accounts.length
+    ? "In all your accounts"
+    : say("In {some} of {all} accounts", { some, all: accounts.length });
+}
 function AccountSheet({
-  state,
+  workspace: w,
   account: a,
   open,
-  sheet,
-}: {
-  state: Workspace;
+  sheet: { open: shown, close, closed },
+}: Pick<ScreenProps, "workspace" | "open"> & {
   account: Account;
-  open: ScreenProps["open"];
-  sheet: SheetState;
+  sheet: Pick<ReturnType<typeof useDetail>, "open" | "close" | "closed">;
 }) {
   const { colors, t } = useAppearance(),
+    { state } = w,
+    used = accountInUse(state, a.id),
     d = accountDetails(a),
     own = state.transactions
       .filter((t) => t.accountId === a.id || t.toAccountId === a.id)
@@ -390,7 +424,9 @@ function AccountSheet({
     original = a.loanOriginal ?? 0;
   return (
     <Detail
-      {...sheet}
+      open={shown}
+      onClose={close}
+      onClosed={closed}
       title={asTyped(a.name)}
       icon={accountIcon(a)}
       color={savedColor(a.color, colors)}
@@ -456,7 +492,6 @@ function AccountSheet({
         ],
         ["Reward points", (a.rewardRate ?? 0) > 0 && numeral(fixed(points, 3))],
         ["Points per unit spent", (a.rewardRate ?? 0) > 0 && numeral(a.rewardRate ?? 0)],
-        ["Transactions", numeral(own.length)],
       ].flatMap(([label, value]): [string, string][] =>
         label && value ? [[String(label), String(value)]] : [],
       )}
@@ -468,14 +503,37 @@ function AccountSheet({
           icon: "reconcile",
           onPress: () => open("reconcile", a.id),
         },
-        {
-          id: "delete",
-          label: "Delete account",
-          icon: "delete",
-          danger: true,
-          onPress: () => open("deleteAccount", a.id),
-        },
+        ...(own.length > 5
+          ? [
+              {
+                id: "all",
+                label: say("All {count} transactions", { count: own.length }),
+                icon: "transactions" as const,
+                onPress: () => {
+                  close();
+                  useView.change({ ...everything, accounts: [a.id], allDates: true });
+                  w.navigate("transactions");
+                },
+              },
+            ]
+          : []),
+        ...(used
+          ? []
+          : [
+              {
+                id: "delete",
+                label: "Delete account",
+                icon: "delete" as const,
+                danger: true,
+                onPress: () => open("deleteAccount", a.id),
+              },
+            ]),
       ]}
+      footer={
+        used
+          ? "It has records, so it cannot be deleted. Edit the account to leave it out of your total."
+          : undefined
+      }
     >
       {own.length ? (
         <TransactionList
@@ -513,7 +571,8 @@ export function Transactions({
 }: Pick<ScreenProps, "workspace" | "month" | "open">) {
   const { t } = useAppearance(),
     { state } = w;
-  const [view, setView] = useView(),
+  const named = accountNames(state.accounts),
+    [view, setView] = useView(),
     { search, type, filters, allDates } = view,
     // An account that was deleted in the meantime no longer filters anything.
     accounts = React.useMemo(
@@ -614,12 +673,19 @@ export function Transactions({
               ...(accounts.length > 1
                 ? [{ value: "several", label: say("{count} accounts", { count: accounts.length }) }]
                 : []),
-              ...state.accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
+              ...state.accounts.map((a) => ({ value: a.id, label: named(a) })),
             ]}
           />
-          <PressChip toggles active={allDates} onPress={() => setView({ allDates: !allDates })}>
-            All dates
-          </PressChip>
+          <ChoiceChip
+            label="Dates"
+            value={allDates ? "every" : "month"}
+            all="month"
+            onChange={(dates) => setView({ allDates: dates === "every" })}
+            options={[
+              { value: "month", label: monthName(month) },
+              { value: "every", label: "All dates" },
+            ]}
+          />
           <PressChip
             icon="filter"
             active={extra > 0}
@@ -639,7 +705,7 @@ export function Transactions({
       {groups.map((group) => (
         <TransactionList
           key={group.date}
-          title={group.date === "Pinned" ? "Pinned" : longDate(group.date)}
+          title={<DayHeading>{group.date === "Pinned" ? "Pinned" : longDate(group.date)}</DayHeading>}
           dated={group.date === "Pinned"}
           state={state}
           transactions={group.transactions}
@@ -837,9 +903,7 @@ export function Budgets({
                   spent: money(stats.spent),
                   limit: money(stats.limit),
                 })}
-                value={money(Math.abs(stats.remaining))}
-                note={stats.remaining < 0 ? "over" : "left"}
-                tone={stats.remaining < 0 ? "danger" : undefined}
+                {...difference(stats.remaining)}
                 after={<Progress label={categoryName(b.category)} value={used} />}
                 chevron
                 onPress={() => detail.show(b.id)}
@@ -874,7 +938,7 @@ function BudgetSheet({
   month: string;
   used: number;
   open: ScreenProps["open"];
-  sheet: SheetState;
+  sheet: { open: boolean; onClose: () => void; onClosed: () => void };
 }) {
   const stats = basicBudgetStats(state, b, month),
     spent = monthTransactions(state, month).filter(
@@ -887,7 +951,7 @@ function BudgetSheet({
       {...sheet}
       title={categoryName(b.category)}
       icon={categoryIcon(b.category, state.settings.categoryStyles) ?? "budgets"}
-      value={money(stats.remaining)}
+      value={money(Math.abs(stats.remaining))}
       subtitle={stats.remaining < 0 ? "Over this budget" : "Left in this budget"}
       progress={<Progress label={categoryName(b.category)} value={used} />}
       facts={[
@@ -895,10 +959,16 @@ function BudgetSheet({
         ["Limit", money(stats.limit)],
         ["Used", percent(used)],
         ["Repeats", b.period === "Yearly" ? "Yearly" : "Monthly"],
-        ["Days left", String(stats.daysLeft)],
-        ["Per day until then", stats.daysLeft ? money(stats.dailyAllowance) : ""],
+        ["Days left", numeral(stats.daysLeft)],
+        ["Per day until then", stats.daysLeft && stats.remaining > 0 ? money(stats.dailyAllowance) : ""],
       ]}
       actions={[
+        {
+          id: "edit",
+          label: "Change limit",
+          icon: "edit",
+          onPress: () => open("budget", b.id),
+        },
         {
           id: "delete",
           label: "Delete budget",

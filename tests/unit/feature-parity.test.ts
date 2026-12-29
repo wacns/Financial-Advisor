@@ -20,7 +20,8 @@ import {
   parseBackup,
   importCSV,
 } from "../../src/domain/imports.ts";
-import { projectTotals, milestonePaid } from "../../src/domain/projects.ts";
+import { milestonePaid } from "../../src/domain/milestones.ts";
+import { projectTotals } from "../../src/domain/projects.ts";
 import { reportRange, reportData } from "../../src/domain/reports.ts";
 import { parseReceipt } from "../../src/domain/receipt.ts";
 import { entryForm } from "../../src/application/forms.ts";
@@ -316,13 +317,17 @@ test("full backup round-trips attachments and nested project/cycle data and reje
   corrupt.goals = partial<Goal[]>([{ id: "g", name: "Invalid", target: -1, saved: 0 }]);
   assert.throws(() => parseBackup(JSON.stringify(corrupt)));
 });
-test("CSV imports quoted commas and duplicate rows atomically and rejects malformed dates", () => {
-  const content =
-    'date,type,amount,category,name\n2026-10-15,expense,10.001,Other,"Food, local"\n2026-10-15,expense,10.001,Other,"Food, local"';
+test("CSV imports quoted commas atomically, keeps equal rows, and adds nothing the second time", () => {
+  const row = '2026-10-15,expense,10.001,Other,"Food, local"',
+    content = `date,type,amount,category,name\n${row}\n${row}`;
+  // Two bus rides on one day are two payments.
   const imported = importCSV(base(), content, "bank");
-  assert.equal(imported.added, 1);
-  assert.equal(imported.skipped, 1);
-  assert.equal(imported.state.accounts[0]?.balance, 989.999);
+  assert.deepEqual([imported.added, imported.skipped], [2, 0]);
+  assert.equal(imported.state.accounts[0]?.balance, 979.998);
+  const again = importCSV(imported.state, content, "bank");
+  assert.deepEqual([again.added, again.skipped], [0, 2]);
+  // A third one is new, whichever row it is.
+  assert.equal(importCSV(imported.state, `${content}\n${row}`, "bank").added, 1);
   const s = base(),
     snapshot = JSON.stringify(s);
   assert.throws(() =>

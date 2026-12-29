@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useAppearance } from "./appearance.tsx";
 import { must } from "../guards.ts";
-import { choicesOf, typingProblem } from "./fieldOptions.ts";
+import { choicesOf, typedText, typingProblem } from "./fieldOptions.ts";
 import { radius } from "./theme.ts";
 import type { FieldModule, FieldProps } from "./fieldTypes.ts";
 import type { Satisfies } from "../platform/contracts.ts";
@@ -137,7 +137,7 @@ export default function Field({
           type={type === "number" ? "text" : type}
           inputMode={type === "number" ? "decimal" : undefined}
           placeholder={bare ? label : undefined}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(typedText(type, e.target.value, String(value ?? "")))}
           onBlur={({ target }) => afterPress(() => setLeft(target.value))}
           onKeyDown={(e) => {
             // An input method uses Enter to choose a word.

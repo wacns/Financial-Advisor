@@ -139,6 +139,7 @@ const TransactionRow = React.memo(function TransactionRow({
               label: "Delete",
               icon: "delete",
               danger: true,
+              leaves: true,
               onSwipe: () => open("deleteTransaction", t.id),
             }
           : undefined
@@ -164,7 +165,7 @@ export function TransactionList({
   /** Without it the list is read-only. */
   open?: OpenForm;
   onPin?: (id: string) => void;
-  title?: string;
+  title?: React.ReactNode;
   action?: React.ReactNode;
   dated?: boolean;
   brief?: boolean;

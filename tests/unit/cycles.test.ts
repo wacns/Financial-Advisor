@@ -4,7 +4,7 @@ import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import { cycleBudgetIn, cycleKey, cycleRange, freeCycleKey } from "../../src/domain/cycles.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
-import { paymentsDueInCycle } from "../../src/planning.ts";
+import { plannedInCycle } from "../../src/reports.ts";
 import { blankState } from "../../src/finance.ts";
 
 const base = (cycleStartDay = 1) => {
@@ -65,11 +65,23 @@ test("the payments of a cycle are the ones due inside its days", () => {
   add("debt", { name: "Car", balance: 50, installment: 5, nextDue: "2027-01-05" });
   add("subscription", { name: "Music", amount: 3, firstDue: "2027-01-10" });
   add("installment", { name: "Phone", total: 30, count: 3, firstDue: "2027-02-01" });
-  const names = (month: string) => paymentsDueInCycle(s, month).map((row) => row.name);
-  assert.deepEqual(names("2027-01"), ["2026-12-25", "Pay", "Car", "Music", "2027-01-24"]);
-  assert.deepEqual(names("2026-12"), ["2026-12-24"]);
-  assert.deepEqual(names("2027-02"), ["2027-01-25", "Phone"]);
-  assert.equal(paymentsDueInCycle(s, "2027-01")[1]?.type, "income");
+  // Far from every date, so that nothing counts as late.
+  const names = (month: string, today = "2026-01-01") =>
+    plannedInCycle(s, month, today).due.map((row) => `${row.date.slice(5)} ${row.name}`);
+  assert.deepEqual(names("2026-12"), ["12-24 2026-12-24"]);
+  assert.deepEqual(names("2027-01"), [
+    "12-25 2026-12-25",
+    "12-27 Pay",
+    "01-05 Car",
+    "01-10 Music",
+    // The next one of December's is in the same cycle as the first of January's.
+    "01-24 2026-12-24",
+    "01-24 2027-01-24",
+  ]);
   s.settings.cycleStartDay = 1;
-  assert.deepEqual(names("2026-12"), ["2026-12-24", "2026-12-25", "Pay"]);
+  assert.deepEqual(names("2026-12"), ["12-24 2026-12-24", "12-25 2026-12-25", "12-27 Pay"]);
+  // What was missed before the cycle still has to be paid in it, once.
+  const { late } = plannedInCycle(s, "2027-01", "2027-01-03");
+  assert.deepEqual(late.map((row) => row.name), ["2026-12-24", "2026-12-25", "Pay"]);
+  assert.deepEqual(plannedInCycle(s, "2027-02", "2027-01-03").late, []);
 });

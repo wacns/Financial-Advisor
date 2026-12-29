@@ -4,6 +4,7 @@ import { Section } from "./ui.tsx";
 import EntryModal from "./EntryModal.tsx";
 import SettingRow, { ChoiceRow, SwitchRow } from "./SettingRow.tsx";
 import { useAppearance } from "./appearance.tsx";
+import { accountNames } from "./accountNames.ts";
 import { currencyNames } from "./currencyNames.ts";
 import type { FormSpec } from "./enhancementForms.ts";
 import { currencyCodes } from "../domain/model.ts";
@@ -89,7 +90,7 @@ export function MoneySettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
         footer="Amounts use three decimal places. Dates follow Asia/Bahrain, including when you travel."
       >
         <ChoiceRow
-          icon="currency"
+          icon="wallet"
           title="Reporting currency"
           value={settings.base}
           options={currencyCodes.map((code) => ({
@@ -99,7 +100,7 @@ export function MoneySettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
           onChange={(base) => void keep(w, "preferences", { ...preferencesOf(w), base })}
         />
         <SettingRow
-          icon="data"
+          icon="currency"
           title="Exchange rates"
           value={settings.ratesAsOf ? formatDate(settings.ratesAsOf) : undefined}
           opens
@@ -107,12 +108,12 @@ export function MoneySettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
         />
         {accounts.length > 1 ? (
           <ChoiceRow
-            icon="wallet"
+            icon="accounts"
             title="Default account"
             value={settings.defaultAccountId ?? ""}
             options={[
               { value: "", label: "First available account" },
-              ...accounts.map((a) => ({ value: a.id, label: asTyped(a.name) })),
+              ...accounts.map((a) => ({ value: a.id, label: accountNames(accounts)(a) })),
             ]}
             onChange={(accountId) => void keep(w, "defaultAccount", { accountId })}
           />

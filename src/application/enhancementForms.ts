@@ -6,6 +6,7 @@ import { accountCurrency, convert } from "../domain/model.ts";
 import { bahrainDate } from "../locale.ts";
 import { field as read, must } from "../guards.ts";
 import { fullDate } from "./plans.ts";
+import { accountNames } from "./accountNames.ts";
 import type { Account, CurrencyCode, Workspace } from "../domain/types.ts";
 /** A choice in a select field: a plain value, or a value with its own label. */
 export type FieldOption = string | { value: string; label: string };
@@ -24,6 +25,11 @@ export type FormField = {
   currency?: string;
   /** The amount to suggest for each account, by its id, in the currency of that account. */
   perAccount?: Readonly<Record<string, number>>;
+  /**
+   * For the part of the amount that pays something off: at most how much, and what one unit of each
+   * account's currency is worth in the currency of this field.
+   */
+  share?: { most: number; rate: Readonly<Record<string, number>> };
 };
 /** Everything the entry modal needs to show and submit a form. */
 export type FormSpec = {
@@ -75,6 +81,27 @@ const select = (
     options,
   );
 };
+/** What a screen reader calls each color and icon, as only their looks are on screen. */
+const colorNames: Record<(typeof accountColors)[number], string> = {
+  "#214b39": "Green",
+  "#23566d": "Blue",
+  "#694568": "Purple",
+  "#9b563b": "Orange",
+  "#54613a": "Olive",
+  "#514c83": "Indigo",
+};
+const iconLabels: Record<(typeof accountIcons)[number], string> = {
+  "▣": "Automatic",
+  "▰": "Card",
+  "◆": "Bank",
+  "◈": "Growth",
+  "●": "Banknotes",
+  "♧": "Savings",
+  "⌂": "House",
+  "✦": "Star",
+};
+const colorChoices = accountColors.map((value) => ({ value, label: colorNames[value] })),
+  iconChoices = accountIcons.map((value) => ({ value, label: iconLabels[value] }));
 export const extra = (field: FormField): FormField => ({ ...field, extra: true });
 export const when = (
   name: string,
@@ -122,8 +149,8 @@ export function fitAccountType(
 }
 export function accountAppearanceFields(): FormField[] {
   return [
-    select("Account color", "color", accountColors),
-    select("Account icon", "icon", accountIcons),
+    { ...select("Account color", "color", colorChoices), type: "color" },
+    { ...select("Account icon", "icon", iconChoices), type: "icon" },
     select("Include in total balance", "includeInTotal", ["yes", "no"], "yes"),
     n("Reward points per currency unit (optional)", "rewardRate", 0),
   ];
@@ -155,10 +182,8 @@ export function enhancementForm(
     values: object = {},
     note = "";
   const submitLabel = "Save";
-  const accounts = s.accounts.map((a) => ({
-    value: a.id,
-    label: `${a.name} · ${a.currency}`,
-  }));
+  const named = accountNames(s.accounts, true),
+    accounts = s.accounts.map((a) => ({ value: a.id, label: named(a) }));
   if (["payee", "tag"].includes(kind)) {
     const row =
       kind === "payee"
@@ -188,7 +213,10 @@ export function enhancementForm(
             ),
             extra(f("Contact note (optional)", "note")),
           ]
-        : [f("Tag name", "name"), select("Tag color", "color", accountColors)];
+        : [
+            f("Tag name", "name"),
+            { ...select("Tag color", "color", colorChoices), type: "color" },
+          ];
     if (row) values = { ...row };
     if (kind === "tag")
       note =

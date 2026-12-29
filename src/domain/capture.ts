@@ -39,14 +39,17 @@ export function parseTransactionText(
     const [payment = ""] = text.split(
       /\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i,
     );
-    const codes = currencyCodes.join("|"),
+    // Most banks in Bahrain write BD, or د.ب in Arabic.
+    const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
       pattern = new RegExp(
-        `\\b(${codes})\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)(?![0-9.])|([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
+        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)(?![0-9.])|([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
         "giu",
       );
     const matches = [...payment.matchAll(pattern)],
       amounts = matches.map((match) => ({
-        currency: (match[1] || match[4] || defaultCurrency).toUpperCase(),
+        currency: (match[1] || match[4] || defaultCurrency)
+          .toUpperCase()
+          .replace(/^(BD|د\.ب)$/, "BHD"),
         // One side of the alternation always matched.
         value: must(match[2] || match[3], "amount").replaceAll(",", ""),
       }));

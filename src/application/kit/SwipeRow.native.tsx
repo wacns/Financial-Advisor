@@ -1,8 +1,10 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
   interpolate,
   Extrapolation,
+  measure,
+  useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -18,6 +20,7 @@ import { Label } from "../ui.tsx";
 import { space, type } from "../theme.ts";
 import type { SwipeAction, SwipeModule, SwipeProps } from "./contracts.ts";
 import Icon from "./Icon";
+import { coast, easeOut, thrown } from "./easing.native.ts";
 import { useStill } from "./motion";
 import { spring, time } from "./timing.ts";
 import type * as Self from "./SwipeRow.native.tsx";
@@ -54,26 +57,52 @@ function Behind({ action, x, side }: { action: SwipeAction; x: SharedValue<numbe
   );
 }
 /**
- * A row that can be pulled aside. It follows the finger, ticks once when letting go would act, and
- * always slides back: the list itself shows what changed.
+ * A row that can be pulled aside. It follows the finger and ticks once when letting go would act.
+ * Then it slides back, or, when its record is about to go, leaves and lets the others close up.
  */
 export default function SwipeRow({ leading, trailing, children }: SwipeProps) {
   const { colors, language } = useAppearance(),
     { width } = useWindowDimensions(),
     still = useStill(),
     x = useSharedValue(0),
+    held = useSharedValue(0),
     caught = useSharedValue(false);
   // Arabic lines start on the right, so its leading action is pulled out to the left.
   const [right, left] = language === "ar" ? [trailing, leading] : [leading, trailing];
   const act = (side: number) => (side > 0 ? right : left)?.onSwipe();
+  const box = useAnimatedRef<Animated.View>(),
+    tall = useSharedValue(0),
+    closing = useSharedValue(0),
+    // A long list has many rows, so what is behind one is only made once it is touched.
+    [touched, setTouched] = useState(false),
+    returning = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(returning.current), []);
+  const actGone = (side: number) => {
+    act(side);
+    // A record that could not be deleted has its row back.
+    returning.current = setTimeout(() => {
+      closing.set(0);
+      x.set(0);
+    }, 1200);
+  };
+  const leavesRight = Boolean(right?.leaves) && !still,
+    leavesLeft = Boolean(left?.leaves) && !still;
   const hasRight = Boolean(right),
     hasLeft = Boolean(left);
   const pull = usePanGesture({
     enabled: hasRight || hasLeft,
     activeOffsetX: [-16, 16],
     failOffsetY: [-10, 10],
+    onBegin: () => {
+      if (!touched) scheduleOnRN(setTouched, true);
+    },
+    // A row that is still sliding back can be caught, and goes on from there.
+    onActivate: (event) => {
+      held.set(x.get() - event.translationX);
+      tall.set(measure(box)?.height ?? 0);
+    },
     onUpdate: (event) => {
-      const wanted = event.translationX,
+      const wanted = held.get() + event.translationX,
         free = wanted > 0 ? hasRight : hasLeft;
       // Without an action on this side the row only gives a little.
       const at = free
@@ -89,8 +118,30 @@ export default function SwipeRow({ leading, trailing, children }: SwipeProps) {
       }
     },
     onDeactivate: (event) => {
-      if (caught.get()) scheduleOnRN(act, Math.sign(event.translationX));
+      const side = Math.sign(x.get()),
+        acts = caught.get();
       caught.set(false);
+      if (acts && tall.get() && (side > 0 ? leavesRight : leavesLeft)) {
+        const way = width - Math.abs(x.get());
+        x.set(
+          withTiming(
+            side * width,
+            { duration: thrown(way, event.velocityX, time.quick), easing: coast },
+            (away) => {
+              "worklet";
+              if (!away) return;
+              closing.set(
+                withTiming(1, { duration: time.quick, easing: easeOut }, (shut) => {
+                  "worklet";
+                  if (shut) scheduleOnRN(actGone, side);
+                }),
+              );
+            },
+          ),
+        );
+        return;
+      }
+      if (acts) scheduleOnRN(act, side);
       x.set(still ? withTiming(0, { duration: time.quick }) : withSpring(0, spring.crisp));
     },
     onFinalize: (event) => {
@@ -99,14 +150,17 @@ export default function SwipeRow({ leading, trailing, children }: SwipeProps) {
       x.set(withSpring(0, spring.crisp));
     },
   });
-  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] })),
+    room = useAnimatedStyle(() => ({
+      height: closing.get() > 0 ? tall.get() * (1 - closing.get()) : "auto",
+    }));
   return (
     <GestureDetector gesture={pull}>
-      <View style={{ width: "100%", maxWidth: width, overflow: "hidden" }}>
-        {right ? <Behind action={right} x={x} side={1} /> : null}
-        {left ? <Behind action={left} x={x} side={-1} /> : null}
+      <Animated.View ref={box} style={[{ width: "100%", maxWidth: width, overflow: "hidden" }, room]}>
+        {touched && right ? <Behind action={right} x={x} side={1} /> : null}
+        {touched && left ? <Behind action={left} x={x} side={-1} /> : null}
         <Animated.View style={[{ backgroundColor: colors.white }, row]}>{children}</Animated.View>
-      </View>
+      </Animated.View>
     </GestureDetector>
   );
 }

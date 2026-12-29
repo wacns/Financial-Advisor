@@ -195,5 +195,6 @@ const styles = StyleSheet.create({
   name: { flexGrow: 1, flexShrink: 1, flexBasis: 100, minWidth: 0 },
   // The arrow is narrower than its box, so the box reaches a little into the room around it.
   chevron: { marginHorizontal: -6 },
-  more: { width: 42, height: touch, alignItems: "center", justifyContent: "center" },
+  // It reaches a little under the empty end of the row, which leaves the texts their room.
+  more: { width: touch, height: touch, marginStart: -6, alignItems: "center", justifyContent: "center" },
 });

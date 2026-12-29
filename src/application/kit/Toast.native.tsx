@@ -16,6 +16,7 @@ import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller
 import type { Satisfies } from "../../platform/contracts.ts";
 import type { ToastModule, ToastProps } from "./contracts.ts";
 import { ToastBody, toastTime } from "./ToastBody.tsx";
+import { easeOut } from "./easing.native.ts";
 import { useStill } from "./motion";
 import { spring, time } from "./timing.ts";
 import type * as Self from "./Toast.native.tsx";
@@ -53,7 +54,7 @@ export default function Toast({ text, tone, action, onDismiss, bottom }: ToastPr
     },
     onDeactivate: (event) => {
       if (event.translationY > 24 || event.velocityY > 500) {
-        down.set(withTiming(160, { duration: time.quick }));
+        down.set(withTiming(160, { duration: time.quick, easing: easeOut }));
         scheduleOnRN(onDismiss);
       } else down.set(withSpring(0, spring.lively));
     },
@@ -70,8 +71,8 @@ export default function Toast({ text, tone, action, onDismiss, bottom }: ToastPr
   return (
     <Animated.View
       pointerEvents="box-none"
-      entering={still ? FadeIn.duration(time.quick) : SlideInDown.duration(time.settle)}
-      exiting={still ? FadeOut.duration(time.quick) : SlideOutDown.duration(time.move)}
+      entering={still ? FadeIn.duration(time.quick) : SlideInDown.duration(time.settle).easing(easeOut)}
+      exiting={still ? FadeOut.duration(time.quick) : SlideOutDown.duration(time.move).easing(easeOut)}
       style={{ position: "absolute", bottom, left: 16, right: 16, alignItems: "center", zIndex: 30 }}
     >
       <GestureDetector gesture={flick}>

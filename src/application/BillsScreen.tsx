@@ -12,7 +12,7 @@ import type { IconName } from "./kit/iconNames.ts";
 import { costOf, fullDate, incomeOf, total } from "./plans.ts";
 import { addDays } from "../domain/cycles.ts";
 import { bahrainDate, formatMoney as money } from "../locale.ts";
-import { dueStatus, frequencies, nextOccurrence } from "../planning.ts";
+import { dueStatus, frequencies, nextOccurrence, scheduledAmount } from "../planning.ts";
 import { asTyped, categoryName, say } from "../sentences.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import type { Recurring, Workspace } from "../domain/types.ts";
@@ -23,8 +23,10 @@ type BillsProps = Pick<ScreenProps, "workspace" | "open">;
 const iconOf = (r: Recurring): IconName => planIcon(r.loanInstallment ? "debt" : "recurring", r.type);
 const recordLabel = (r: Recurring) =>
   r.type === "income" ? "Record income" : "Record payment";
-const amountOf = (r: Recurring) =>
-  (r.type === "income" ? "+" : "") + money(r.amount, r.currency || "BHD");
+const amountOf = (state: Workspace, r: Recurring) =>
+  (r.type === "income" ? "+" : "") +
+  // The last payment of a loan can be less than the others.
+  money(scheduledAmount(state, r) || r.amount, r.currency || "BHD");
 /**
  * What is due up to 30 days from now, each time it comes up. A date that was missed counts once, as
  * the schedule moves on only when it is recorded.
@@ -35,15 +37,15 @@ function comingDays(state: Workspace, today: string) {
     due: Recurring[] = [];
   for (const r of state.recurring) {
     if (r.paused) continue;
-    if (r.nextDue < today) late.push(r);
+    if (r.nextDue < today) late.push({ ...r, amount: scheduledAmount(state, r) });
     for (
       let date = r.nextDue;
       date < until;
       date = nextOccurrence(date, r.frequency, r.anchorDay, r.anchorMonth)
     )
-      if (date >= today) due.push(r);
+      if (date >= today) due.push({ ...r, amount: scheduledAmount(state, r, date) });
   }
-  const all = [...late, ...due];
+  const all = [...late, ...due].filter((r) => r.amount > 0);
   return {
     late: total(late.map((r) => costOf(state, r))),
     toPay: total(all.map((r) => costOf(state, r))),
@@ -121,7 +123,7 @@ export function Bills({ workspace: w, open }: BillsProps) {
                   {when}
                 </DueLine>
               }
-              value={amountOf(r)}
+              value={amountOf(state, r)}
               tone={r.paused ? "muted" : r.type === "income" ? "income" : undefined}
               says={`${t(r.paused ? "Details" : recordLabel(r))}, ${when}`}
               onPress={() => (r.paused ? detail.show(r.id) : open("record", r.id))}
@@ -196,7 +198,7 @@ export function Bills({ workspace: w, open }: BillsProps) {
           title={asTyped(r.name)}
           icon={iconOf(r)}
           color={r.type === "income" ? colors.income : undefined}
-          value={amountOf(r)}
+          value={amountOf(state, r)}
           subtitle={t(frequencies[r.frequency])}
           chips={
             r.paused ? (

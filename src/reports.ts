@@ -1,9 +1,9 @@
 import { basicBudgetStats } from "./domain/reports.ts";
 import { recordValue } from "./domain/model.ts";
-import { cycleRange } from "./domain/cycles.ts";
+import { addDays, cycleKey, cycleRange } from "./domain/cycles.ts";
 import { categorySpend, summary } from "./finance.ts";
-import { toFils, isCivilDate } from "./locale.ts";
-import { nextOccurrence, upcomingPayments } from "./planning.ts";
+import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
+import { nextOccurrence, scheduledAmount, upcomingPayments } from "./planning.ts";
 import { commitmentCalendar } from "./domain/commitments.ts";
 import type { CalendarRow } from "./domain/commitments.ts";
 import type { Recurring, Transaction, Workspace } from "./domain/types.ts";
@@ -123,9 +123,11 @@ export function calendarEntries(state: Workspace, month: string): CalendarEntry[
       }
     }
     while (date < end) {
-      if (date >= start)
+      const amount = scheduledAmount(state, r, date);
+      if (date >= start && amount > 0)
         entries.push({
           ...r,
+          amount,
           date,
           kind: "recurring",
           status: date === r.nextDue ? "due" : "projected",
@@ -152,4 +154,20 @@ export function calendarEntries(state: Workspace, month: string): CalendarEntry[
   return entries.sort(
     (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
   );
+}
+/**
+ * What is planned in a reporting month, which can start on any day, and is not recorded yet. The
+ * current one also has what was due before it.
+ */
+export function plannedInCycle(state: Workspace, month: string, today: string = bahrainDate()) {
+  const { from, until } = cycleRange(state, month),
+    months = new Set([from.slice(0, 7), addDays(until, -1).slice(0, 7)]),
+    due = [...months]
+      .flatMap((one) => calendarEntries(state, one))
+      .filter((entry) => entry.status !== "recorded" && entry.date >= from && entry.date < until),
+    late =
+      month === cycleKey(state, today)
+        ? upcomingPayments(state).filter((row) => row.nextDue < from)
+        : [];
+  return { late, due };
 }

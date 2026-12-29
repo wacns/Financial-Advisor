@@ -10,6 +10,7 @@ import {
 import { field, isOneOf, matches } from "../guards.ts";
 import { categoryName } from "../sentences.ts";
 const isHexColor = matches(/^#[a-f0-9]{6}$/i);
+import { settlePayments } from "./milestones.ts";
 import type { RateQuote, Rates, Transaction, Workspace } from "./types.ts";
 export const accountIcons = ["▣", "▰", "◆", "◈", "●", "♧", "⌂", "✦"] as const;
 export const accountColors = [
@@ -107,6 +108,8 @@ export function organizeCommand(
     const old = s.tags.find((t) => t.id === id),
       name = text(data.name, "Tag", 40),
       color = data.color || accountColors[0];
+    // A transaction lists its tags with commas between them.
+    if (name !== old?.name && /[,،]/.test(name)) throw Error("Enter the name without commas.");
     if (!isHexColor(color))
       throw Error("Choose a six-digit tag color.");
     if (
@@ -169,6 +172,7 @@ export function organizeCommand(
         return [code, rate];
       }),
     );
+    settlePayments(s);
     s.settings.rates = rates;
     s.settings.ratesAsOf = asOf;
     s.settings.ratesSource = source;

@@ -19,10 +19,13 @@ export default function Menu({ label, items, children, disabled, style, testID, 
     still = useStill();
   const button = useRef<React.ComponentRef<typeof View>>(null),
     [place, setPlace] = useState<Place | null>(null),
+    picked = useRef<(() => void) | null>(null),
+    [leaving, setLeaving] = useState(false),
     close = () => setPlace(null),
     arrived = useEarlyEscape(Boolean(place), close);
   const open = () =>
     button.current?.measureInWindow((x, y, w, h) => {
+      setLeaving(false);
       const below = height - y - h,
         room = Math.max(below, y) - space.l;
       setPlace({
@@ -65,10 +68,16 @@ export default function Menu({ label, items, children, disabled, style, testID, 
       <Modal
         visible={Boolean(place)}
         transparent
-        animationType={still ? "none" : "fade"}
+        animationType={still || leaving ? "none" : "fade"}
         onRequestClose={close}
         onShow={arrived}
-        onDismiss={returnFocus}
+        onDismiss={() => {
+          // Only now, as an open menu would not let a form have the focus.
+          const run = picked.current;
+          picked.current = null;
+          run?.();
+          returnFocus();
+        }}
       >
         <div aria-hidden onClick={close} style={{ position: "fixed", inset: 0 }} />
         <div
@@ -99,8 +108,9 @@ export default function Menu({ label, items, children, disabled, style, testID, 
                 role={item.chosen === undefined ? "menuitem" : "menuitemradio"}
                 aria-checked={item.chosen}
                 onClick={() => {
+                  picked.current = item.onPress;
+                  setLeaving(true);
                   close();
-                  item.onPress();
                 }}
                 style={{
                   display: "flex",

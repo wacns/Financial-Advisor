@@ -10,7 +10,10 @@ import {
   text,
   date,
 } from "./model.ts";
+import { settleMilestone } from "./milestones.ts";
 import type { Transaction, Workspace } from "./types.ts";
+/** "9:30" is as clear as "09:30". */
+export const fullTime = (time: string): string => time.replace(/^(?=\d:)/, "0");
 /**
  * Values an entry form, import or command submits for a transaction. Only known keys are
  * allowed; the values are unchecked (amounts may still be text) until saveTransaction and
@@ -143,7 +146,9 @@ export function saveTransaction(
     date: date(data.date),
     amount: amount(data.amount, data.type !== "adjustment"),
     currency: accountCurrency(s, data.accountId),
-    labels: Array.isArray(data.labels) ? data.labels : typedList(data.labels),
+    labels: Array.isArray(data.labels)
+      ? data.labels
+      : typedList(data.labels, [...s.tags.map((tag) => tag.name), ...(old?.labels ?? [])]),
     note: String(data.note || "").slice(0, 500),
   });
   const points = data.rewardPoints ?? old?.rewardPoints,
@@ -161,6 +166,7 @@ export function saveTransaction(
   const labels = t.labels ?? [];
   if (labels.length > 5 || labels.some((x) => x.length > 40))
     throw Error("Use up to five tags of 40 characters each.");
+  if (t.time) t.time = fullTime(t.time);
   if (t.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(t.time))
     throw Error("Time must be HH:mm or HH:mm:ss.");
   if (t.projectId && t.type !== "expense")
@@ -180,6 +186,7 @@ export function saveTransaction(
     delete t.milestoneId;
     unlinkDocuments(s, t.id, t.projectId);
   }
+  settleMilestone(s, t, old);
   if (t.type !== "income") delete t.salaryMonth;
   if (t.type === "transfer") {
     const before =
@@ -245,6 +252,7 @@ export function copyTransaction(t: Transaction) {
     principal: _principal,
     contractId: _contractId,
     milestoneId: _milestoneId,
+    milestoneValue: _milestoneValue,
     commitmentId: _commitmentId,
     commitmentType: _commitmentType,
     commitmentOccurrence: _commitmentOccurrence,

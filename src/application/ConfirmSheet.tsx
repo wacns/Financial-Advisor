@@ -63,7 +63,7 @@ export default function ConfirmSheet({
         <Button secondary disabled={busy} onPress={sheet.close}>
           {no}
         </Button>
-        <Button danger icon={icon} busy={busy} disabled={!ready} onPress={answer}>
+        <Button danger icon={icon} busy={busy} settling={!ready} onPress={answer}>
           {yes}
         </Button>
       </View>

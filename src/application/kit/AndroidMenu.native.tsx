@@ -12,6 +12,7 @@ import type { MenuItem, MenuProps } from "./contracts.ts";
 import Icon from "./Icon";
 import { Layer } from "./Layers.native.tsx";
 import Press from "./Press";
+import { easeOut } from "./easing.native.ts";
 import { useStill } from "./motion";
 import { time } from "./timing.ts";
 type Box = { x: number; y: number; width: number; height: number };
@@ -42,7 +43,6 @@ export default function AndroidMenu({
         accessibilityLabel={t(label)}
         accessibilityState={{ expanded: Boolean(from), disabled }}
         disabled={disabled}
-        give={1}
         onPress={open}
         testID={testID}
       >
@@ -80,13 +80,13 @@ function Panel({
     down = below >= needs + space.s || below >= above,
     atEnd = from.x + from.width / 2 > width / 2;
   useEffect(() => {
-    shown.set(withTiming(1, { duration: time.quick }));
+    shown.set(withTiming(1, { duration: time.quick, easing: easeOut }));
   }, [shown]);
   const leave = (then?: () => void) => {
     if (leaving.current) return;
     leaving.current = true;
     shown.set(
-      withTiming(0, { duration: time.press }, () => {
+      withTiming(0, { duration: time.press, easing: easeOut }, () => {
         "worklet";
         scheduleOnRN(onClosed);
       }),

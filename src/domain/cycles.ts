@@ -2,6 +2,7 @@ import { bahrainDate, isCivilDate, toFils } from "../locale.ts";
 import { convert, recordValue, currencyCodes, text } from "./model.ts";
 import { commitmentStats } from "./commitments.ts";
 import type { CommitmentStats } from "./commitments.ts";
+import { scheduledAmount } from "./schedules.ts";
 import { say } from "../sentences.ts";
 import type {
   CycleBudget,
@@ -357,7 +358,7 @@ export function recurringForecast(s: Workspace) {
     yearly: 1 / 12,
   };
   const rows: ForecastRow[] = s.recurring
-    .filter((r) => !r.paused)
+    .filter((r) => !r.paused && scheduledAmount(s, r) > 0)
     .map((r) => ({
       ...r,
       value:

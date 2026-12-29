@@ -1,6 +1,7 @@
 import { amount, text, date, convert, recordValue } from "./model.ts";
 import { toFils, bahrainDate } from "../locale.ts";
 import { saveTransaction } from "./ledger.ts";
+import { milestonePaid, projectValue, settleMilestone } from "./milestones.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 import type { ProjectDocument } from "./types.ts";
 const isDocumentData = matches(
@@ -14,7 +15,7 @@ export function projectTotals(s: Workspace, p: Project) {
     (t) => t.projectId === p.id && t.type === "expense",
   );
   const spent = (rows: Transaction[]) =>
-    sum(rows.map((t) => recordValue(s, t, p.currency || "BHD")));
+    sum(rows.map((t) => projectValue(s, t, p)));
   const paid = spent(payments);
   const contracted = sum(
     p.contracts.map((c) =>
@@ -34,22 +35,6 @@ export function projectTotals(s: Workspace, p: Project) {
     ]),
     allocated: sum(p.categories.map((c) => c.budget)),
   };
-}
-export function milestonePaid(
-  s: Workspace,
-  p: Pick<Project, "id" | "currency">,
-  m: Pick<Milestone, "id">,
-): number {
-  return sum(
-    s.transactions
-      .filter(
-        (t) =>
-          t.projectId === p.id &&
-          t.milestoneId === m.id &&
-          t.type === "expense",
-      )
-      .map((t) => recordValue(s, t, p.currency)),
-  );
 }
 export function milestoneStatus(
   s: Workspace,
@@ -115,8 +100,6 @@ export function validateProjects(s: Workspace): Workspace {
     for (const m of p.milestones) {
       const contract = p.contracts.find((c) => c.id === m.contractId);
       if (!contract) throw Error("Choose an existing agreement.");
-      if (milestonePaid(s, p, m) > m.amount)
-        throw Error("Payments exceed this milestone amount.");
       if (
         (contract.startDate && m.due < contract.startDate) ||
         (contract.endDate && m.due > contract.endDate)
@@ -192,6 +175,7 @@ export function projectCommand(
         delete t.projectId;
         delete t.contractId;
         delete t.milestoneId;
+        delete t.milestoneValue;
       }
   } else if (kind === "projectReserve") p.reserve = amount(data.reserve);
   else if (kind === "projectCategory") {
@@ -292,21 +276,24 @@ export function projectCommand(
       throw Error("Choose an unlinked expense and an existing milestone.");
     const paid =
         milestonePaid(s, p, m) -
-        (t.milestoneId === m.id ? recordValue(s, t, p.currency) : 0),
+        (t.milestoneId === m.id ? projectValue(s, t, p) : 0),
       value = recordValue(s, t, p.currency);
     if (toFils(paid) + toFils(value) > toFils(m.amount))
       throw Error("Linking this expense would exceed the milestone.");
+    const old = { ...t };
     Object.assign(t, {
       projectId: p.id,
       contractId: m.contractId,
       milestoneId: m.id,
     });
+    settleMilestone(s, t, old);
   } else if (kind === "projectUnlink") {
     const t = s.transactions.find((t) => t.id === id && t.projectId === p.id);
     if (!t) throw Error("Payment not found.");
     delete t.projectId;
     delete t.contractId;
     delete t.milestoneId;
+    delete t.milestoneValue;
   } else if (kind === "projectDocument") {
     const file = data.file || "";
     if (!isDocumentData(file))

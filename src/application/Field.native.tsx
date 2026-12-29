@@ -11,7 +11,7 @@ import Icon from "./kit/Icon";
 import Menu from "./kit/Menu";
 import Segmented from "./kit/Segmented.tsx";
 import { must } from "../guards.ts";
-import { choicesOf, typingProblem } from "./fieldOptions.ts";
+import { choicesOf, typedText, typingProblem } from "./fieldOptions.ts";
 import { darkColors, radius, space, touch } from "./theme.ts";
 import type { FieldModule, FieldProps } from "./fieldTypes.ts";
 import type { Satisfies } from "../platform/contracts.ts";
@@ -141,7 +141,7 @@ export default function Field({
         value={text}
         placeholder={bare ? label : undefined}
         placeholderTextColor={colors.muted}
-        onChangeText={onChange}
+        onChangeText={(typed) => onChange(typedText(type, typed, text))}
         onFocus={() => {
           setFocused(true);
           setLeft(false);

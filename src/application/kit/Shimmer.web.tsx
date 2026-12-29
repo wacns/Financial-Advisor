@@ -15,5 +15,10 @@ export default function Shimmer({ style }: ShimmerProps) {
     />
   );
 }
+export const Places: ShimmerModule["Places"] = ({ children, style }) => (
+  <View {...{ dataSet: { places: "" } }} accessibilityLiveRegion="polite" style={style}>
+    {children}
+  </View>
+);
 // Compile-time check that this module matches the shimmer contract.
 export type ShimmerCheck = Satisfies<ShimmerModule, typeof Self>;

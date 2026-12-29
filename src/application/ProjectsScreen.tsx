@@ -5,7 +5,7 @@ import { useDetail } from "./Detail.tsx";
 import ListRow from "./ListRow.tsx";
 import ProjectDetails from "./ProjectDetails.tsx";
 import { useGrowing } from "./kit/growing.ts";
-import { total } from "./plans.ts";
+import { difference, total } from "./plans.ts";
 import { convert } from "../domain/model.ts";
 import { projectTotals } from "../domain/projects.ts";
 import { formatMoney as money, toFils } from "../locale.ts";
@@ -55,10 +55,9 @@ export function Projects({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               spent: money(paid, p.currency),
               limit: money(p.budget, p.currency),
             })}
-            value={money(Math.abs(remaining), p.currency)}
+            {...difference(remaining, p.currency)}
+            {...(p.archived && remaining >= 0 ? { tone: "muted" } : {})}
             valueTestID="plan-big-number"
-            note={remaining < 0 ? "over" : "left"}
-            tone={remaining < 0 ? "danger" : p.archived ? "muted" : undefined}
             after={<Progress label={asTyped(p.name)} value={(paid / p.budget) * 100} />}
             chevron
             onPress={() => detail.show(p.id)}

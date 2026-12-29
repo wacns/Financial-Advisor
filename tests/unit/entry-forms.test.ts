@@ -1,7 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { entryForm, followChange, isShown, valuesToSave } from "../../src/application/forms.ts";
-import { typingProblem } from "../../src/application/fieldOptions.ts";
+import { typedText, typingProblem } from "../../src/application/fieldOptions.ts";
 import type { FormSpec } from "../../src/application/forms.ts";
 import { applyEntry, togglePlan } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
@@ -380,7 +380,7 @@ test("a new or copied cycle budget starts in the first cycle that is free", () =
 
 test("a cycle that already has a budget is refused by the name of that budget", () => {
   let s = budget(base(), "2026-10", { name: "October plan" });
-  assert.throws(() => budget(s, "2026-10"), /^Error: October plan already covers 01 Oct 2026 to 31 Oct 2026\./);
+  assert.throws(() => budget(s, "2026-10"), /^Error: October plan already covers 1 Oct 2026 to 31 Oct 2026\./);
   assert.throws(
     () => save(s, "copyCycle", { key: "2026-10" }, s.cycleBudgets[0]?.id),
     /October plan already covers/,
@@ -402,4 +402,24 @@ test("a field says what is wrong with a number or a year before it is saved", ()
   // What a browser gives for a year typed as 26.
   assert.match(typingProblem("date", "0026-12-29"), /four digits/);
   assert.equal(typingProblem("text", "0026-12-29"), "");
+});
+
+test("a number typed behind the 0 a field starts with replaces it", () => {
+  for (const [before, typed, kept] of [
+    ["0", "0120", "120"],
+    ["0", "01", "1"],
+    ["-0", "-05", "-5"],
+    ["٠", "٠١", "١"],
+    ["0", "0", "0"],
+    ["0", "0.5", "0.5"],
+    ["٠", "٠٫٥", "٠٫٥"],
+    ["0", "-0", "-0"],
+    ["0", "100", "100"],
+    // Someone who takes the 1 of 100.500 away to write a 2 still means 200.500.
+    ["100.500", "00.500", "00.500"],
+    ["00.500", "200.500", "200.500"],
+    ["", "007", "007"],
+  ] as const)
+    assert.equal(typedText("number", typed, before), kept);
+  assert.equal(typedText("text", "007", "0"), "007");
 });

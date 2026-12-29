@@ -16,6 +16,7 @@ import {
   addDebt,
   recordRepayment,
   saveProject,
+  scheduledAmount,
 } from "../planning.ts";
 import type {
   DebtInput,
@@ -24,12 +25,13 @@ import type {
   RecurringInput,
   RepaymentInput,
 } from "../planning.ts";
-import { toFils } from "../locale.ts";
+import { toFils, typedNumber } from "../locale.ts";
 import { checkedLater } from "../guards.ts";
 import { say } from "../sentences.ts";
 import type {
   Account,
   Budget,
+  Recurring,
   Settings,
   StoredWorkspace,
   Transaction,
@@ -64,6 +66,12 @@ const positive = (value: unknown, label: string) => {
   if (amount <= 0) throw Error(`${label} must be greater than zero.`);
   return amount;
 };
+/** An adjustment can add to an account or take away from it. */
+const eitherWay = (value: unknown) => {
+  const amount = toFils(value) / 1000;
+  if (!amount) throw Error("Enter an amount other than zero.");
+  return amount;
+};
 const nonnegative = (value: unknown) => {
   const amount = toFils(value) / 1000;
   if (amount < 0) throw Error("Saved amounts cannot be negative.");
@@ -77,6 +85,20 @@ function name(value: unknown, max = 80): string {
     );
   return text;
 }
+/** What applyEntry does itself. A kind that is missing here still works, only slower. */
+const everyday = new Set([
+  "transaction",
+  "transfer",
+  "account",
+  "budget",
+  "goal",
+  "fund",
+  "recurring",
+  "record",
+  "debt",
+  "repayment",
+  "project",
+]);
 // Both clients use exactly the same mutations. Clone before validation so failed
 // changes cannot alter account balances or the workspace currently on screen.
 export function applyEntry(
@@ -84,15 +106,40 @@ export function applyEntry(
   kind: string,
   data: EntryInput,
   id?: string | null,
+  uuid?: () => string,
+): Workspace {
+  return wakeLoans(changed(state, kind, data, id, uuid));
+}
+/** A loan that rests because it was repaid has installments again as soon as it owes money. */
+function wakeLoans(state: Workspace): Workspace {
+  const wakes = (r: Recurring) => !!r.repaid && scheduledAmount(state, r) > 0;
+  return state.recurring.some(wakes)
+    ? {
+        ...state,
+        recurring: state.recurring.map((r) =>
+          wakes(r) ? { ...r, paused: false, repaid: undefined } : r,
+        ),
+      }
+    : state;
+}
+function changed(
+  state: unknown,
+  kind: string,
+  data: EntryInput,
+  id?: string | null,
   uuid: () => string = () => crypto.randomUUID(),
 ): Workspace {
+  // Each of these works on a copy of its own, which takes long for thousands of records. So the
+  // everyday entries below skip them, and nothing is copied for them beforehand.
+  if (!everyday.has(kind)) {
+    const organized =
+      organizeCommand(state, kind, data, id, uuid) ||
+      commitmentCommand(state, kind, data, id, uuid);
+    if (organized) return organized;
+    const feature = featureCommand(state, kind, data, id, uuid);
+    if (feature) return validateProjects(feature);
+  }
   const next = normalizeWorkspace(state);
-  const organized =
-    organizeCommand(next, kind, data, id, uuid) ||
-    commitmentCommand(next, kind, data, id, uuid);
-  if (organized) return organized;
-  const feature = featureCommand(next, kind, data, id, uuid);
-  if (feature) return validateProjects(feature);
   const project = projectCommand(next, kind, data, id, uuid);
   if (project) return project;
   if (kind === "transaction")
@@ -104,7 +151,8 @@ export function applyEntry(
           String(data.name ?? "").trim() || nameFromCategory(data.category),
         ),
         id: uuid(),
-        amount: positive(data.amount, "Amount"),
+        amount:
+          data.type === "adjustment" ? eitherWay(data.amount) : positive(data.amount, "Amount"),
       },
       undefined,
       uuid,
@@ -119,7 +167,13 @@ export function applyEntry(
       checkedLater<Account>({
         ...data,
         id: uuid(),
-        ...termDetails(data),
+        ...termDetails({
+          ...data,
+          // The form begins at 0. What is owed when a loan is added is all of it, as far as we know.
+          loanOriginal:
+            typedNumber(data.loanOriginal || 0) ||
+            (data.type === "Loan" ? Math.max(0, -toFils(data.balance) / 1000) : 0),
+        }),
         ...accountAppearance(data),
         name: name(data.name, 60),
         balance: toFils(data.balance) / 1000,
@@ -131,22 +185,26 @@ export function applyEntry(
     );
   } else if (kind === "budget") {
     const limit = positive(data.limit, "Spending limit");
-    next.budgets = next.budgets.filter(
-      (b) =>
-        !(
-          b.category === data.category &&
-          (b.period || "Monthly") === (data.period || "Monthly")
-        ),
-    );
-    next.budgets.push(
-      checkedLater<Budget>({
-        id: uuid(),
+    const period = data.period || "Monthly",
+      old = next.budgets.find((b) => b.id === id),
+      budget = checkedLater<Budget>({
+        id: id || uuid(),
         category: data.category,
-        currency: next.settings.base,
-        period: data.period || "Monthly",
+        // A new limit is in the currency the budget already has.
+        currency: old ? old.currency || "BHD" : next.settings.base,
+        period,
         limit,
       }),
+      changes = next.budgets.some((b) => b.id === budget.id);
+    // A category has one budget for each period, so a new one takes the place of the old.
+    next.budgets = next.budgets.flatMap((b) =>
+      b.id === budget.id
+        ? [budget]
+        : b.category === budget.category && (b.period || "Monthly") === period
+          ? []
+          : [b],
     );
+    if (!changes) next.budgets.push(budget);
   } else if (kind === "goal")
     next.goals.push({
       id: uuid(),
@@ -181,6 +239,8 @@ export function togglePlan(
     const record = next.recurring.find((row) => row.id === id);
     if (!record) throw Error("This plan no longer exists.");
     record.paused = !record.paused;
+    // From here on it is the person who decides.
+    delete record.repaid;
   } else {
     const record = next.projects.find((row) => row.id === id);
     if (!record) throw Error("This plan no longer exists.");

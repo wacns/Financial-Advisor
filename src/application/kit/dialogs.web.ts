@@ -34,9 +34,11 @@ export const useOnePress = (open: boolean) =>
       left = performance.now();
     };
   }, [open]);
+/** The dialogs that are open, the one on top last. */
+const stack: object[] = [];
 /**
- * Escape closes a dialog only once it has faded in. This closes it before that too. The dialog says
- * that it has arrived with the function this returns.
+ * Escape closes a dialog only once it has faded in. This closes it before that too, and keeps the
+ * key from the dialog below. The dialog says that it has arrived with the function this returns.
  */
 export function useEarlyEscape(open: boolean, leave: () => void): () => void {
   const arrived = useRef(false),
@@ -45,11 +47,17 @@ export function useEarlyEscape(open: boolean, leave: () => void): () => void {
   useEffect(() => {
     if (!open) return;
     arrived.current = false;
+    stack.push(latest);
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !arrived.current) latest.current();
+      if (event.key !== "Escape" || arrived.current || stack.at(-1) !== latest) return;
+      event.stopImmediatePropagation();
+      latest.current();
     };
-    document.addEventListener("keyup", escape);
-    return () => document.removeEventListener("keyup", escape);
+    document.addEventListener("keyup", escape, true);
+    return () => {
+      document.removeEventListener("keyup", escape, true);
+      stack.splice(stack.indexOf(latest), 1);
+    };
   }, [open]);
   return () => {
     arrived.current = true;
