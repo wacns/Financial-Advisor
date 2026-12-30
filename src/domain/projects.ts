@@ -334,6 +334,9 @@ export function projectCommand(
         s.transactions.some((t) => t.milestoneId === id))
     )
       throw Error("Unlink or remove child records before deleting this item.");
+    // Only the milestone knows of that payment, so it would be owed again.
+    if (collection === "milestones" && p.milestones.some((m) => m.id === id && m.paidBefore))
+      throw Error("This milestone was paid before your new start, so it stays.");
     if (collection === "variations") {
       const c = p.contracts.find((c) => c.id === data.contractId);
       if (!c) throw Error("Contract not found.");

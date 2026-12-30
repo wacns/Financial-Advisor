@@ -4,7 +4,16 @@ import { normalizeWorkspace } from "../domain/model.ts";
 import type { Workspace } from "../domain/types.ts";
 import { errorMessage } from "../guards.ts";
 import { requireBahrainWorkspace } from "../locale.ts";
-import { alreadyDone, applyAgain, check, firstTime, idsIn, sameData } from "./sync-changes.ts";
+import {
+  alreadyDone,
+  applyAgain,
+  check,
+  firstTime,
+  freshStartTook,
+  idsIn,
+  missesTransaction,
+  sameData,
+} from "./sync-changes.ts";
 import type { Change, Source, Step } from "./sync-changes.ts";
 
 /** The server answered no, so asking again by itself would not help. */
@@ -73,6 +82,8 @@ export type Snapshot = {
   unsaved: number;
   /** Whether the last try to save failed. */
   behind: boolean;
+  /** Whether a step is on its way that is given up when the workspace closes. See `now`. */
+  making: boolean;
 };
 
 /** A step that is on the server, with the workspace right before and after it. */
@@ -167,15 +178,33 @@ export function createSync({
     settled: string[] = [],
     copied: { workspace: Workspace; done: string[] } | null = null,
     copying: Promise<boolean> = Promise.resolve(true);
+  // The step that `now` is making, and one of which the answer was lost.
+  let making: Named | null = null,
+    unknown: Written | null = null,
+    // Transactions that a fresh start took from the screen.
+    taken = new Set<string>();
   const unkept = new Set<string>();
   let keptUntilNow: Promise<unknown> = Promise.resolve();
   const sync = (): SyncState =>
       unreached ? "waiting" : !pending.length ? "saved" : running ? "saving" : "waiting",
-    snapshot = (): Snapshot => ({ workspace: shown, sync: sync(), unsaved: pending.length, behind: behind || unreached });
+    snapshot = (): Snapshot => ({
+      workspace: shown,
+      sync: sync(),
+      unsaved: pending.length,
+      behind: behind || unreached,
+      making: !!making,
+    });
   let last: Snapshot = snapshot();
   function announce() {
     const now = snapshot();
-    if (closed || (now.workspace === last.workspace && now.sync === last.sync && now.unsaved === last.unsaved)) return;
+    if (
+      closed ||
+      (now.workspace === last.workspace &&
+        now.sync === last.sync &&
+        now.unsaved === last.unsaved &&
+        now.making === last.making)
+    )
+      return;
     last = now;
     changed(now);
   }
@@ -251,7 +280,7 @@ export function createSync({
     void reportWaiting();
   }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
-  function rebuild(from: Workspace) {
+  function rebuild(from: Workspace): void {
     let next = from;
     const dropped: { change: Change; problem: string }[] = [];
     for (const change of pending)
@@ -264,6 +293,15 @@ export function createSync({
           // So the next try builds it again, instead of writing what is on screen.
           base = null;
           throw new Refused(problemOf(error));
+        }
+        // What was deleted and brought back before the server knew of it never went.
+        const { step } = change,
+          deleted = step.type === "undo" && pending.find(({ id }) => id === step.of);
+        if (deleted) {
+          const both = [deleted, change];
+          pending = pending.filter((one) => !both.includes(one));
+          forget(both);
+          return rebuild(from);
         }
         dropped.push({ change, problem: problemOf(error) });
       }
@@ -337,6 +375,13 @@ export function createSync({
     base = shown = null;
     report({ type: "over", problem, unsaved });
   }
+  /** Remembers what a fresh start took, as a form can still be open for one of those. */
+  function noteTaken(next: Workspace) {
+    const { freshStart } = next.settings;
+    if (!shown || !freshStart || freshStart.id === shown.settings.freshStart?.id) return;
+    const here = new Set(next.transactions.map(({ id }) => id));
+    taken = new Set([...taken, ...shown.transactions.map(({ id }) => id)].filter((id) => !here.has(id)));
+  }
   /** Takes in a row that was just read. */
   function receive(row: unknown) {
     if (row === null && rowExists)
@@ -358,6 +403,7 @@ export function createSync({
     settle(arrived);
     settled.push(...accepted.splice(0).map(({ id }) => id));
     const same = shown && base && !undone.length && !arrived.length && sameData(workspace, base);
+    noteTaken(workspace);
     base = workspace;
     done = inRow;
     rowExists = row !== null;
@@ -501,6 +547,16 @@ export function createSync({
     const before = open();
     // A device with an older copy saved over some changes. They go first.
     if (pending.length) throw new NotReached(notSaved);
+    // The person asks again for one that had arrived after all.
+    const earlier = unknown;
+    unknown = null;
+    if (
+      earlier &&
+      done.includes(earlier.change.id) &&
+      sameData(earlier.change.step, step) &&
+      (!seen || sameData(earlier.before, seen))
+    )
+      return earlier;
     if (seen && !sameData(before, seen)) return null;
     const { change, next } = firstTime(before, step, source);
     check(next);
@@ -514,13 +570,17 @@ export function createSync({
       if (error instanceof Refused) throw error;
       // Only the answer can be lost, so the server is asked what it has.
       const again = await read().catch(() => undefined);
-      if (!again) throw new NotReached(notKnown);
+      if (!again) {
+        unknown = { change, before, after: next };
+        throw new NotReached(notKnown);
+      }
       arrived = again.row !== null && openRow(again.row).done.includes(change.id);
     }
     if (!arrived) throw new NotReached(noConnection);
     if (closed || resting) return { change, before, after: next };
     // Nothing from before it goes again.
     written = [];
+    noteTaken(next);
     base = next;
     done = names;
     rowExists = true;
@@ -601,6 +661,8 @@ export function createSync({
     /** Applies a step and shows it. Throws the problem when it cannot be done. */
     save(step: Step): Change {
       if (closed || !shown) throw Error("Sign in before saving.");
+      if (step.type === "entry" && taken.has(step.target ?? "") && missesTransaction(shown, step))
+        throw Error(freshStartTook);
       const { change, next } = firstTime(shown, step, source);
       check(next);
       // Nothing from before a restore is left in it.
@@ -625,8 +687,9 @@ export function createSync({
     },
     /** Tries to write everything for a while. Returns what is still not saved. */
     async flush(limit: number): Promise<Named[]> {
-      if (pending.length) await within(limit, run());
-      return pending.map(named);
+      // After what is being made at once, the rest still has to go.
+      if (making || pending.length) await within(limit, making ? run().then(run) : run());
+      return [...pending.map(named), ...(making ? [making] : [])];
     },
     /**
      * Makes a step on the server right away or not at all, for one that takes a lot away. It never
@@ -637,21 +700,24 @@ export function createSync({
       if (closed || resting || !shown) throw Error("Sign in before saving.");
       // What is on its way goes first.
       if (running || pending.length || !confirmed) await within(limit, run());
-      if (running || pending.length) throw new NotReached(notSaved);
-      if (!confirmed) throw new NotReached(noConnection);
+      if (pending.length || making) throw new NotReached(notSaved);
+      if (running || !confirmed) throw new NotReached(noConnection);
       const work = writeNow(step, limit, seen);
       cancelPause();
       turn++;
+      making = { id: `now-${turn}`, name: "", type: step.type };
       // Other saves wait for it, as they do for each other.
       running = work.then(
         () => {},
         () => {},
       ).then(() => {
         running = null;
+        making = null;
         turn++;
         announce();
         void run();
       });
+      announce();
       await running;
       return work;
     },
@@ -664,7 +730,7 @@ export function createSync({
       cancelPatience();
       pending = [];
       written = [];
-      base = shown = copied = null;
+      base = shown = copied = unknown = null;
       const results = await Promise.allSettled([keep?.clear(), copy?.clear()]);
       for (const result of results) if (result.status === "rejected") throw result.reason;
     },

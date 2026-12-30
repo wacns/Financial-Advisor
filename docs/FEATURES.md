@@ -40,6 +40,8 @@ Full JSON backups include attachments, settings, templates and every collection.
 
 A fresh start is made on the server at once or not at all, and so is its Undo. Without a connection nothing happens, also not later. When another device saved something after the numbers were shown, nothing goes either: the new numbers are shown and the question is asked again. An edit or delete that still waits on another device for a transaction that is gone is reported there and changes no balance. Shared accounts are not changed.
 
+After a new start, a CSV import asks about new rows dated on that day or before, as the balance may have them already. A captured message from before that day says so too.
+
 ## Native release features
 
 Android Quick Entry widgets show income/expense buttons and up to four template names after opt-in. Balances stay inside the app. Opening a widget verifies its owner and opens a draft; sign-out or disabling clears widget data. iOS home-screen widgets are not provided (the inspected reference exposes Android widgets only).

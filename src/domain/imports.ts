@@ -315,11 +315,16 @@ type CsvKeyFields = {
   category?: unknown;
   name?: unknown;
 };
+/**
+ * Adds the rows of a file to an account. `older` counts the new ones from the day of the last new
+ * start or before, which the balance may have already. With `leaveOut` those are not added.
+ */
 export function importCSV(
   s: Workspace,
   content: string,
   accountId: string,
   uuid: () => string = () => crypto.randomUUID(),
+  leaveOut = false,
 ) {
   if (content.length > 16000000) throw Error("CSV must be smaller than 16 MB.");
   const rows = parseCSV(content.replace(/^\uFEFF/, "")),
@@ -354,9 +359,11 @@ export function importCSV(
   const nameOf = (id: string) => next.accounts.find((a) => a.id === id)?.name.trim(),
     chosen = nameOf(accountId),
     others = new Set(next.accounts.map((a) => a.name.trim()));
+  const { since = "" } = next.settings.freshStart ?? {};
   let added = 0,
     transfers = 0,
-    elsewhere = 0;
+    elsewhere = 0,
+    older = 0;
   function read(cells: string[]) {
     if (cells.length !== header?.length) throw Error("It does not have as many columns as the first row.");
     const r: Record<string, string | undefined> = Object.fromEntries(
@@ -410,6 +417,10 @@ export function importCSV(
       before.set(key(t), same - 1);
       return;
     }
+    if (r.date <= since) {
+      older++;
+      if (leaveOut) return;
+    }
     saveTransaction(next, t, undefined, uuid);
     added++;
   }
@@ -422,6 +433,6 @@ export function importCSV(
       throw Error(`${row}: ${errorMessage(error)}`);
     }
   validateWorkspace(next);
-  const skipped = rows.length - added - transfers - elsewhere;
-  return { state: next, added, skipped, transfers, elsewhere };
+  const skipped = rows.length - added - transfers - elsewhere - (leaveOut ? older : 0);
+  return { state: next, added, skipped, transfers, elsewhere, older };
 }

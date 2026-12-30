@@ -698,12 +698,12 @@ const ar: Record<string, string> = {
   "Paid so far": "المدفوع حتى الآن",
   "Left to pay": "المتبقي للدفع",
   "Upcoming payments": "الدفعات القادمة",
-  "Marked as paid only": "وُضعت عليها علامة مدفوعة فقط",
+  "Paid, without an expense": "مدفوعة، دون مصروف مسجل",
   "Undo payment": "التراجع عن الدفعة",
   "Keep payment": "الإبقاء على الدفعة",
   "Undo this payment?": "هل تريد التراجع عن هذه الدفعة؟",
-  "It was only marked as paid, so no account balance changes. Its due date becomes the next payment again.":
-    "وُضعت عليها علامة مدفوعة فقط، لذلك لا يتغير رصيد أي حساب. ويعود موعدها ليكون الدفعة القادمة.",
+  "There is no expense for this payment, so no account balance changes. Its due date becomes the next payment again.":
+    "لا يوجد مصروف مسجل لهذه الدفعة، لذلك لا يتغير رصيد أي حساب. ويعود موعدها ليكون الدفعة القادمة.",
   "Payment undone.": "تم التراجع عن الدفعة.",
   "Show in calendar": "عرض في التقويم",
   "Open website": "فتح الموقع",
@@ -1599,8 +1599,8 @@ const ar: Record<string, string> = {
     "يبدأ حساب ما أنفقته على المشاريع من الصفر. تبقى المراحل المدفوعة مدفوعة.",
   "Installments remember what you paid, so what is left stays right.":
     "تحتفظ الأقساط بما دفعته، فيبقى المتبقي صحيحاً.",
-  "Your currency, the first day of the month, categories and reminders go back to how they were at the start.":
-    "تعود العملة وأول يوم في الشهر والتصنيفات والتذكيرات إلى ما كانت عليه في البداية.",
+  "Your currency, the first day of the month, categories and the times and kinds of reminders go back to how they were at the start. Reminders stay on where you turned them on.":
+    "تعود العملة وأول يوم في الشهر والتصنيفات ومواعيد التذكيرات وأنواعها إلى ما كانت عليه في البداية. وتبقى التذكيرات مفعّلة حيث فعّلتها.",
   "It applies on all your devices. Shared accounts stay as they are.":
     "يسري ذلك على كل أجهزتك. تبقى الحسابات المشتركة كما هي.",
   "Remove your history?": "هل تريد حذف سجلك؟",
@@ -1640,6 +1640,12 @@ const ar: Record<string, string> = {
   "Choose CSV file": "اختيار ملف CSV",
   "Paste the text instead": "لصق النص بدلاً من ذلك",
   "Check and import": "التحقق والاستيراد",
+  "Leave them out": "استبعادها",
+  "Import all rows": "استيراد كل الصفوف",
+  "This is from before your new start, so your balance may already include it.":
+    "هذه الحركة قبل بدايتك الجديدة، فقد يكون رصيدك شاملاً لها.",
+  "This milestone was paid before your new start, so it stays.":
+    "دُفعت هذه المرحلة قبل بدايتك الجديدة، لذلك تبقى.",
   "Add an account first. The records go into it.": "أضف حساباً أولاً لتُحفظ السجلات فيه.",
   "There is no text in this file. Choose a CSV file.": "لا يوجد نص في هذا الملف. اختر ملف CSV.",
   "The file needs the columns date, type and amount, and can have category, name, note and time. Write dates as YYYY-MM-DD. Rows you already have are skipped, and nothing is saved until every row is checked.":

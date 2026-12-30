@@ -26,7 +26,7 @@ export type Step =
     }
   | { type: "plan"; kind: string; target: string | null; wanted: boolean }
   /** Takes a delete back: what it changed, as that was around it. */
-  | { type: "undo"; name: string; before: Part; after: Part }
+  | { type: "undo"; name: string; before: Part; after: Part; /** The id of that delete. */ of?: string }
   /** Records from a file, added to what is there. */
   | { type: "add"; transactions: Transaction[] }
   /** A backup or the sample data, in place of everything. */
@@ -180,9 +180,9 @@ function take(state: Workspace, step: Step, uuid: () => string): Workspace {
   if (moved !== undefined) data.balance = (balanceOf(state, target) + moved) / 1000;
   return applyEntry(state, kind, data, target, uuid);
 }
-const freshStartTook = "A fresh start removed this transaction.";
+export const freshStartTook = "A fresh start removed this transaction.";
 /** Whether a step changes a transaction that is not there. */
-const missesTransaction = (state: Workspace, step: Step) =>
+export const missesTransaction = (state: Workspace, step: Step) =>
   step.type === "entry" &&
   ["editTransaction", "deleteTransaction", "pinTransaction"].includes(step.kind) &&
   !!step.target &&
@@ -288,7 +288,7 @@ function rowsAround(
   return [rows(before), rows(after)];
 }
 /** The step that takes back a delete that was just made, given the workspace around it. */
-export function undoStep({ name }: Change, before: Workspace, after: Workspace): Step {
+export function undoStep({ id, name }: Change, before: Workspace, after: Workspace): Step {
   const settings = Object.keys({ ...before.settings, ...after.settings }).filter(
       (key) => !sameData(field(before.settings, key), field(after.settings, key)),
     ),
@@ -297,7 +297,7 @@ export function undoStep({ name }: Change, before: Workspace, after: Workspace):
     left: Part = { settings: pick(after) };
   for (const key of collectionKeys)
     if (!sameData(before[key], after[key])) [was[key], left[key]] = rowsAround(key, before[key], after[key]);
-  return { type: "undo", name, before: clone(was), after: clone(left) };
+  return { type: "undo", of: id, name, before: clone(was), after: clone(left) };
 }
 /**
  * The step for a whole workspace. A file import also arrives as one: when all it does is add
@@ -346,8 +346,6 @@ function nameOf(state: Workspace, step: Step): string {
 /** Applies a step for the first time. Throws the problem when it cannot be done. */
 export function firstTime(state: Workspace, step: Step, { uuid, now }: Source): { change: Change; next: Workspace } {
   const { freshStart } = state.settings;
-  // A form can still be open for one that went.
-  if (freshStart && missesTransaction(state, step)) throw Error(freshStartTook);
   const change: Change = {
     id: uuid(),
     at: new Date(now()).toISOString(),

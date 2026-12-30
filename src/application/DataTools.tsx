@@ -8,6 +8,7 @@ import Field from "./Field";
 import ListRow from "./ListRow.tsx";
 import { PageAction } from "./PageMenu.tsx";
 import Problem from "./Problem.tsx";
+import { fullDate } from "./plans.ts";
 import Icon from "./kit/Icon";
 import { categoryPaths } from "../domain/categories.ts";
 import { parseBackup, importCSV } from "../domain/imports.ts";
@@ -40,6 +41,8 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
     [csv, setCSV] = useState(""),
     [pasting, setPasting] = useState(false),
     [chosen, setAccount] = useState(""),
+    // How many rows the balance may have already, once that is known and until it is answered.
+    [older, setOlder] = useState(0),
     [busy, setBusy] = useState<Part | null>(null),
     [problem, setProblem] = useState<{ part: Part; text?: string } | null>(null);
   const { accounts } = w.state,
@@ -78,10 +81,12 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
         await w.replace(chosen.workspace);
         setBackup(null);
       }),
-    importRows = () =>
+    importRows = (answer?: "all" | "leaveOut") =>
       run("csv", async () => {
-        const result = importCSV(w.state, csv, account);
-        const { added, skipped, transfers, elsewhere } = result;
+        const leaveOut = answer === "leaveOut",
+          result = importCSV(w.state, csv, account, undefined, leaveOut),
+          { added, skipped, transfers, elsewhere } = result;
+        if (!answer && result.older) return setOlder(result.older);
         // With nothing new to save, what other devices saved in the meantime must stay.
         if (added) await w.replace(result.state);
         w.setMessage(
@@ -97,13 +102,16 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
                   rows: elsewhere,
                 })
               : "",
+            leaveOut ? say("{rows} earlier rows were left out.", { rows: result.older }) : "",
           ]
             .filter(Boolean)
             .join(" "),
         );
         setCSV("");
         setPasting(false);
+        setOlder(0);
       });
+  const { since } = w.state.settings.freshStart ?? {};
   return (
     <Body>
       <Columns>
@@ -161,7 +169,10 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
                 label="Import into account"
                 type="select"
                 value={account}
-                onChange={setAccount}
+                onChange={(id) => {
+                  setAccount(id);
+                  setOlder(0);
+                }}
                 options={accounts.map((a) => ({
                   value: a.id,
                   label: `${a.name} · ${a.currency}`,
@@ -169,16 +180,41 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
               />
               {csv || pasting ? (
                 <>
-                  <Field label="CSV data" type="textarea" value={csv} onChange={setCSV} />
+                  <Field
+                    label="CSV data"
+                    type="textarea"
+                    value={csv}
+                    onChange={(text) => {
+                      setCSV(text);
+                      setOlder(0);
+                    }}
+                  />
                   <Problem>{problemOf("csv")}</Problem>
-                  <Button
-                    icon="check"
-                    busy={busy === "csv"}
-                    disabled={!csv}
-                    onPress={importRows}
-                  >
-                    Check and import
-                  </Button>
+                  {older && since ? (
+                    <>
+                      <Label>
+                        {say(
+                          "{rows} rows are from {date}, the day of your new start, or earlier. Your balance may already include them.",
+                          { rows: older, date: fullDate(since) },
+                        )}
+                      </Label>
+                      <Button busy={busy === "csv"} onPress={() => importRows("leaveOut")}>
+                        Leave them out
+                      </Button>
+                      <Button secondary disabled={busy === "csv"} onPress={() => importRows("all")}>
+                        Import all rows
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      icon="check"
+                      busy={busy === "csv"}
+                      disabled={!csv}
+                      onPress={() => importRows()}
+                    >
+                      Check and import
+                    </Button>
+                  )}
                   <Button
                     secondary
                     disabled={busy === "csv"}
@@ -186,6 +222,7 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
                       setCSV("");
                       setPasting(false);
                       setProblem(null);
+                      setOlder(0);
                     }}
                   >
                     Cancel

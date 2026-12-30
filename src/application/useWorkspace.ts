@@ -470,32 +470,42 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     if (!made) return false;
     if (shown.current !== opened) return true;
     forgetForms();
-    const step = undoStep(made.change, made.before, made.after);
-    tell({
-      text:
+    const step = undoStep(made.change, made.before, made.after),
+      text =
         kind === "newStart"
           ? "Your history is gone. Your balances are as they were."
-          : "Everything is cleared.",
+          : "Everything is cleared.";
+    tell({
+      text,
       tone: "good",
-      action: { label: "Undo", onPress: () => void bringBack(opened, step) },
+      action: { label: "Undo", onPress: () => void bringBack(opened, step, text) },
     });
     return true;
   }
-  /** Undoes a fresh start, at once as well: until the server has it, it is not on screen either. */
-  async function bringBack(opened: Opened, step: Step) {
+  /**
+   * Undoes a fresh start, at once as well: until the server has it, it is not on screen either.
+   * `said` is what offered it, which goes from the notice. A problem that is told beside it stays.
+   */
+  async function bringBack(opened: Opened, step: Step, said: string) {
     if (shown.current !== opened) return putNotice(null);
-    putNotice({ text: t("Bringing your records back…"), tone: "good" });
+    const now = noticeRef.current,
+      left = now?.text.split("\n").filter((line) => line !== t(said)).join("\n");
+    putNotice(
+      now && left
+        ? { ...now, text: left, action: undefined }
+        : { text: t("Bringing your records back…"), tone: "good" },
+    );
     try {
       await opened.sync.now(step, freshPatience);
-      if (shown.current === opened) putNotice({ text: t("Restored."), tone: "good" });
+      if (shown.current === opened) tell({ text: "Restored.", tone: "good" });
     } catch (error) {
       if (shown.current !== opened) return;
-      putNotice({
-        text: t(errorMessage(error) || "The request could not be completed. Please try again."),
+      if (!(error instanceof NotReached)) return tellProblem(error);
+      const text = error.message;
+      tell({
+        text,
         tone: "problem",
-        ...(error instanceof NotReached && {
-          action: { label: "Undo", onPress: () => void bringBack(opened, step) },
-        }),
+        action: { label: "Undo", onPress: () => void bringBack(opened, step, text) },
       });
     }
   }

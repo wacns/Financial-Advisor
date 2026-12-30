@@ -761,6 +761,61 @@ test("a fresh start whose answer was lost is recognized, or said to be unknown",
   await tablet.sync.wake();
   assert.deepEqual([other.writes, tablet.shown().transactions, tablet.reports], [1, [], []]);
 });
+test("one whose answer was lost can be asked for again, and still be undone", async () => {
+  for (const kind of ["newStart", "clearAll"] as const)
+    for (const back of [false, true]) {
+      const cloud = fakeServer(),
+        phone = device(cloud.server);
+      await phone.open();
+      const seen = phone.shown(),
+        // The write arrives, and then nothing more comes through.
+        cut = () => ((cloud.trouble = ["lost"]), (cloud.beforeWrite = () => (cloud.offline = true)));
+      cut();
+      await assert.rejects(fresh(phone, kind, seen), /not known whether/);
+      cloud.offline = false;
+      if (back) await phone.sync.wake();
+      const made = must(await fresh(phone, kind, seen), "written"),
+        step = undoStep(made.change, made.before, made.after);
+      assert.deepEqual([cloud.writes, phone.shown().transactions], [1, []]);
+      cut();
+      await assert.rejects(phone.sync.now(step, 4000), /not known whether/);
+      cloud.offline = false;
+      if (back) await phone.sync.wake();
+      assert.ok(await phone.sync.now(step, 4000));
+      assert.equal(cloud.writes, 2);
+      for (const state of [cloud.saved(), phone.shown()])
+        assert.equal(state.transactions.length, start().transactions.length);
+    }
+});
+test("signing out waits for a fresh start or its undo that is on its way", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const made = must(await fresh(phone, "clearAll"), "written");
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  const work = phone.sync.now(undoStep(made.change, made.before, made.after), 60_000);
+  await idle();
+  assert.deepEqual([phone.sync.snapshot().making, phone.sync.snapshot().unsaved], [true, 0]);
+  // It is named when it takes too long, and by the same id each time.
+  const asked = async () => {
+    const left = phone.sync.flush(5000);
+    await idle();
+    await phone.time.pass(5000);
+    return left;
+  };
+  const [first] = await asked(),
+    [second] = await asked();
+  assert.deepEqual([first?.type, second], ["undo", first]);
+  const left = phone.sync.flush(5000);
+  phone.save("account", { name: "Wallet", type: "Cash", balance: "3", currency: "BHD" });
+  cloud.held = null;
+  release();
+  assert.deepEqual(await left, []);
+  assert.ok(await work);
+  assert.equal(phone.sync.snapshot().making, false);
+  assert.equal(cloud.saved().accounts.length, start().accounts.length + 1);
+});
 test("a fresh start that takes too long is given up, and one behind another read is not", async () => {
   const cloud = fakeServer(),
     phone = device({ ...cloud.server, read: () => (slow ? new Promise(() => {}) : cloud.server.read()) });
@@ -885,6 +940,20 @@ test("what another device still had waiting for a removed transaction is said, a
   });
   assert.equal(balance(undone.cloud.saved()), opening - 10);
   assert.deepEqual(undone.cloud.saved().transactions, []);
+  // What was brought back again before anyone saw it go was never gone.
+  const project = (state: Workspace) => must(state.projects.find(({ name }) => name === "Kitchen"), "project"),
+    kept = await apart(
+      (laptop) => {
+        const before = laptop.shown(),
+          change = laptop.save("deleteProject", { projectId: project(before).id });
+        laptop.sync.save(undoStep(change, before, laptop.shown()));
+      },
+      (phone) => {
+        phone.save("project", { name: "Kitchen", budget: "500", startDate: "2026-12-01" });
+        phone.save("transaction", { ...coffee("Tiles", "20"), projectId: project(phone.shown()).id });
+      },
+    );
+  assert.deepEqual([project(kept.cloud.saved()).budget, kept.dropped], [500, []]);
   // Something new is no part of the history that went.
   const added = await apart((laptop) => {
     laptop.save("transaction", coffee("Taxi", "4"));
@@ -906,6 +975,18 @@ test("a form that was open for a removed transaction does not record it again", 
   await laptop.sync.refresh();
   assert.throws(() => laptop.save("editTransaction", { ...lunch, note: "With Sam" }, lunch.id), /fresh start removed/);
   assert.equal(balance(laptop.shown()), opening - 10);
+  // One that someone deleted later is no matter of the fresh start, and is saved as always.
+  phone.save("transaction", coffee("Dinner", "5"));
+  await idle();
+  await laptop.sync.refresh();
+  const dinner = must(called(laptop.shown(), "Dinner")[0], "Dinner");
+  phone.save("deleteTransaction", {}, dinner.id);
+  await idle();
+  await laptop.sync.refresh();
+  assert.equal(called(laptop.shown(), "Dinner").length, 0);
+  laptop.save("editTransaction", { ...dinner, amount: "6" }, dinner.id);
+  await idle();
+  assert.equal(balance(cloud.saved()), opening - 16);
 });
 test("a payment of a subscription that was waiting on another device stays the payment it was", async () => {
   const plan = (state: Workspace) => must(state.subscriptions.find(({ name }) => name === "Films"), "Films"),

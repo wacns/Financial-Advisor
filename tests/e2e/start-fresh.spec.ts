@@ -55,6 +55,26 @@ test("a new start removes the history, keeps the balances, and can be undone", a
   expect(errors).toEqual([]);
 });
 
+test("rows of a file from before a new start are not counted twice without asking", async ({ page }) => {
+  const errors = watchErrors(page),
+    state = fullWorkspace();
+  state.settings.freshStart = { id: "earlier", since: "2026-10-01" };
+  await open(page, state);
+  await page.goto("/#/demo/data");
+  await page.getByRole("button", { name: "Paste the text instead", exact: true }).click();
+  await page
+    .getByLabel("CSV data")
+    .fill("date,type,amount,name\n2026-09-28,expense,4,Old rent\n2026-10-01,expense,5,Old food\n2026-10-02,expense,6,New taxi");
+  await page.getByRole("button", { name: "Check and import", exact: true }).click();
+  await expect(page.getByText(/^2 rows are from .*, the day of your new start, or earlier\./)).toBeVisible();
+  expect((await saved(page)).transactions).toHaveLength(state.transactions.length);
+  await page.getByRole("button", { name: "Leave them out", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("1 records imported; 0 duplicates skipped. 2 earlier rows were left out.");
+  const names = (await saved(page)).transactions.map(({ name }) => name);
+  expect(names.filter((name) => ["Old rent", "Old food", "New taxi"].includes(name))).toEqual(["New taxi"]);
+  expect(errors).toEqual([]);
+});
+
 test("clearing everything leaves an empty workspace that looks the same", async ({ page }) => {
   const errors = watchErrors(page),
     state = fullWorkspace();

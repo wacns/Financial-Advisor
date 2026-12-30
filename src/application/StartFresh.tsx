@@ -50,7 +50,7 @@ function changes(state: Workspace, next: Workspace) {
 function notes(state: Workspace, next: Workspace, choice: FreshStart, demo: boolean): string[] {
   const own =
     choice === "clearAll"
-      ? ["Your currency, the first day of the month, categories and reminders go back to how they were at the start."]
+      ? ["Your currency, the first day of the month, categories and the times and kinds of reminders go back to how they were at the start. Reminders stay on where you turned them on."]
       : [
           next.debts.length < state.debts.length || next.installments.length < state.installments.length
             ? "Debts and installments that are paid off go as well."

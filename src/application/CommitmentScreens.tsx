@@ -127,7 +127,7 @@ function History({
             testID="plan-payment"
             title={fullDate(payment.date)}
             subtitle={
-              payment.method === "manual" ? "Marked as paid only" : "Expense recorded"
+              payment.method === "manual" ? "Paid, without an expense" : "Expense recorded"
             }
             value={money(payment.amount, plan.currency)}
             name={fullDate(payment.date)}
@@ -151,8 +151,8 @@ function History({
           w.setMessage("Payment undone.");
         }}
       >
-        It was only marked as paid, so no account balance changes. Its due date becomes the next
-        payment again.
+        There is no expense for this payment, so no account balance changes. Its due date becomes
+        the next payment again.
       </ConfirmSheet>
     </>
   );

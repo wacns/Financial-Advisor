@@ -41,7 +41,8 @@ function restoredRecord(
       is = field(now, key);
     if (same(was, left)) {
       // Empty can mean something else than not there: "no category of income" is one of those.
-      if (was === undefined && is === left) delete result[key];
+      if (is === left) result[key] = was;
+      if (result[key] === undefined) delete result[key];
       continue;
     }
     if (key === "balance") {
