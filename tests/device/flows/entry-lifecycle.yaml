@@ -19,8 +19,19 @@ name: Add, keep, edit and delete an expense
     text: 'Amount \(BHD\)'
     index: 1
 - inputText: "1.250"
-# The keyboard can cover the next field on iOS.
-- hideKeyboard
+# The keyboard can cover the next field on iOS. There, hideKeyboard swipes the page, which a form
+# ignores: the Done button above the keyboard closes it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "keyboard.toolbar.done"
 - tapOn:
     text: "Description"
     index: 1
