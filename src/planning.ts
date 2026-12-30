@@ -1,3 +1,4 @@
+import { incomeCategory } from "./domain/categories.ts";
 import { upcomingCommitments } from "./domain/commitments.ts";
 import { cycleKey } from "./domain/cycles.ts";
 import { accountCurrency, convert } from "./domain/model.ts";
@@ -80,7 +81,11 @@ export function saveRecurring(
     type: data.type,
     // The form of an income has no category, which can have another name by now.
     category:
-      data.type !== "income" ? data.category : old?.type === "income" ? old.category : "Income",
+      data.type !== "income"
+        ? data.category
+        : old?.type === "income"
+          ? old.category
+          : incomeCategory(state),
     amount: positive(data.amount, "Amount"),
     accountId: data.accountId,
     frequency: data.frequency,

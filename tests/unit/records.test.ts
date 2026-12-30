@@ -6,7 +6,7 @@ import { typingProblem } from "../../src/application/fieldOptions.ts";
 import { entryForm } from "../../src/application/forms.ts";
 import { fromTemplate } from "../../src/domain/ledger.ts";
 import { backupProblem, checkFile } from "../../src/domain/file-size.ts";
-import { categoryPaths } from "../../src/domain/commands.ts";
+import { categoryPaths } from "../../src/domain/categories.ts";
 import { backupText, importCSV, parseBackup } from "../../src/domain/imports.ts";
 import { parseTransactionText } from "../../src/domain/capture.ts";
 import { spellOutNotes } from "../../src/application/captureText.ts";
@@ -39,6 +39,18 @@ test("a file of this app adds only the rows of the chosen account", () => {
     [importCSV(s, file, "bank", uuid)].map(({ added, elsewhere }) => [added, elsewhere]),
     [[2, 0]],
   );
+});
+test("a file of this app can hold accounts in several currencies", () => {
+  const s = spend(spend(base()), { accountId: "usd", name: "Book", amount: 9 }),
+    file = transactionCSV(s, s.transactions),
+    into = (id: string) => {
+      const { added, skipped, elsewhere } = importCSV(s, file, id, uuid);
+      return [added, skipped, elsewhere];
+    };
+  assert.deepEqual([into("bank"), into("usd")], [[0, 1, 1], [0, 1, 1]]);
+  // A row that is meant for this account still has to be in its currency.
+  const wrong = "date,type,amount,currency,account\n2026-11-20,expense,3,USD,Bank";
+  assert.throws(() => importCSV(s, wrong, "bank", uuid), /currency/);
 });
 test("a backup with many attachments can be restored, and one that cannot be is refused at once", () => {
   const s = base(),
@@ -85,9 +97,35 @@ test("saving a category unchanged leaves it where it is and as it looks", () => 
   s = submit(s, "category", deep);
   assert.ok(categoryPaths(s).includes(deep));
   assert.deepEqual(submit(base(), "category", "Transport").settings.categoryStyles ?? [], []);
-  const green = submit(base(), "category", "Transport", { color: "#214b39" });
-  assert.equal(green.settings.categoryStyles?.[0]?.color, "#214b39");
-  assert.equal(submit(green, "category", "Transport").settings.categoryStyles?.length, 1);
+  const blue = submit(base(), "category", "Transport", { color: "#23566d" });
+  assert.equal(blue.settings.categoryStyles?.[0]?.color, "#23566d");
+  assert.equal(submit(blue, "category", "Transport").settings.categoryStyles?.length, 1);
+});
+test("a category with an icon of its own keeps its automatic color", () => {
+  const color = (state: Workspace) => entryForm("category", "Transport", state).values.color,
+    star = submit(base(), "category", "Transport", { icon: "✦" });
+  assert.equal(star.settings.categoryStyles?.[0]?.icon, "✦");
+  assert.equal(color(star), "");
+  const blue = submit(star, "category", "Transport", { color: "#23566d" });
+  assert.equal(color(blue), "#23566d");
+  const again = submit(blue, "category", "Transport", { color: "" });
+  assert.deepEqual([color(again), again.settings.categoryStyles?.[0]?.icon], ["", "✦"]);
+});
+test("new income goes to the category of income, whatever that is called by now", () => {
+  const plan = {
+    ...{ name: "Salary", type: "income", amount: "900", accountId: "bank", nextDue: today },
+  };
+  let s = submit(base(), "recurring", undefined, plan);
+  s = submit(s, "category", "Income", { name: "Earnings" });
+  s = submit(s, "recurring", undefined, { ...plan, name: "Second job" });
+  assert.deepEqual(s.recurring.map((row) => row.category), ["Earnings", "Earnings"]);
+  s = submit(s, "transaction", undefined, { type: "income", amount: "5" });
+  assert.equal(newest(s).category, "Earnings");
+  s = submit(s, "transaction", undefined, { amount: "7" }, {
+    draft: { type: "income", category: "Income", salaryMonth: "2026-11" },
+  });
+  assert.equal(newest(s).category, "Earnings");
+  assert.ok(!categoryPaths(s).includes("Income"));
 });
 test("a warranty runs for a year until someone says otherwise", () => {
   const made = (typed: Record<string, string>) =>
@@ -95,6 +133,15 @@ test("a warranty runs for a year until someone says otherwise", () => {
   assert.equal(made({}), `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`);
   assert.equal(made({ purchased: "2026-03-01" }), "2027-03-01");
   assert.equal(made({ expires: "2030-01-01", purchased: "2026-03-01" }), "2030-01-01");
+  // A saved one ends when it says, whatever becomes of the day it was bought.
+  const s = submit(base(), "warranty", undefined, {
+      ...{ name: "Phone", purchased: "2026-01-01", expires: "2030-01-01" },
+    }),
+    later = submit(s, "warranty", must(s.warranties[0], "warranty").id, { purchased: "2026-01-03" });
+  assert.deepEqual(
+    [later.warranties[0]?.purchased, later.warranties[0]?.expires],
+    ["2026-01-03", "2030-01-01"],
+  );
 });
 test("a transaction keeps a category that is no longer in the list", () => {
   const s = spend(base());
@@ -135,6 +182,21 @@ test("long notes are kept, and one that is too long is refused in its form", () 
 test("a tag is one tag, whatever its capitals", () => {
   const s = spend(spend(base(), { labels: "Family, Work" }), { labels: "family, FAMILY, Trip" });
   assert.deepEqual(newest(s).labels, ["Family", "Trip"]);
+  // Nothing else is called that, so the new spelling is a correction.
+  const trip = spend(base(), { labels: "trip" }),
+    corrected = submit(trip, "editTransaction", newest(trip).id, { labels: "Trip" });
+  assert.deepEqual(newest(corrected).labels, ["Trip"]);
+  const two = spend(trip, { labels: "trip" });
+  assert.deepEqual(newest(submit(two, "editTransaction", newest(two).id, { labels: "Trip" })).labels, ["trip"]);
+});
+test("a tag that only stands on transactions is renamed there", () => {
+  const s = asTemplate(spend(spend(base(), { labels: "trip, food" }), { labels: "trip" })),
+    renamed = submit(s, "tag", undefined, { name: "Travel" }, { name: "trip" });
+  assert.deepEqual(renamed.transactions.map((t) => t.labels), [["Travel"], ["Travel", "food"]]);
+  assert.deepEqual(template(renamed).record.labels, ["Travel"]);
+  assert.deepEqual(renamed.tags.map((tag) => tag.name), ["Travel"]);
+  // A new tag changes nothing else.
+  assert.deepEqual(submit(s, "tag", undefined, { name: "Work" }).transactions, s.transactions);
 });
 test("nothing refers to a project or an agreement that was deleted", () => {
   let s = save(base(), "project", { name: "Kitchen", budget: 90, startDate: "2026-01-01" });

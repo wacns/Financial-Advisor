@@ -1,8 +1,9 @@
-import { accountAppearance, accountIcons } from "./organizing.ts";
+import { accountAppearance, accountIcons, ownColor } from "./organizing.ts";
 import type { AppearanceInput } from "./organizing.ts";
 import { termDetails } from "./accounts.ts";
 import type { TermInput } from "./accounts.ts";
 import { saveRecurring } from "../planning.ts";
+import { categorized, categoryPaths } from "./categories.ts";
 import {
   clone,
   normalizeWorkspace,
@@ -39,7 +40,6 @@ import {
   typedList,
   unmarked,
 } from "../sentences.ts";
-import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 const isSalaryMonth = matches(/^\d{4}-(0[1-9]|1[0-2])$/);
 import type {
@@ -49,29 +49,6 @@ import type {
   Warranty,
   Workspace,
 } from "./types.ts";
-/** Every record and rule that names a category. */
-const categorized = (s: Workspace): { category?: string }[] => [
-  ...(s.transactions || []),
-  ...(s.recurring || []),
-  ...(s.budgets || []),
-  ...(s.subscriptions || []),
-  ...(s.installments || []),
-  ...(s.warranties || []),
-  ...(s.templates || []).map((t) => t.record),
-];
-/** The categories to choose from. One that was renamed or deleted is back while a record names it. */
-export function categoryPaths(s: Workspace): string[] {
-  const hidden = new Set(s.settings?.hiddenCategories || []),
-    used = categorized(s)
-      .map((row) => row.category)
-      .filter((path): path is string => typeof path === "string" && !!path.trim());
-  return [
-    ...new Set([
-      ...[...categories, ...(s.settings?.categories || [])].filter((path) => !hidden.has(path)),
-      ...used,
-    ]),
-  ];
-}
 const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
@@ -434,8 +411,8 @@ export function featureCommand(
       (c) => c !== path,
     );
     // Without a color, and with the first icon, a category looks the way it does by itself.
-    const chosen = !!data.color || (!!data.icon && data.icon !== accountIcons[0]);
-    if (chosen || data.color === "") {
+    const chosen = !!ownColor(data.color) || (!!data.icon && data.icon !== accountIcons[0]);
+    if (chosen || typeof data.color === "string") {
       const { color, icon } = accountAppearance(data);
       s.settings.categoryStyles = [
         ...(s.settings.categoryStyles || []).filter((style) => style.path !== path),

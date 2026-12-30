@@ -151,7 +151,7 @@ export function saveTransaction(
       : typedList(data.labels, [...s.tags.map((tag) => tag.name), ...(old?.labels ?? [])]),
     note: String(data.note || "").slice(0, 1000),
   });
-  t.labels = tagsOf(s, t.labels ?? []);
+  t.labels = tagsOf(s, t.labels ?? [], t.id);
   const points = data.rewardPoints ?? old?.rewardPoints,
     // Points that are still exactly what the old amount earned were never typed.
     earned =
@@ -243,13 +243,16 @@ export function deleteTransaction(
   // A bill or salary remains consumed even when deleted. Deleting history must
   // never silently reopen and duplicate an already-advanced bill/salary cycle.
 }
-/** Tags the way they are written already, whatever capitals were typed now, and each only once. */
-function tagsOf(s: Workspace, names: readonly string[]): string[] {
+/**
+ * Tags the way other records write them already, whatever capitals were typed now, and each only
+ * once.
+ */
+function tagsOf(s: Workspace, names: readonly string[], id: string): string[] {
   if (!names.length) return [];
   const known = new Map<string, string>();
   for (const name of [
     ...s.tags.map((tag) => tag.name),
-    ...s.transactions.flatMap((t) => t.labels ?? []),
+    ...s.transactions.flatMap((t) => (t.id === id ? [] : t.labels ?? [])),
     ...names,
   ]) {
     const key = name.toLocaleLowerCase();

@@ -8,14 +8,13 @@ import ListRow from "./ListRow.tsx";
 import { PageAction } from "./PageMenu.tsx";
 import Problem from "./Problem.tsx";
 import Icon from "./kit/Icon";
-import { categoryPaths } from "../domain/commands.ts";
-import { backupText, parseBackup, importCSV } from "../domain/imports.ts";
-import { backupProblem } from "../domain/file-size.ts";
+import { categoryPaths } from "../domain/categories.ts";
+import { parseBackup, importCSV } from "../domain/imports.ts";
+import { exportBackup } from "./backup.ts";
 import { collectionKeys } from "../domain/model.ts";
 import { errorMessage, field } from "../guards.ts";
 import { bahrainDate, formatDate } from "../locale.ts";
 import { say } from "../sentences.ts";
-import { exportFile } from "../platform/runtime";
 import { pickFile } from "../platform/files";
 import type { ScreenProps } from "./screenTypes.ts";
 import type { CollectionKey, Workspace } from "../domain/types.ts";
@@ -77,10 +76,7 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
   }
   const exportAll = () =>
       run("backup", async () => {
-        const text = backupText(w.state),
-          problem = backupProblem(text);
-        if (problem) throw Error(problem);
-        await exportFile(text, "application/json", "financial-advisor-full-backup.json");
+        await exportBackup(w.state);
       }),
     // Either button takes both kinds of file, so a file chosen in the wrong place still works.
     choose = (part: "restore" | "csv") =>

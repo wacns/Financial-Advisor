@@ -14,7 +14,7 @@ import type {
   FormSpec,
 } from "./enhancementForms.ts";
 import { featureForm, hasExchange, projectChoices, yearAfter } from "./featureForms.ts";
-import { categoryPaths } from "../domain/commands.ts";
+import { categoryPaths, incomeCategory } from "../domain/categories.ts";
 import {
   accountCurrency,
   normalizeWorkspace,
@@ -83,7 +83,8 @@ export function followChange(
       next[name] = String(Math.min(share.most, Math.floor(paid * rate * 1000 + 1e-6) / 1000));
     else next[name] = form.values[name];
   }
-  if (form.kind === "warranty" && changed === "purchased" && follows("expires"))
+  // A saved warranty ends when it says.
+  if (form.kind === "warranty" && !form.id && changed === "purchased" && follows("expires"))
     next.expires = yearAfter(String(next.purchased));
   const exchange = ["amount", "accountId", "toAccountId"];
   // Empty, it is worked out by the saved rates. Back at the first amount, the first one fits again.
@@ -93,14 +94,15 @@ export function followChange(
 }
 /** Income has a category of its own; the other types go back to the one the form began with. */
 function categoryForType(form: FormSpec, values: Record<string, unknown>): unknown {
-  const field = form.fields.find((f) => f.name === "category"),
+  const income = form.income ?? "Income",
+    field = form.fields.find((f) => f.name === "category"),
     has = (path: unknown) =>
       field?.options?.some(
         (o) => (typeof o === "string" ? o : o.value) === path,
       );
-  if (values.type === "income") return has("Income") ? "Income" : values.category;
-  if (values.category !== "Income") return values.category;
-  return form.values.category === "Income" ? field?.value : form.values.category;
+  if (values.type === "income") return has(income) ? income : values.category;
+  if (values.category !== income) return values.category;
+  return form.values.category === income ? field?.value : form.values.category;
 }
 /** What was typed into a field, in the digits everything else reads. */
 function readable({ type, name }: FormField, value: unknown): unknown {
@@ -161,7 +163,9 @@ export function entryForm(
   if (feature) return limited(feature);
   const named = accountNames(state.accounts),
     accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
-  const draft: Record<string, unknown> = { ...context.draft };
+  const draft: Record<string, unknown> = { ...context.draft },
+    income = incomeCategory(state);
+  if (draft.type === "income" && draft.category === "Income") draft.category = income;
   const chosenAccount = String(
     draft.accountId || state.settings.defaultAccountId || accounts[0]?.value || "",
   );
@@ -172,7 +176,7 @@ export function entryForm(
   ) => field(label, name, "select", value, accounts);
   const category = () => {
     const paths = categoryPaths(state),
-      drafted = context.draft?.category;
+      drafted = draft.category;
     // A sub-budget can name a category that is not in the list yet.
     if (typeof drafted === "string" && drafted && !paths.includes(drafted))
       paths.push(drafted);
@@ -487,6 +491,7 @@ export function entryForm(
     kind,
     accounts: state.accounts.map((a) => ({ id: a.id, currency: a.currency })),
     reportingCurrency: state.settings.base,
+    income,
     id,
     title,
     fields,

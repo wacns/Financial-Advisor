@@ -57,3 +57,20 @@ test("the same note twice on one day counts as a repeat, like any other captured
   state = record(state, "Second coffee 1.200", today, "other-words");
   assert.equal(state.transactions.length, 3);
 });
+test("an amount that cannot be read counts as one, so that a fee never takes its place", () => {
+  const seen = (text: string) => {
+    const [item] = parseTransactionText(text, { today });
+    return [item?.draft.amount, item?.warnings.some((line) => line.startsWith("Several amounts"))];
+  };
+  for (const text of [
+    "Paid 1 250 BHD rent, fee 0.500 BHD",
+    "Lunch 12,5 BHD, tip 1 BHD",
+    "Paid BHD 12.500 100 points earned. Fee BHD 0.100",
+    "Purchase with card 4321 BHD 5.000 at Pearl Cafe",
+  ])
+    assert.deepEqual(seen(text), ["", true], text);
+  // Three decimals are a whole amount, whatever number comes next.
+  assert.deepEqual(seen("Purchase BHD 12.500 100 points earned"), ["12.5", false]);
+  assert.deepEqual(seen("Purchase BHD 4.250 at Pearl Cafe"), ["4.25", false]);
+  assert.equal(seen("Paid 1 250 BHD rent")[0], "");
+});

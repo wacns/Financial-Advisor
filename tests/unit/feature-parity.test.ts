@@ -614,7 +614,10 @@ test("exported income and expense CSV reimports without relabeling currencies", 
   const duplicate = importCSV(s, csv, "usd");
   assert.equal(duplicate.added, 0);
   assert.equal(duplicate.skipped, 1);
-  assert.throws(() => importCSV(s, csv, "bank"), /currency/);
+  // The file says which account the row is of. Without that, only the currency can tell.
+  const other = importCSV(s, csv, "bank");
+  assert.deepEqual([other.added, other.elsewhere], [0, 1]);
+  assert.throws(() => importCSV(s, csv.replace(/Account/i, "Bank"), "bank"), /currency/);
 });
 test("a template can be renamed and given another amount, but a transfer keeps its amount", () => {
   const start = normalizeWorkspace(demoState()),

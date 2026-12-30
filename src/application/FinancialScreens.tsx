@@ -577,15 +577,16 @@ export function TransactionDates({
   const { t } = useAppearance(),
     [{ allDates, filters }, setView] = useView(),
     { from, to } = filters;
-  const instead = allDates
-    ? t("All dates")
-    : from && to
+  const instead =
+    from && to
       ? `${fullDate(from)} – ${fullDate(to)}`
       : from
         ? say("From {date}", { date: fullDate(from) })
         : to
           ? say("Until {date}", { date: fullDate(to) })
-          : undefined;
+          : allDates
+            ? t("All dates")
+            : undefined;
   return (
     <MonthPicker
       month={month}
@@ -652,7 +653,11 @@ export function Transactions({
     { label: "Money in", value: money(total("income")), tone: "income" },
     { label: "Money out", value: money(total("expense")) },
   ];
-  const clear = () => setView(everything);
+  const clear = () => setView(everything),
+    ranged = Boolean(filters.from || filters.to),
+    // A first or a last day takes the place of the month and of all dates alike.
+    every = allDates && !ranged,
+    lookEverywhere = () => setView({ allDates: true, filters: { ...filters, from: "", to: "" } });
   const change = <K extends keyof TransactionFilter>(name: K, value: TransactionFilter[K]) =>
     setView({ filters: { ...filters, [name]: value } });
   async function download() {
@@ -711,9 +716,9 @@ export function Transactions({
           />
           <PressChip
             icon="calendar"
-            active={allDates}
+            active={every}
             toggles
-            onPress={() => setView({ allDates: !allDates })}
+            onPress={every ? () => setView({ allDates: false }) : lookEverywhere}
           >
             All dates
           </PressChip>
@@ -751,12 +756,12 @@ export function Transactions({
               icon="search"
               title="No transactions match this view."
               action={
-                allDates
+                every || ranged
                   ? { label: "Clear filters", icon: "clear", onPress: clear }
-                  : { label: "Search all dates", icon: "history", onPress: () => setView({ allDates: true }) }
+                  : { label: "Search all dates", icon: "history", onPress: lookEverywhere }
               }
             >
-              {allDates
+              {every || ranged
                 ? "Try another word, or clear the filters."
                 : "This looks only at the month above. It may be in another one."}
             </Empty>

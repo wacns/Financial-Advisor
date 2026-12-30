@@ -1,5 +1,5 @@
 // Bills, loans, subscriptions and milestones over time, through the forms people use.
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { commitmentDue, commitmentStats } from "../../src/domain/commitments.ts";
 import { addDays, recurringForecast } from "../../src/domain/cycles.ts";
@@ -187,6 +187,41 @@ test("a subscription goes on from today after a pause, and owes nothing for the 
   const ahead = subscription({ firstDue: addDays(today, 3) }),
     again = save(save(ahead, "pauseSubscription", {}, plan(ahead).id), "resumeSubscription", {}, plan(ahead).id);
   assert.equal(commitmentDue(plan(again), 0), addDays(today, 3));
+});
+test("a pause changes neither the day of the month nor what was paid already", () => {
+  const resume = (s: Workspace) =>
+      save(save(s, "pauseSubscription", {}, plan(s).id), "resumeSubscription", {}, plan(s).id),
+    /** The dates that are asked for from now on, whatever was paid ahead. */
+    asked = (s: Workspace, count: number) => {
+      const paid = new Set(plan(s).payments.map((p) => p.index)),
+        open = Array.from({ length: 40 }, (_, i) => i).filter((i) => !paid.has(i));
+      return open.slice(0, count).map((i) => commitmentDue(plan(s), i));
+    };
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-30T09:00:00Z") });
+  try {
+    let s = resume(payPlan(subscription({ firstDue: "2026-10-31" })));
+    assert.deepEqual(asked(s, 4), ["2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30"]);
+    // Neither does a change of its name, or another pause.
+    s = submit(s, "subscription", plan(s).id, { name: "Studio" });
+    assert.deepEqual(asked(resume(s), 2), ["2027-03-31", "2027-04-30"]);
+    const leap = resume(subscription({ firstDue: "2024-02-29", frequency: "yearly" }));
+    assert.deepEqual(asked(leap, 1), ["2028-02-29"]);
+    // The first of three payments was taken back, so its number is free again.
+    s = subscription({ firstDue: "2026-11-15" });
+    for (let i = 0; i < 3; i++) s = payPlan(s, { method: "manual" });
+    s = resume(save(s, "undoSubscriptionPayment", { index: 0 }, plan(s).id));
+    assert.deepEqual(asked(s, 3), ["2027-04-15", "2027-05-15", "2027-06-15"]);
+    assert.deepEqual(plan(s).payments.map((p) => p.due), ["2026-12-15", "2027-01-15"]);
+    // A payment keeps its transaction, and one that was made ahead is not asked for again.
+    s = subscription({ firstDue: "2027-02-15" });
+    for (let i = 0; i < 4; i++) s = payPlan(s);
+    s = save(s, "deleteTransaction", {}, must(plan(s).payments[0]?.transactionId, "first"));
+    s = resume(s);
+    assert.deepEqual(asked(s, 2), ["2027-06-15", "2027-07-15"]);
+    assert.equal(plan(s).payments.length, 3);
+  } finally {
+    mock.timers.reset();
+  }
 });
 test("the history of a subscription shows what was really paid", () => {
   const first = { firstDue: today },

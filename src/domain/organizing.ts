@@ -21,6 +21,12 @@ export const accountColors = [
   "#54613a",
   "#514c83",
 ] as const;
+/**
+ * The color someone gave a category, if any. A category needs a saved color for its icon, and the
+ * first one stands for none: older versions save it for every category that is edited.
+ */
+export const ownColor = (color: unknown): string =>
+  typeof color === "string" && color.toLowerCase() !== accountColors[0] ? color : "";
 export type AppearanceInput = {
   color?: unknown;
   icon?: unknown;
@@ -45,6 +51,8 @@ export function accountAppearance(data: AppearanceInput) {
 }
 /** Fields the organizing forms submit; each command kind reads its own subset. */
 export type OrganizeInput = {
+  /** The name of a tag that only stands on transactions so far. */
+  was?: unknown;
   role?: unknown;
   name?: unknown;
   note?: unknown;
@@ -106,10 +114,12 @@ export function organizeCommand(
     s.payees = s.payees.filter((p) => p.id !== id);
   } else if (kind === "tag") {
     const old = s.tags.find((t) => t.id === id),
+      // One that only stands on transactions so far has no record of its own to find it by.
+      before = old?.name ?? (typeof data.was === "string" ? data.was : undefined),
       name = text(data.name, "Tag", 40),
       color = data.color || accountColors[0];
     // A transaction lists its tags with commas between them.
-    if (name !== old?.name && /[,،]/.test(name)) throw Error("Enter the name without commas.");
+    if (name !== before && /[,،]/.test(name)) throw Error("Enter the name without commas.");
     if (!isHexColor(color))
       throw Error("Choose a six-digit tag color.");
     if (
@@ -118,10 +128,10 @@ export function organizeCommand(
       )
     )
       throw Error("That tag already exists.");
-    if (old && old.name !== name)
+    if (before && before !== name)
       for (const t of [...s.transactions, ...s.templates.map((t) => t.record)])
         t.labels = [
-          ...new Set((t.labels || []).map((l) => (l === old.name ? name : l))),
+          ...new Set((t.labels || []).map((l) => (l === before ? name : l))),
         ];
     s.tags = [
       ...s.tags.filter((t) => t.id !== id),

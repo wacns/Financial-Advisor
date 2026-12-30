@@ -161,7 +161,9 @@ export function validateEnhancements(s: Workspace): Workspace {
         !["daily", "weekly", "monthly", "yearly"].includes(p.frequency) ||
         !Number.isInteger(p.interval) ||
         p.interval < 1 ||
-        p.interval > 120
+        p.interval > 120 ||
+        (p.anchorDay != null &&
+          (!Number.isInteger(p.anchorDay) || p.anchorDay < 1 || p.anchorDay > 31))
       )
         fail("Choose a valid payment frequency and interval.");
       if (kind === "installment") {

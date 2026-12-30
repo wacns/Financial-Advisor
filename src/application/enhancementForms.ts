@@ -1,7 +1,7 @@
 import { asTyped, categoryChoices, say } from "../sentences.ts";
 import { accountColors, accountIcons } from "../domain/organizing.ts";
 import { commitmentStats, paymentDraft } from "../domain/commitments.ts";
-import { categoryPaths } from "../domain/commands.ts";
+import { categoryPaths } from "../domain/categories.ts";
 import { accountCurrency, convert } from "../domain/model.ts";
 import { bahrainDate } from "../locale.ts";
 import { field as read, must } from "../guards.ts";
@@ -42,6 +42,8 @@ export type FormSpec = {
   note: string;
   values: Record<string, unknown>;
   submitLabel?: string;
+  /** The category that income goes to. */
+  income?: string;
   /** Why this form is on screen, when it is not the one that was asked for. */
   why?: string;
   accounts?: Pick<Account, "id" | "currency">[];
@@ -102,7 +104,7 @@ const iconLabels: Record<(typeof accountIcons)[number], string> = {
   "⌂": "House",
   "✦": "Star",
 };
-const colorChoices = accountColors.map((value) => ({ value, label: colorNames[value] })),
+export const colorChoices = accountColors.map((value) => ({ value, label: colorNames[value] })),
   iconChoices = accountIcons.map((value) => ({ value, label: iconLabels[value] }));
 export const extra = (field: FormField): FormField => ({ ...field, extra: true });
 export const when = (
@@ -221,7 +223,8 @@ export function enhancementForm(
             { ...select("Tag color", "color", colorChoices), type: "color" },
           ];
     if (row) values = { ...row };
-    if (kind === "tag" && row)
+    else if (kind === "tag" && context.name) values = { was: context.name };
+    if (kind === "tag" && (row || context.name))
       note =
         "Renaming a tag updates its linked transactions and templates without changing any amounts.";
   } else if (kind === "defaultAccount") {

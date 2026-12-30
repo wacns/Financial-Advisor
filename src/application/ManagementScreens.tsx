@@ -6,7 +6,8 @@ import ListRow from "./ListRow.tsx";
 import { categoryIcon } from "./accountIcon.ts";
 import { useGrowing } from "./kit/growing.ts";
 import type { IconName } from "./kit/iconNames.ts";
-import { categoryPaths } from "../domain/commands.ts";
+import { categoryPaths } from "../domain/categories.ts";
+import { ownColor } from "../domain/organizing.ts";
 import { fromTemplate } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney as money } from "../locale.ts";
 import { asTyped, categoryName } from "../sentences.ts";
@@ -71,6 +72,7 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
   const list = (rows: Category[]) =>
     rows.map(({ path, count, nested, look }) => {
       const name = categoryName(path),
+        own = ownColor(look?.color),
         edit = () => open("category", path),
         // Records whose category is gone go to "Other", so it always stays.
         fixed = path === "Other";
@@ -84,14 +86,14 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
                 <View
                   style={[
                     styles.dot,
-                    { backgroundColor: look ? savedColor(look.color, colors) : colors.muted },
+                    { backgroundColor: own ? savedColor(own, colors) : colors.muted },
                   ]}
                 />
               </View>
             ) : undefined
           }
           icon={categoryIcon(path, w.state.settings.categoryStyles) ?? "categories"}
-          color={look?.color ? savedColor(look.color, colors) : undefined}
+          color={own ? savedColor(own, colors) : undefined}
           title={nested ? asTyped(path.split(" / ").slice(1).join(" / ")) : name}
           name={name}
           subtitle={transactionCount(count)}

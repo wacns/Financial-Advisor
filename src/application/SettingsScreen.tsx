@@ -7,11 +7,11 @@ import Problem from "./Problem.tsx";
 import SettingRow, { ChoiceRow, SwitchRow } from "./SettingRow.tsx";
 import { useAppearance } from "./appearance.tsx";
 import { capital } from "./fieldOptions.ts";
-import { backupText } from "../domain/imports.ts";
+import { exportBackup } from "./backup.ts";
 import { displayLanguage } from "../locale.ts";
 import { asTyped } from "../sentences.ts";
 import { errorMessage } from "../guards.ts";
-import { exportFile, native } from "../platform/runtime";
+import { native } from "../platform/runtime";
 import type { ScreenProps } from "./screenTypes.ts";
 /** An hour of the day in Bahrain, as people write it. */
 const hourText = (hour: number) =>
@@ -129,7 +129,7 @@ function NotificationSettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
 export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
   async function download() {
     try {
-      await exportFile(backupText(w.state), "application/json", "financial-advisor-backup.json");
+      await exportBackup(w.state);
     } catch (error) {
       w.tellProblem(error);
     }

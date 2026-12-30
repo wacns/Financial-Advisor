@@ -22,7 +22,8 @@ let pressed = { x: -100, y: -100, at: -Infinity, since: -Infinity },
   dropped = false;
 /**
  * The second half of a double press on Save, or on what opens a menu, lands on whatever is there by
- * then: a row behind the dialog, or the first thing in the menu. It was not meant for that.
+ * then: a row behind the dialog, or the first thing in the menu. It was not meant for that. Someone
+ * who still presses there after a moment does mean it.
  */
 document.addEventListener(
   "click",
@@ -33,7 +34,7 @@ document.addEventListener(
       wait = at - pressed.at,
       again = wait < 700 && Math.hypot(x - pressed.x, y - pressed.y) < 24;
     pressed = { x, y, at, since: again ? pressed.since : at };
-    if (!again || changed < pressed.since) return;
+    if (!again || changed < pressed.since || at - changed > (dropped ? 500 : 1000)) return;
     // A mouse says itself what belongs to a double click. A finger does not.
     const finger = event instanceof PointerEvent && event.pointerType !== "mouse";
     // Whoever pressed beside a menu may well mean what is there now.

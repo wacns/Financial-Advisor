@@ -41,13 +41,22 @@ export function parseTransactionText(
     );
     // Most banks in Bahrain write BD, or د.ب in Arabic.
     const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
+      words = `${codes}|dinars?|riyals?|درهم|دينار|دنانير`,
       // Only a whole amount counts. The 5 of "12,5 BHD" and the 250 of "1 250 BHD" are parts of one.
-      ends = "(?![0-9.]|[,،'’][0-9]| [0-9]{3}(?![0-9]))",
+      // With its decimals an amount is complete, whatever number comes after it.
+      ends = "(?![0-9.]|[,،'’][0-9]|(?<!\\.[0-9]{1,3}) [0-9]{3}(?![0-9]))",
       starts = "(?<![0-9.,،'’])(?<!(?<![0-9/.:-])[0-9]{1,3} (?=[0-9]{3}(?![0-9])))",
       pattern = new RegExp(
-        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)${ends}|${starts}([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
+        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)${ends}|${starts}([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${words})(?![\\p{L}\\p{N}])`,
         "giu",
-      );
+      ),
+      // What is left beside a currency once those are gone is an amount that cannot be read.
+      rest = `(?<![\\p{L}\\p{N}])(?:${codes})\\.?\\s*[0-9]|[0-9]\\s*(?:${words})(?![\\p{L}\\p{N}])`,
+      // The first number of "card 4321 BHD 5.000" may not be an amount at all.
+      between = `(?<![0-9.,])[0-9]+\\s*(?:${codes})\\s*[0-9]+\\.[0-9]{1,3}(?![0-9.])`,
+      unread =
+        new RegExp(rest, "iu").test(payment.replace(pattern, "|")) ||
+        new RegExp(between, "iu").test(payment);
     const matches = [...payment.matchAll(pattern)],
       amounts = matches.map((match) => ({
         currency: (match[1] || match[4] || defaultCurrency)
@@ -62,7 +71,7 @@ export function parseTransactionText(
     let amount = "",
       currency = amounts[0]?.currency || defaultCurrency;
     const warnings: string[] = [];
-    if (amounts.length === 1) {
+    if (amounts.length === 1 && !unread) {
       try {
         const fils = toFils(must(amounts[0], "amount").value);
         if (fils > 0) amount = String(fils / 1000);

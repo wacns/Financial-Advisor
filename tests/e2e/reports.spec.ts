@@ -317,3 +317,28 @@ test("filters are still there on the way back to a page, and gone for the next p
   await expect(search).toHaveValue("");
   await expect(type).not.toHaveAccessibleName(/Income/);
 });
+test("the month control names the dates in the list, and any month takes their place", async ({ page }) => {
+  await page.goto("/#/demo/transactions");
+  const month = page.getByLabel("Selected month"),
+    all = page.getByRole("button", { name: "All dates", exact: true }),
+    rows = page.getByTestId("transaction-row"),
+    now = await month.inputValue(),
+    inMonth = await rows.count();
+  await page.getByRole("button", { name: "More filters" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("From date").fill(`${Number(now.slice(0, 4)) + 1}-01-01`);
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(month).toHaveAccessibleName(/: From /);
+  await expect(rows).toHaveCount(0);
+  // All dates are all of them, so the first day is gone as well.
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(month).toHaveAccessibleName("Selected month: All dates");
+  expect(await rows.count()).toBeGreaterThanOrEqual(inMonth);
+  // The month that was there before is a choice like any other.
+  await month.fill(now);
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(month).toHaveValue(now);
+  await expect(rows).toHaveCount(inMonth);
+});

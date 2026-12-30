@@ -264,6 +264,8 @@ export interface CommitmentBase {
   currency: CurrencyCode;
   category: string;
   firstDue: string;
+  /** The day of the month it is due, when the month of firstDue is too short for that day. */
+  anchorDay?: number;
   frequency: Frequency;
   interval: number;
   payments: CommitmentPayment[];

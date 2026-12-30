@@ -27,11 +27,13 @@ export function monthsAround(now: string, chosen: string): string[] {
  */
 function MonthField({ month, instead, setMonth }: Shown) {
   const { colors, t } = useAppearance(),
-    [draft, setDraft] = useState(month);
-  useEffect(() => setDraft(month), [month]);
+    // Empty while the page shows something else, so that any month is a change, also the last one.
+    shown = instead ? "" : month,
+    [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
   const field = React.createElement("input", {
     type: "month",
-    "aria-label": t("Selected month"),
+    "aria-label": instead ? `${t("Selected month")}: ${instead}` : t("Selected month"),
     value: draft,
     dir: "ltr",
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -41,7 +43,7 @@ function MonthField({ month, instead, setMonth }: Shown) {
       if (isCivilDate(day) && !typingProblem("date", day)) setMonth(value);
     },
     // What was only half typed is dropped.
-    onBlur: () => setDraft(month),
+    onBlur: () => setDraft(shown),
     style: {
       font: "inherit",
       // iPhones zoom the page in on a smaller font when the field is tapped.

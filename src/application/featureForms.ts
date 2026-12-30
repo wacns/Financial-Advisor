@@ -2,6 +2,7 @@ import {
   NeedsAccount,
   enhancementForm,
   accountAppearanceFields,
+  colorChoices,
   contactFields,
   extra,
   fitAccountType,
@@ -14,7 +15,8 @@ import type {
   FormSpec,
 } from "./enhancementForms.ts";
 import { accountCurrency, convert, currencyCodes } from "../domain/model.ts";
-import { categoryPaths } from "../domain/commands.ts";
+import { categoryPaths } from "../domain/categories.ts";
+import { ownColor } from "../domain/organizing.ts";
 import { cycleKey, evenWeeks, freeCycleKey } from "../domain/cycles.ts";
 import { earnedPoints } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney, isCivilDate, toFils } from "../locale.ts";
@@ -336,16 +338,17 @@ export function featureForm(
             ...(field.type === "color"
               ? {
                   value: "",
-                  options: [{ value: "", label: "Automatic" }, ...(field.options ?? [])],
+                  options: [
+                    { value: "", label: "Automatic" },
+                    ...colorChoices.filter(({ value }) => ownColor(value)),
+                  ],
                 }
               : {}),
           }),
         ),
     );
-    values = {
-      ...values,
-      ...(s.settings.categoryStyles || []).find((style) => style.path === id),
-    };
+    const look = s.settings.categoryStyles?.find((style) => style.path === id);
+    if (look) values = { ...values, icon: look.icon, color: ownColor(look.color) };
   } else if (kind === "cycleBudget" || kind === "subBudget") {
     const parent = s.cycleBudgets.find((b) => b.id === context.parentId),
       b =

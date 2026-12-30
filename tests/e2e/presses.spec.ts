@@ -58,6 +58,24 @@ test("a double press on what opens a sheet or a menu leaves it open", async ({ p
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("presses count again soon after a menu or a sheet was left", async ({ page }) => {
+  await openPage(page, "transactions");
+  const back = page.getByRole("button", { name: "Previous month" }),
+    month = page.getByLabel("Selected month"),
+    now = await month.inputValue();
+  await page.getByRole("button", { name: /^More for/ }).first().click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.waitForTimeout(600);
+  // The first of them closes the menu. A double press beside it does no more than that.
+  await pressAgain(page, back, 8, 250);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const [year = 0, number = 0] = now.split("-").map(Number),
+    [y = 0, m = 0] = (await month.inputValue()).split("-").map(Number),
+    steps = (year - y) * 12 + number - m;
+  expect(steps).toBeGreaterThanOrEqual(4);
+  expect(steps).toBeLessThanOrEqual(6);
+});
+
 test("a delete is undone with the keyboard alone", async ({ page }) => {
   await openPage(page, "transactions");
   const before = await rows(page).first().textContent();

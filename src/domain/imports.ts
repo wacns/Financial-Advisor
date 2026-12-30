@@ -367,13 +367,6 @@ export function importCSV(
       .trim()
       .toLowerCase());
     r.date = String(r.date || "").trim();
-    const currency = (r.currency = String(r.currency || "")
-      .trim()
-      .toUpperCase());
-    if (currency && currency !== accountCurrency(next, accountId))
-      throw Error(
-        "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
-      );
     // A file from this app also has transfers, which need the account on the other side as well.
     if (type === "transfer") {
       transfers++;
@@ -385,6 +378,13 @@ export function importCSV(
       elsewhere++;
       return;
     }
+    const currency = (r.currency = String(r.currency || "")
+      .trim()
+      .toUpperCase());
+    if (currency && currency !== accountCurrency(next, accountId))
+      throw Error(
+        "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
+      );
     if (!["expense", "income", "adjustment"].includes(type))
       throw Error("Its type must be expense or income.");
     const t = {
