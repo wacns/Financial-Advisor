@@ -29,18 +29,23 @@ export function namedIncome(s: Workspace): string | undefined {
     renamed = s.settings?.incomeCategory;
   if (renamed && paths.includes(renamed)) return renamed;
   if (paths.includes("Income")) return "Income";
+  // Deleted, not renamed.
+  if (renamed === "") return undefined;
   // Version 1.8.0 renames it without a note, but the new name takes its place in the list, the last
   // one before "Other". With "Debts & loans" renamed as well, that place can be the one of either.
   const { hiddenCategories: hidden = [], categories: list = [] } = s.settings ?? {},
-    [place] = list.slice(Math.max(0, list.indexOf("Other") - 1));
-  return hidden.includes("Income") &&
-    !hidden.includes("Debts & loans") &&
-    list.indexOf("Other") > 0 &&
-    place &&
-    !categories.includes(place) &&
-    paths.includes(place)
-    ? place
-    : undefined;
+    [place] = list.slice(Math.max(0, list.indexOf("Other") - 1)),
+    own = (path: string | undefined): path is string =>
+      !!path && !categories.includes(path) && paths.includes(path);
+  if (!hidden.includes("Income")) return undefined;
+  if (!hidden.includes("Debts & loans") && list.indexOf("Other") > 0 && own(place)) return place;
+  // The next change to a category there moves it to the end, but its salary and income stay in it.
+  const salary = (s.recurring || []).find((row) => row.isSalary && own(row.category)),
+    counts = new Map<string, number>();
+  if (salary) return salary.category;
+  for (const { type, category } of [...(s.recurring || []), ...(s.transactions || [])])
+    if (type === "income" && own(category)) counts.set(category, (counts.get(category) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 /** Where income goes, whatever its category is called by now. Without a name, beside the salary. */
 export const incomeCategory = (s: Workspace): string =>

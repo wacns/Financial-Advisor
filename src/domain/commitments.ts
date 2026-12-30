@@ -266,6 +266,7 @@ export function commitmentCommand(
         ),
     old = ref?.plan;
   if (kind === "subscription" || kind === "installment") {
+    if (id && !old) throw Error("This plan no longer exists.");
     const account = s.accounts.find((a) => a.id === data.accountId);
     if (!account) throw Error("Choose a payment account.");
     const { frequency } = data,

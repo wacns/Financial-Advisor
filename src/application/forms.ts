@@ -136,8 +136,13 @@ export function valuesToSave(
     };
   // The balance can have moved on while the form was open, and saving the old one would correct it.
   if (form.kind === "editAccount" && !touched.has("balance")) delete saved.balance;
-  // Paid or paused meanwhile, a plan has another next date than the form shows.
-  if (["subscription", "installment"].includes(form.kind) && form.id && !touched.has("firstDue"))
+  // Paid or paused meanwhile, a plan has another next date than the form shows. To confirm the one
+  // that was there is no change.
+  if (
+    ["subscription", "installment"].includes(form.kind) &&
+    form.id &&
+    saved.firstDue === form.values.firstDue
+  )
     delete saved.firstDue;
   return saved;
 }

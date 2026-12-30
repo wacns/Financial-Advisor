@@ -176,7 +176,15 @@ test("new income goes to the category of income, whatever that is called by now"
   for (const amount of [6, 7]) gone = spend(gone, { type: "income", category: "Tools", amount });
   gone = submit(gone, "category", "Transport", { name: "Travel" });
   assert.equal(incomeCategory(gone), "Income");
-  assert.equal(gone.settings.incomeCategory, undefined);
+  // Another change there moves the new name to the end of the list, and its income tells which it is.
+  const moved = structuredClone(added);
+  moved.settings.hiddenCategories = ["Income", "Transport"];
+  moved.settings.categories = [
+    ...categories.filter((path) => path !== "Income" && path !== "Transport"),
+    ...["Earnings", "Travel"],
+  ];
+  assert.equal(salaryIn(moved), "Earnings");
+  assert.equal(readCategory(moved, "income", "Income"), "Earnings");
   // A copy stays in the category of the original while that is in the list.
   const twice = spend(save(s, "category", { name: "Income" }), { type: "income", category: "Income" }),
     { category } = newest(submit(twice, "transaction", undefined, { amount: "8" }, { draft: { ...newest(twice) } }));

@@ -387,7 +387,7 @@ export function featureCommand(
       const named = namedIncome(s),
         income = named && replace(named);
       if (income && income !== "Income") s.settings.incomeCategory = income;
-      else delete s.settings.incomeCategory;
+      else if (s.settings.incomeCategory !== "") delete s.settings.incomeCategory;
       s.settings.categories = [...new Set(categoryPaths(s).map(replace))];
       s.settings.hiddenCategories = [
         ...(s.settings.hiddenCategories || []),
@@ -441,6 +441,7 @@ export function featureCommand(
       throw Error(
         "Only unused categories without subcategories can be deleted.",
       );
+    if (namedIncome(s) === id) s.settings.incomeCategory = "";
     s.settings.categories = s.settings.categories.filter((c) => c !== id);
     s.settings.categoryStyles = (s.settings.categoryStyles || []).filter(
       (style) => style.path !== id,

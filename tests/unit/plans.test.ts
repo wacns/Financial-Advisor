@@ -5,7 +5,7 @@ import { commitmentCalendar, commitmentDue, commitmentStats, settledIndexes } fr
 import { addDays, recurringForecast } from "../../src/domain/cycles.ts";
 import { milestonePaid } from "../../src/domain/milestones.ts";
 import { milestoneStatus } from "../../src/domain/projects.ts";
-import { entryForm } from "../../src/application/forms.ts";
+import { entryForm, valuesToSave } from "../../src/application/forms.ts";
 import { must } from "../../src/guards.ts";
 import { bahrainDate } from "../../src/locale.ts";
 import { calendarEntries, plannedInCycle, shiftMonth } from "../../src/reports.ts";
@@ -299,6 +299,24 @@ test("a plan that was paid on another device meanwhile can still be renamed", ()
       paid = save(payPlan(s, { method: "manual" }), "subscription", typed, plan(s).id);
     assert.equal(plan(paid).name, "Studio");
     assert.equal(commitmentStats(paid, plan(paid), "subscription", bahrainDate()).due, "2027-05-15");
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a next date that was only confirmed does not undo a pause on another device", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-20T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-15" });
+    const form = entryForm("subscription", plan(s).id, s),
+      typed = valuesToSave(form, { ...form.values, amount: "30" }, new Set(["amount", "firstDue"]));
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    mock.timers.setTime(Date.parse("2027-06-20T09:00:00Z"));
+    s = save(save(s, "resumeSubscription", {}, plan(s).id), "subscription", typed, plan(s).id);
+    const { due, overdue } = commitmentStats(s, plan(s), "subscription", bahrainDate());
+    assert.deepEqual([plan(s).amount, due, overdue], [30, "2027-07-15", false]);
+    // Deleted there, it does not come back.
+    const gone = save(s, "deleteSubscription", {}, plan(s).id);
+    assert.throws(() => save(gone, "subscription", typed, plan(s).id), /This plan no longer exists/);
   } finally {
     mock.timers.reset();
   }
