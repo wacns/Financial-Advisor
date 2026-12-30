@@ -7,6 +7,7 @@ import Problem from "./Problem.tsx";
 import { fullDate } from "./plans.ts";
 import { space } from "./theme.ts";
 import { isCurrencyCode } from "../domain/model.ts";
+import { readCategory } from "../domain/categories.ts";
 import { errorMessage, field } from "../guards.ts";
 import { formatMoney as money, isCivilDate } from "../locale.ts";
 import { asTyped, categoryName, say } from "../sentences.ts";
@@ -64,7 +65,9 @@ export default function DraftList({
             color={recorded ? colors.muted : income ? colors.income : undefined}
             title={asTyped(words(field(draft, "name")))}
             subtitle={[
-              categoryName(words(field(draft, "category"))),
+              categoryName(
+                words(readCategory(state, field(draft, "type"), field(draft, "category"))),
+              ),
               dated ? fullDate(date) : t("Date needed"),
             ]
               .filter(Boolean)

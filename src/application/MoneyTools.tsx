@@ -13,7 +13,7 @@ import TitledSheet, { useSheet } from "./TitledSheet.tsx";
 import { spellOutNotes } from "./captureText.ts";
 import { parseTransactionText } from "../domain/capture.ts";
 import { captureAccount } from "../domain/assistant.ts";
-import { categoryPaths, incomeCategory } from "../domain/categories.ts";
+import { categoryPaths, incomeCategory, readCategory } from "../domain/categories.ts";
 import { currencyCodes } from "../domain/model.ts";
 import {
   recognizeSpeech,
@@ -32,8 +32,8 @@ export function reviewCapture(
   draft: unknown,
 ) {
   const currency = field(draft, "currency"),
-    category = field(draft, "category"),
-    income = field(draft, "type") === "income";
+    type = field(draft, "type"),
+    category = readCategory(w.state, type, field(draft, "category"));
   const account = captureAccount(w.state, currency);
   if (!account)
     throw Error(
@@ -53,7 +53,7 @@ export function reviewCapture(
       accountId: account.id,
       category: categories.some((c) => c === category)
         ? category
-        : income
+        : type === "income"
           ? incomeCategory(w.state)
           : categories[0],
     },

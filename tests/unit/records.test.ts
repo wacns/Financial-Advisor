@@ -6,12 +6,13 @@ import { typingProblem } from "../../src/application/fieldOptions.ts";
 import { entryForm } from "../../src/application/forms.ts";
 import { fromTemplate } from "../../src/domain/ledger.ts";
 import { backupProblem, checkFile } from "../../src/domain/file-size.ts";
-import { categoryPaths } from "../../src/domain/categories.ts";
+import { categoryPaths, incomeCategory, readCategory } from "../../src/domain/categories.ts";
 import { backupText, importCSV, parseBackup } from "../../src/domain/imports.ts";
 import { parseTransactionText } from "../../src/domain/capture.ts";
 import { spellOutNotes } from "../../src/application/captureText.ts";
 import { transactionCSV } from "../../src/application/workspace.ts";
 import { errorMessage, must } from "../../src/guards.ts";
+import { categories } from "../../src/finance.ts";
 import { bahrainDate } from "../../src/locale.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { balance, base, newest, save, submit, uuid } from "./filled.ts";
@@ -160,23 +161,29 @@ test("new income goes to the category of income, whatever that is called by now"
   s = submit(s, "category", "Earnings", { name: "Money in" });
   s = submit(s, "recurring", undefined, { ...plan, name: "Fourth job" });
   assert.equal(s.recurring.at(-1)?.category, "Money in");
-  // Version 1.8.0 renames it without leaving a note. The income in it says where it went.
-  const older = (income: object[]) => {
-    const old = structuredClone(base());
-    old.settings.hiddenCategories = ["Income"];
-    old.settings.categories = ["Earnings"];
-    return income.reduce<Workspace>((state, typed) => spend(state, { type: "income", ...typed }), old);
-  };
-  const pay = [{ category: "Earnings" }, { category: "Shopping", amount: 6 }, { category: "Shopping", amount: 7 }],
-    added = submit(older(pay), "transaction", undefined, { type: "income", amount: "50" });
+  // Version 1.8.0 renames it without leaving a note. The new name takes its place in the list.
+  const older = structuredClone(base()),
+    salaryIn = (state: Workspace) => submit(state, "recurring", undefined, plan).recurring[0]?.category;
+  older.settings.hiddenCategories = ["Income"];
+  older.settings.categories = categories.map((path) => (path === "Income" ? "Earnings" : path));
+  const added = submit(older, "transaction", undefined, { type: "income", amount: "50" });
   assert.equal(newest(added).category, "Earnings");
-  assert.equal(submit(older(pay), "recurring", undefined, plan).recurring[0]?.category, "Earnings");
-  const again = submit(submit(older(pay), "category", "Earnings", { name: "Pay" }), "recurring", undefined, plan);
-  assert.equal(again.recurring[0]?.category, "Pay");
+  assert.equal(salaryIn(older), "Earnings");
+  assert.equal(salaryIn(submit(older, "category", "Earnings", { name: "Pay" })), "Pay");
+  assert.equal(salaryIn(submit(older, "category", "Transport", { name: "Travel" })), "Earnings");
+  // Refunds do not make another category the one of income, nor does renaming some other one.
+  let gone = save(save(base(), "category", { name: "Tools" }), "deleteCategory", {}, "Income");
+  for (const amount of [6, 7]) gone = spend(gone, { type: "income", category: "Tools", amount });
+  gone = submit(gone, "category", "Transport", { name: "Travel" });
+  assert.equal(incomeCategory(gone), "Income");
+  assert.equal(gone.settings.incomeCategory, undefined);
   // A copy stays in the category of the original while that is in the list.
   const twice = spend(save(s, "category", { name: "Income" }), { type: "income", category: "Income" }),
     { category } = newest(submit(twice, "transaction", undefined, { amount: "8" }, { draft: { ...newest(twice) } }));
   assert.equal(category, "Income");
+  // What was read from a message only says that it is income.
+  assert.equal(readCategory(twice, "income", "Income"), incomeCategory(twice));
+  assert.equal(readCategory(twice, "expense", "Shopping"), "Shopping");
   // It can be renamed before there is any income.
   const early = submit(base(), "category", "Income", { name: "Earnings" });
   assert.equal(submit(early, "recurring", undefined, plan).recurring[0]?.category, "Earnings");

@@ -80,6 +80,26 @@ test("an amount that cannot be read counts as one, so that a fee never takes its
     "Your account 4321 BHD has been debited 5.000",
     "بطاقة 4321 دينار 5.000 لدى مقهى",
     "12/12/2026 دينار 5 مقهى",
+    // The number in front of a currency can be a flat, a year, a cheque or a time.
+    "Purchase with card ************4321 BHD 50",
+    "Visa 4321 BHD 1,250",
+    "Txn 482913 USD 25",
+    "Cheque 100234 BHD 150",
+    "شيك 100234 دينار 150",
+    "Car insurance 2026 BHD 85",
+    "20 / 12 / 2026 BHD 35",
+    "Rent flat 12 BHD 250",
+    "Rent flat 12 BHD 250 month",
+    "إيجار شقة 12 دينار 250",
+    "Dinner for 2 BHD 18",
+    "20-12-2026 14.05 BHD 3.500",
+    "12.30 BHD 4.500 Pearl Cafe",
+    "On 12.12 BHD 5 Pearl Cafe",
+    "Petrol 31.5 BD 6.300",
+    "Coffee 1 BD 500 fils",
+    "قهوة ١ د.ب ٥٠٠ فلس",
+    "Rent 250 BHD 2026",
+    "Card 4321 BHD 12/12/2026 14:05 5.000 Pearl Cafe",
   ])
     assert.deepEqual(seen(text), ["", true], text);
   // Three decimals are a whole amount, whatever number comes next.
@@ -94,7 +114,13 @@ test("an amount that cannot be read counts as one, so that a fee never takes its
     ["دفعت 5 د.ب 12 ديسمبر", "5"],
     ["Paid 5 BD 8pm", "5"],
     ["Paid 5.500 BHD 10.30 am at Pearl Cafe", "5.5"],
-    ["Rent 250 BHD 2026", "250"],
+    ["Rent 250 BHD 12/2026", "250"],
+    ["Paid credit card 1500 BHD on 12.12.2026", "1500"],
+    ["Card 4321 5 BHD at Pearl Cafe 12.30", "5"],
+    ["Rent Dec 2026 250 BHD 1 Jan", "250"],
+    ["Shop 21   250.000 BHD", "250"],
+    ["Gym 15 BHD 1 month", "15"],
+    ["Snacks 5 BHD 7-Eleven", "5"],
     ["12.12.2026 BHD 5.000 Pearl Cafe", "5"],
     ["Petrol 6.300 BD 31.5 litres", "6.3"],
     ["Meat 4.500 BHD 1.5 kg", "4.5"],
@@ -128,8 +154,31 @@ test("notes on one line are separate entries, also when one of them says its cur
     assert.deepEqual(amounts(text), both, text);
   assert.deepEqual(amounts("Coffee 1.200, taxi BD 3", "USD"), ["Coffee 1.2 USD", "taxi 3 BHD"]);
   assert.deepEqual(amounts("قهوة ١٫٢٠٠، تاكسي ٣ دينار"), ["قهوة 1.2 BHD", "تاكسي 3 BHD"]);
-  assert.equal(read("Sara bd gift 10, taxi 3").length, 2);
-  // What a bank writes stays one message.
-  for (const text of ["Debited BHD 4.000, fee BHD 0.100", "Lunch BHD 4.000, balance BHD 900.000"])
+  assert.equal(read("Sam bd gift 10, taxi 3").length, 2);
+  // A detail, a total and what a bank writes are no payments of their own.
+  for (const text of [
+    "Debited BHD 4.000, fee BHD 0.100",
+    "Lunch BHD 4.000, balance BHD 900.000",
+    "Withdrawal BHD 50.000, Avl Bal BHD 100.000",
+    "Withdrawal BHD 5.000, ATM 1234",
+    "Phone bill BHD 12.500, mobile 36123456",
+    "Order USD 25, order 1234",
+    "Rent BHD 250, flat 12",
+    "Rent BHD 250, Dec 12",
+    "إيجار 250 دينار، شقة 12",
+    "Lunch BHD 4.000, tip BHD 0.500, total BHD 4.500",
+    "Lunch BHD 4.000, change BHD 1.000",
+    "Lunch USD 33.20, equals BHD 12.500",
+    "غداء 4 دينار، الإجمالي 5 دينار",
+  ])
     assert.equal(spellOutNotes(text, "BHD"), text);
+});
+test("the word for a currency says which one it is, whichever one is chosen", () => {
+  const paid = (text: string, chosen?: string) => read(text, chosen)[0]?.slice(1, 3).join(" ");
+  assert.equal(paid("BD 5", "USD"), "5 BHD");
+  assert.equal(paid("taxi 3 dinars", "USD"), "3 BHD");
+  assert.equal(paid("taxi 3 dinars", "KWD"), "3 KWD");
+  assert.equal(paid("taxi 3 riyals"), "3 SAR");
+  assert.equal(paid("taxi 3 riyals", "QAR"), "3 QAR");
+  assert.equal(paid("تاكسي 50 درهم"), "50 AED");
 });

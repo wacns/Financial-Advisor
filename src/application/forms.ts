@@ -136,6 +136,9 @@ export function valuesToSave(
     };
   // The balance can have moved on while the form was open, and saving the old one would correct it.
   if (form.kind === "editAccount" && !touched.has("balance")) delete saved.balance;
+  // Paid or paused meanwhile, a plan has another next date than the form shows.
+  if (["subscription", "installment"].includes(form.kind) && form.id && !touched.has("firstDue"))
+    delete saved.firstDue;
   return saved;
 }
 /** Texts that the app cuts off when they are longer, so that a form can say so before it saves. */
@@ -166,12 +169,12 @@ export function entryForm(
     accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
   const draft: Record<string, unknown> = { ...context.draft },
     income = incomeCategory(state);
-  // Most buttons only say that it is income. A copy keeps its category while that is in the list.
+  // Some buttons only say that it is income. A copy keeps its category while that is in the list.
   if (
     draft.type === "income" &&
-    ["transaction", "recurring"].includes(kind) &&
-    (!draft.category ||
-      (draft.category === "Income" && !categoryPaths(state).includes("Income")))
+    (draft.category === "Income"
+      ? !categoryPaths(state).includes("Income")
+      : kind === "transaction" && !draft.category)
   )
     draft.category = income;
   const chosenAccount = String(

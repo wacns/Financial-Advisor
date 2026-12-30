@@ -11,7 +11,7 @@ import { bahrainDate } from "../../src/locale.ts";
 import { calendarEntries, plannedInCycle, shiftMonth } from "../../src/reports.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { hasDuePayment } from "../../supabase/functions/_shared/push.ts";
-import { base, newest, save, submit } from "./filled.ts";
+import { base, fill, newest, save, submit } from "./filled.ts";
 
 const today = bahrainDate();
 const bill = (s: Workspace, typed: object = {}) =>
@@ -261,6 +261,44 @@ test("a plan that was paused before its first payment goes on from its next date
     assert.deepEqual(change({ frequency: "yearly" }), ["2027-03-31", false, "2028-03-31"]);
     assert.deepEqual(change({ interval: "3" }), ["2027-03-31", false, "2027-06-30"]);
     assert.deepEqual(change({ firstDue: "2027-05-10" }), ["2027-05-10", false, "2027-06-10"]);
+    // Whoever types the first date back means it.
+    assert.deepEqual(change({ firstDue: "2026-10-31" }), ["2026-10-31", true, "2026-11-30"]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a plan keeps its day of the month when a shorter month was the next one", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-10T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-31" });
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    s = save(s, "resumeSubscription", {}, plan(s).id);
+    const dates = (interval: string) => {
+      let next = submit(s, "subscription", plan(s).id, { interval });
+      const due: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        due.push(commitmentStats(next, plan(next), "subscription", bahrainDate()).due);
+        next = payPlan(next, { method: "manual" });
+      }
+      return due;
+    };
+    assert.equal(entryForm("subscription", plan(s).id, s).values.firstDue, "2027-02-28");
+    assert.deepEqual(dates("2"), ["2027-02-28", "2027-04-30", "2027-06-30", "2027-08-31"]);
+    assert.deepEqual(dates("3"), ["2027-02-28", "2027-05-31", "2027-08-31", "2027-11-30"]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a plan that was paid on another device meanwhile can still be renamed", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-20T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-15" });
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    s = save(s, "resumeSubscription", {}, plan(s).id);
+    const typed = fill(entryForm("subscription", plan(s).id, s), { name: "Studio" }),
+      paid = save(payPlan(s, { method: "manual" }), "subscription", typed, plan(s).id);
+    assert.equal(plan(paid).name, "Studio");
+    assert.equal(commitmentStats(paid, plan(paid), "subscription", bahrainDate()).due, "2027-05-15");
   } finally {
     mock.timers.reset();
   }

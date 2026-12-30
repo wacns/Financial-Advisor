@@ -17,25 +17,64 @@ function fingerprint(value: string): string {
 }
 /** What stands in front of the number of a card, an account or a message. */
 const numbered =
-  /(?:\b(?:card|account|acct|a\/c|ending|ends|ref|reference|otp|code|pin|no|number)|(?:بطاق|حساب|رقم|مرجع|رمز)\p{L}*)(?:\s+(?:in|with|no|number|is))?[\s:.#*x•-]{0,9}$/iu;
-/** What stands in front of the last part of a date, a time or a card number. */
-const part =
-  /(?:[0-9][-/:]|(?<![0-9])[0-9]{4} |\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ .-]{0,2})$/i;
+    /(?:\b(?:card|account|acct|a\/c|ending|ends|ref|reference|otp|code|pin|no|number)|(?:بطاق|حساب|رقم|مرجع|رمز)\p{L}*)(?:\s+(?:in|with|no|number|is))?[\s:.#*x•-]{0,24}$/iu,
+  months =
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|[أا]كتوبر|نوفمبر|ديسمبر",
+  units =
+    "kg|g|grams|km|l|ltrs?|lit(?:er|re)s|ml|h|hrs?|hours|mins?|minutes|days|nights|weeks|months|years|people|persons|guests|points|كيلو|لتر|ساع(?:ة|ات)|يوم|أيام|ليال|أسابيع|شهر|أشهر|شهور|سن(?:ة|وات)|أشخاص|نقطة|نقاط",
+  /** A date, a time or a quantity: a number that cannot be an amount. */
+  otherwise = [
+    "[0-9]{1,4}[-/][0-9]{1,2}(?:[-/][0-9]{2,4})?(?![0-9.])",
+    "(?:0?[1-9]|1[0-2])[-/]20[0-9]{2}(?![0-9.])",
+    "[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{2,4}(?![0-9])",
+    "20[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])(?![0-9.])",
+    `[0-9]{1,2}(?:st|nd|rd|th)?[ -]?(?:of )?(?:${months})(?!\\p{L})`,
+    "[0-9]{1,2}(?:st|nd|rd|th)(?!\\p{L})",
+    "[0-9]{1,2}:[0-9]{2}",
+    "[0-9]{1,2}(?:\\.[0-9]{2})?\\s?(?:am|pm|ص|م|صباحا|مساء)(?!\\p{L})",
+    // "12 BHD 250 month" can be the rent of flat 12, so one of something is only that.
+    `[0-9]{1,3}(?:\\.[0-9]{1,3})?\\s?(?:${units})(?!\\p{L})`,
+    "1\\s?(?:gram|lit(?:er|re)|hour|minute|day|night|week|month|year|person|guest|point)(?!\\p{L})",
+    "[0-9]{1,2}-\\p{L}",
+    "[0-9]{1,2} of [0-9]",
+  ].join("|"),
+  clear = new RegExp(`^(?:${otherwise})`, "iu"),
+  allClear = new RegExp(`(?<![0-9.,])(?:${otherwise})`, "giu"),
+  fils = /\.[0-9]{3}$/;
 /**
- * Whether the number in front of a currency may be no amount, as in "card 4321 BHD 5.000" and
- * "12/12/2026 BHD 5". With its decimals it is one, whatever comes next: "2.500 BHD 10 points".
+ * Whether the number in front of a currency may be no amount: "card 4321 BHD 5", "flat 12 BHD 250"
+ * and "12.30 BHD 4.500" look just like "5 BHD 2026". Then the person has to say what was paid, as
+ * a wrong amount is worse than none. Only an amount down to the fils is one whatever comes next.
  */
-function isOtherNumber(text: string, match: RegExpExecArray): boolean {
+function mayBeAnother(text: string, match: RegExpExecArray): boolean {
   const number = match[3];
-  if (!number || !/^[0-9]+$/.test(number)) return false;
-  const before = text.slice(Math.max(0, match.index - 40), match.index),
-    after = text.slice(match.index + match[0].length),
-    [, next = ""] = /^[.:]?\s*([0-9][0-9,]*(?:\.[0-9]{1,3}(?![0-9.]))?)/.exec(after) ?? [];
+  if (!number) return false;
+  const after = text.slice(match.index + match[0].length),
+    next = /^[.:]?\s*:?\s*-?([0-9][0-9,]*(?:\.[0-9]+)?)/.exec(after);
+  if (next) {
+    const [all, second = ""] = next;
+    if (!clear.test(after.slice(all.length - second.length)))
+      return !(fils.test(number) && !fils.test(second));
+  }
   return (
-    next.includes(".") ||
-    ((part.test(before) || number.length > (numbered.test(before) ? 3 : 6)) &&
-      (next !== "" || /[0-9]\.[0-9]/.test(after)))
+    /^[0-9]{4,}$/.test(number) &&
+    numbered.test(text.slice(Math.max(0, match.index - 60), match.index)) &&
+    /[0-9]/.test(after.replace(allClear, ""))
   );
+}
+/** The currency someone means by a word. In Bahrain a riyal is most often the Saudi one. */
+function currencyOf(word: string, usual: string): string {
+  const code = word.toUpperCase(),
+    meant = /^(?:BD|د\.ب)$/.test(code)
+      ? ["BHD"]
+      : /^(?:DINAR|دينار|دنانير)/.test(code)
+        ? ["BHD", "KWD"]
+        : /^RIYAL/.test(code)
+          ? ["SAR", "QAR", "OMR"]
+          : code === "درهم"
+            ? ["AED"]
+            : [code];
+  return meant.includes(usual) ? usual : must(meant[0], "currency");
 }
 export function parseTransactionText(
   input: unknown,
@@ -59,7 +98,7 @@ export function parseTransactionText(
       .replaceAll("٬", ",");
     // split always returns at least one part.
     const [payment = ""] = text
-      .replace(/\s{2,}/g, " ")
+      .replace(/\s{3,}/g, "  ")
       .split(/\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i);
     // Most banks in Bahrain write BD, or د.ب in Arabic.
     const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
@@ -77,17 +116,12 @@ export function parseTransactionText(
       matches = [...payment.matchAll(pattern)],
       unread =
         new RegExp(rest, "iu").test(payment.replace(pattern, "|")) ||
-        matches.some((match) => isOtherNumber(payment, match));
+        matches.some((match) => mayBeAnother(payment, match));
     const amounts = matches.map((match) => ({
-      currency: (match[1] || match[4] || defaultCurrency)
-        .toUpperCase()
-        .replace(/^(BD|د\.ب)$/, "BHD"),
       // One side of the alternation always matched.
+      currency: currencyOf(must(match[1] || match[4], "currency"), defaultCurrency),
       value: must(match[2] || match[3], "amount").replaceAll(",", ""),
     }));
-    for (const match of amounts)
-      if (!isCurrencyCode(match.currency))
-        match.currency = defaultCurrency;
     let amount = "",
       currency = amounts[0]?.currency || defaultCurrency;
     const warnings: string[] = [];

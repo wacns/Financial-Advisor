@@ -116,6 +116,12 @@ test("the category follows only to categories that the list has", () => {
   assert.equal(income(entryForm("transaction", undefined, s)), "Shopping");
 });
 
+test("a bill that becomes an expense starts in the first category of spending", () => {
+  const form = entryForm("recurring", undefined, base(), { draft: { type: "income", name: "Salary" } });
+  const values = { ...form.values, type: "expense" };
+  assert.equal(followChange(form, values, "type", new Set(["type"])).category, "Shopping");
+});
+
 test("a form that is back at its first type has its first category again", () => {
   const s = save(base(), "category", { name: "Freelance" }),
     form = entryForm("transaction", undefined, s, { draft: { type: "income", category: "Freelance" } }),
@@ -144,6 +150,8 @@ test("a new date of maturity counts for more than the tenure it had", () => {
   assert.deepEqual(of(s), ["2027-01-31", 12]);
   assert.deepEqual(edit({ maturity: "2027-06-30" }), ["2027-06-30", 0]);
   assert.deepEqual(edit({ startDate: "2027-01-31", maturity: "2027-07-31" }), ["2027-07-31", 0]);
+  // A renewal that ends after the same number of months keeps them.
+  assert.deepEqual(edit({ startDate: "2027-01-31", maturity: "2028-01-31" }), ["2028-01-31", 12]);
   assert.deepEqual(edit({ tenure: "6" }), ["2026-07-31", 6]);
   assert.deepEqual(edit({ startDate: "2026-03-15" }), ["2027-03-15", 12]);
   assert.deepEqual(edit({ apr: "3" }), ["2027-01-31", 12]);

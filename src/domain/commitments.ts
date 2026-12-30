@@ -8,7 +8,7 @@ import {
   accountCurrency,
 } from "./model.ts";
 import { saveTransaction } from "./ledger.ts";
-import { checkedLater } from "../guards.ts";
+import { checkedLater, isOneOf } from "../guards.ts";
 import type {
   CommitmentBase,
   CommitmentKind,
@@ -102,12 +102,39 @@ function goOn(plan: CommitmentBase, today: string): void {
     if (!settled.has(index)) missed.push(index);
   if (missed.length) plan.skipped = [...(plan.skipped ?? []), ...missed];
 }
-/**
- * The first date a form shows. Before anything is paid that is the next one, so that a plan which
- * was paused and gets another rhythm goes on from there.
- */
+/** The first date a form shows. Before anything is paid that is the next one. */
 export const shownFirstDue = (plan: CommitmentBase): string =>
   plan.payments.length ? plan.firstDue : commitmentDue(plan, nextCommitmentIndex(plan));
+/**
+ * The dates of an unpaid plan that gets another rhythm. It goes on from its next date and keeps its
+ * day of the month, and what came up during a pause stays settled.
+ */
+function inRhythm(
+  plan: CommitmentBase,
+  rhythm: Pick<CommitmentBase, "frequency" | "interval">,
+): Pick<CommitmentBase, "firstDue" | "skipped"> {
+  const next = shownFirstDue(plan),
+    day = plan.firstDue.slice(8),
+    lastSkipped = plan.skipped?.length ? commitmentDue(plan, Math.max(...plan.skipped)) : "",
+    skipped: number[] = [];
+  let firstDue = next;
+  // A 28 February that stands for the 31st: the dates begin in the last month before it that has one.
+  if ([rhythm, plan].every(({ frequency }) => ["monthly", "yearly"].includes(frequency))) {
+    const [year = NaN, month = NaN] = next.split("-").map(Number),
+      step = rhythm.interval * (rhythm.frequency === "yearly" ? 12 : 1);
+    for (let back = 0; back < 12 && firstDue.slice(8) !== day; back++) {
+      const months = year * 12 + month - 1 - back * step,
+        date = `${Math.floor(months / 12)}-${String((months % 12) + 1).padStart(2, "0")}-${day}`;
+      if (isCivilDate(date)) firstDue = date;
+    }
+  }
+  for (let index = 0; index < 10000; index++) {
+    const due = commitmentDue({ ...rhythm, firstDue }, index);
+    if (due > next && due > lastSkipped) break;
+    if (due !== next) skipped.push(index);
+  }
+  return { firstDue, ...(skipped.length ? { skipped } : {}) };
+}
 export function installmentAmount(
   plan: Pick<Installment, "total" | "count">,
   index: number,
@@ -241,24 +268,15 @@ export function commitmentCommand(
   if (kind === "subscription" || kind === "installment") {
     const account = s.accounts.find((a) => a.id === data.accountId);
     if (!account) throw Error("Choose a payment account.");
-    if (
-      old?.payments.length &&
-      (old.currency !== account.currency ||
-        old.firstDue !== data.firstDue ||
-        old.frequency !== data.frequency ||
-        old.interval !== Number(data.interval || 1))
-    )
+    const { frequency } = data,
+      interval = Number(data.interval || 1),
+      sameRhythm = old?.frequency === frequency && old?.interval === interval,
+      // Without a date, the plan keeps its own.
+      dated = !old || (data.firstDue !== undefined && data.firstDue !== shownFirstDue(old));
+    if (old?.payments.length && (old.currency !== account.currency || dated || !sameRhythm))
       throw Error(
         "Keep a paid plan's currency and schedule; create a new plan for different terms.",
       );
-    // Whoever leaves the dates alone keeps them, and with them the numbers of the payments.
-    const kept =
-      old &&
-      [old.firstDue, shownFirstDue(old)].includes(String(data.firstDue)) &&
-      old.frequency === data.frequency &&
-      old.interval === Number(data.interval || 1)
-        ? old
-        : null;
     const common = {
       id: id || uuid(),
       name: text(data.name),
@@ -269,12 +287,20 @@ export function commitmentCommand(
       currency: account.currency,
       category: data.category || "Utilities",
       payeeId: data.payeeId || "",
-      firstDue: kept ? kept.firstDue : data.firstDue,
-      frequency: data.frequency,
-      interval: Number(data.interval || 1),
+      frequency,
+      interval,
+      ...(dated
+        ? { firstDue: data.firstDue }
+        : // What is no rhythm is refused with the rest of the plan.
+          !sameRhythm &&
+            isOneOf(["daily", "weekly", "monthly", "yearly"], frequency) &&
+            Number.isInteger(interval) &&
+            interval > 0 &&
+            interval <= 120
+          ? inRhythm(old, { frequency, interval })
+          : { firstDue: old.firstDue, ...(old.skipped ? { skipped: old.skipped } : {}) }),
       status: old?.status || "active",
       payments: old?.payments || [],
-      ...(kept?.skipped ? { skipped: kept.skipped } : {}),
       note: String(data.note || "").slice(0, 500),
     };
     if (installment) {

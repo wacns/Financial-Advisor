@@ -3,7 +3,7 @@ import type { AppearanceInput } from "./organizing.ts";
 import { termDetails } from "./accounts.ts";
 import type { TermInput } from "./accounts.ts";
 import { saveRecurring } from "../planning.ts";
-import { categorized, categoryPaths, incomeCategory } from "./categories.ts";
+import { categorized, categoryPaths, namedIncome } from "./categories.ts";
 import {
   clone,
   normalizeWorkspace,
@@ -384,9 +384,10 @@ export function featureCommand(
           : value?.startsWith(`${id} / `)
             ? path + value.slice(id.length)
             : value;
-      const income = replace(incomeCategory(s));
-      if (income === "Income") delete s.settings.incomeCategory;
-      else s.settings.incomeCategory = income;
+      const named = namedIncome(s),
+        income = named && replace(named);
+      if (income && income !== "Income") s.settings.incomeCategory = income;
+      else delete s.settings.incomeCategory;
       s.settings.categories = [...new Set(categoryPaths(s).map(replace))];
       s.settings.hiddenCategories = [
         ...(s.settings.hiddenCategories || []),
