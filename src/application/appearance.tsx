@@ -1642,8 +1642,8 @@ const ar: Record<string, string> = {
   "Check and import": "التحقق والاستيراد",
   "Leave them out": "استبعادها",
   "Import all rows": "استيراد كل الصفوف",
-  "This is from before your new start, so your balance may already include it.":
-    "هذه الحركة قبل بدايتك الجديدة، فقد يكون رصيدك شاملاً لها.",
+  "This is from the day of your new start or before, so your balance may already include it.":
+    "هذه الحركة من يوم بدايتك الجديدة أو قبله، فقد يكون رصيدك شاملاً لها.",
   "This milestone was paid before your new start, so it stays.":
     "دُفعت هذه المرحلة قبل بدايتك الجديدة، لذلك تبقى.",
   "Add an account first. The records go into it.": "أضف حساباً أولاً لتُحفظ السجلات فيه.",

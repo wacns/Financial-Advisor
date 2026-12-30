@@ -555,8 +555,10 @@ export function createSync({
       done.includes(earlier.change.id) &&
       sameData(earlier.change.step, step) &&
       (!seen || sameData(earlier.before, seen))
-    )
+    ) {
+      written = [];
       return earlier;
+    }
     if (seen && !sameData(before, seen)) return null;
     const { change, next } = firstTime(before, step, source);
     check(next);

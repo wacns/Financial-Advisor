@@ -58,7 +58,7 @@ export default function DraftList({
           mark = field(draft, "captureFingerprint"),
           recorded = !!mark && state.transactions.some((one) => one.captureFingerprint === mark),
           { since } = state.settings.freshStart ?? {},
-          before = !!since && dated && date < since;
+          older = !!since && dated && date <= since;
         return (
           <ListRow
             key={index}
@@ -84,8 +84,11 @@ export default function DraftList({
               recorded ? null : (
                 <View style={{ gap: space.xxs }}>
                   {source === "Shortcut" ? <Muted>{source}</Muted> : null}
-                  {before ? (
-                    <Muted>This is from before your new start, so your balance may already include it.</Muted>
+                  {older ? (
+                    <Muted>
+                      This is from the day of your new start or before, so your balance may already
+                      include it.
+                    </Muted>
                   ) : null}
                   {warnings.map((warning) => (
                     <Muted

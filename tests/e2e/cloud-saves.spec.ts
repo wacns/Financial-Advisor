@@ -39,6 +39,8 @@ async function cloud(page: Page, delay: { read: number; write: number }) {
     user: sam,
     reads: 0,
     writes: 0,
+    /** Every path that something was sent to. */
+    sent: new Set<string>(),
     offline: false,
     /** Saves the next write, but its answer is lost on the way. */
     loseAnswer: false,
@@ -48,6 +50,7 @@ async function cloud(page: Page, delay: { read: number; write: number }) {
     const request = route.request(),
       { pathname, searchParams } = new URL(request.url()),
       asked = String(request.headers().authorization).includes(token(laila).split(".")[1] ?? "") ? laila : sam;
+    if (request.method() !== "GET") server.sent.add(pathname);
     if (server.offline) return route.abort("internetdisconnected");
     if (pathname.endsWith("/token"))
       return route.fulfill({
@@ -366,4 +369,59 @@ test("starting fresh takes nothing unseen, and nothing later when there is no co
   await expect(page.getByText("Restored.", { exact: true })).toBeVisible();
   expect(server.workspace.transactions).toHaveLength(transactions.length + 1);
   expect(named(server.workspace, "Elsewhere")).toHaveLength(1);
+});
+
+test("an undo of clearing everything is waited for when signing out, and named when it takes long", async ({ page }) => {
+  const server = await cloud(page, { read: 50, write: 50 }),
+    { transactions, accounts } = server.workspace;
+  await page.goto("/#/app/settings");
+  await page.getByRole("button", { name: /^Start fresh/ }).click();
+  const sheet = page.getByTestId("start-fresh");
+  await sheet.getByRole("radio", { name: "Clear all", exact: true }).click();
+  server.sent.clear();
+  await sheet.getByRole("button", { name: "Clear all", exact: true }).click();
+  await page.getByTestId("confirm-sheet").getByRole("button", { name: "Clear everything", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect([server.workspace.transactions.length, server.workspace.accounts.length]).toEqual([0, 0]);
+  // Shared accounts are in tables of their own, and nothing was asked of those.
+  expect([...server.sent]).toEqual(["/rest/v1/northline_workspaces"]);
+
+  server.delay.read = 9000;
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Bringing your records back…")).toBeVisible();
+  const out = page.getByRole("button", { name: "Sign out of workspace", exact: true });
+  await out.press("Enter");
+  await expect(page.getByText("Signing out now loses what is not saved yet: Undo")).toBeVisible({ timeout: 8000 });
+  await expect(page).toHaveURL(/#\/app\/settings$/);
+  await expect(page.getByText("Restored.")).toBeVisible({ timeout: 10_000 });
+  server.delay.read = 50;
+  await out.press("Enter");
+  await expect(page).toHaveURL(/#\/login$/);
+  expect(server.workspace.transactions).toHaveLength(transactions.length);
+  expect(server.workspace.accounts).toHaveLength(accounts.length);
+});
+
+test("what an undo leaves no room for is still told after it", async ({ page }) => {
+  const server = await cloud(page, { read: 50, write: 50 });
+  server.workspace.tags = [{ id: "trip", name: "Trip", color: "#23566d" }];
+  await page.goto("/#/app/tags");
+  await expect(page.getByText("Trip", { exact: true })).toBeVisible();
+  await go(page, "Settings");
+  await page.getByRole("button", { name: /^Start fresh/ }).click();
+  const sheet = page.getByTestId("start-fresh");
+  await sheet.getByRole("radio", { name: "Clear all", exact: true }).click();
+  await sheet.getByRole("button", { name: "Clear all", exact: true }).click();
+  await page.getByTestId("confirm-sheet").getByRole("button", { name: "Clear everything", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+
+  server.delay.write = 6000;
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.goto("/#/app/tags");
+  await page.getByRole("button", { name: "New tag", exact: true }).first().click();
+  await page.getByLabel("Tag name", { exact: true }).fill("Trip");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const told = page.getByText(/so this was not saved: Trip/);
+  await expect(told).toBeVisible({ timeout: 10_000 });
+  await expect(told).toContainText("Restored.");
+  expect(server.workspace.tags).toHaveLength(1);
 });
