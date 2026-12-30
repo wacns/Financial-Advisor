@@ -1503,6 +1503,45 @@ const ar: Record<string, string> = {
   "A little perspective.": "رؤية أوضح.",
   "Make yourself at home.": "إعدادات تناسبك.",
 };
+// Drafts of unfinished entries.
+Object.assign(ar, {
+  "Unfinished entries": "الإدخالات غير المكتملة",
+  "You have an unfinished entry": "لديك إدخال غير مكتمل",
+  "Last changed": "آخر تعديل",
+  "Restore it to continue where you stopped, or discard it and start again. Nothing is recorded until you save.":
+    "استعده للمتابعة من حيث توقفت، أو تجاهله وابدأ من جديد. لا يتم تسجيل أي شيء حتى تحفظ.",
+  "Restore draft": "استعادة المسودة",
+  "Discard draft": "تجاهل المسودة",
+  "Close and keep draft": "إغلاق مع الاحتفاظ بالمسودة",
+  "Saving draft…": "جارٍ حفظ المسودة…",
+  "Draft saved on this device": "حُفظت المسودة على هذا الجهاز",
+  "The draft could not be saved. Keep this form open until you save the entry.":
+    "تعذر حفظ المسودة. أبقِ هذا النموذج مفتوحاً حتى تحفظ الإدخال.",
+  "The draft could not be discarded. Try again.":
+    "تعذر تجاهل المسودة. حاول مرة أخرى.",
+  "Not saved yet. You can keep drafts of unfinished entries from Settings.":
+    "لم يُحفظ بعد. يمكنك الاحتفاظ بمسودات الإدخالات غير المكتملة من الإعدادات.",
+  "Attachments are not kept in drafts. Choose the file again after restoring.":
+    "لا تُحفظ المرفقات في المسودات. اختر الملف مرة أخرى بعد الاستعادة.",
+  "Drafts are on for this device.": "المسودات مفعّلة على هذا الجهاز.",
+  "Drafts are off for this device.": "المسودات متوقفة على هذا الجهاز.",
+  "If you leave a form before saving, you can restore it for 7 days. Drafts stay on this device and are deleted when you sign out or leave the demo. Attachments are not kept.":
+    "إذا غادرت النموذج قبل الحفظ فيمكنك استعادته خلال 7 أيام. تبقى المسودات على هذا الجهاز وتُحذف عند تسجيل الخروج أو مغادرة العرض التجريبي. لا تُحفظ المرفقات.",
+  "Drafts are stored in this device's encrypted storage.":
+    "تُخزن المسودات في التخزين المشفر على هذا الجهاز.",
+  "Drafts in a browser or the desktop app are not encrypted and can include amounts and notes. Leave this off on a shared computer.":
+    "المسودات في المتصفح أو تطبيق سطح المكتب غير مشفرة وقد تتضمن مبالغ وملاحظات. اتركها متوقفة على جهاز مشترك.",
+  "Keep drafts on this device": "الاحتفاظ بالمسودات على هذا الجهاز",
+  "Turn off and delete drafts": "إيقاف المسودات وحذفها",
+  "Delete saved drafts": "حذف المسودات المحفوظة",
+  "Drafts are on. Unfinished entries stay on this device for 7 days.":
+    "تم تفعيل المسودات. تبقى الإدخالات غير المكتملة على هذا الجهاز لمدة 7 أيام.",
+  "Drafts are off. Saved drafts were deleted.":
+    "تم إيقاف المسودات وحذف المحفوظة منها.",
+  "Saved drafts were deleted.": "تم حذف المسودات المحفوظة.",
+  "Draft settings could not be changed. Try again.":
+    "تعذر تغيير إعدادات المسودات. حاول مرة أخرى.",
+});
 Object.assign(ar, {
   "Bahrain workspace": "مساحة عمل البحرين",
   "My workspace": "مساحة عملي",
