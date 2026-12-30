@@ -38,13 +38,10 @@ test("damaged backups say in English what they always said, and share one Arabic
   }
 });
 
-test("a file that is too damaged to check gets the browser's words in English only", () => {
+test("a file that is too damaged to check never shows the browser's own words", () => {
   const files = ["", "{", "not a backup", "null", JSON.stringify({ ...demoState(), goals: "none" })],
     refused = "Invalid backup. Nothing was changed.";
   for (const file of files) {
-    setDisplayPreferences({ language: "en" });
-    assert.throws(() => parseBackup(file), (error: Error) => error.name !== "Error" && error.message !== refused);
-    inArabic();
     assert.throws(() => parseBackup(file), { name: "Error", message: refused });
   }
   assert.ok(inDictionary(refused));

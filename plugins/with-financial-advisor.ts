@@ -1,12 +1,15 @@
 import {
+  AndroidConfig,
+  withAndroidColorsNight,
   withAndroidManifest,
+  withAndroidStyles,
   withDangerousMod,
   withPodfile,
   withAppBuildGradle,
   withXcodeProject,
   IOSConfig,
 } from "expo/config-plugins";
-import type { AndroidConfig, ConfigPlugin } from "expo/config-plugins";
+import type { ConfigPlugin } from "expo/config-plugins";
 /** Android manifest meta-data, plus the tools:replace attribute this plugin sets. */
 type MetaData = {
   $: AndroidConfig.Manifest.ManifestMetaData["$"] & { "tools:replace"?: string };
@@ -93,6 +96,23 @@ if (System.getenv('ANDROID_RELEASE_KEYSTORE')) {
           $: { "android:name": name, "android:value": value, "tools:replace": "android:value" },
         });
     }
+    return config;
+  });
+  // The window has the color of the pages from its first moment, so nothing flashes white between
+  // the start picture and the app. app.config.ts names the light one; this adds the dark one, and
+  // puts it in place of Expo's own start picture on older phones.
+  config = withAndroidColorsNight(config, (config) => {
+    config.modResults = AndroidConfig.Colors.assignColorValue(config.modResults, {
+      name: "activityBackground",
+      value: "#10241e",
+    });
+    return config;
+  });
+  config = withAndroidStyles(config, (config) => {
+    for (const { $, item } of config.modResults.resources.style ?? [])
+      if ($.name === "Theme.App.SplashScreen")
+        for (const row of item)
+          if (row.$.name === "android:windowBackground") row._ = "@color/activityBackground";
     return config;
   });
   config = withDangerousMod(config, [

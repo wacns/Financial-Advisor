@@ -2,8 +2,10 @@ import { useAppearance } from "./appearance.tsx";
 import React, { useState } from "react";
 import { View, Image } from "react-native";
 import { pickFile } from "../platform/files";
-import { Button, Label, Muted } from "./ui.tsx";
+import { Button, Label } from "./ui.tsx";
+import Problem from "./Problem.tsx";
 import { errorMessage } from "../guards.ts";
+import { space, type as text } from "./theme.ts";
 export type FileFieldProps = {
   label: string;
   /** "image" limits the picker to images. */
@@ -40,8 +42,8 @@ export default function FileField({
     }
   }
   return (
-    <View style={{ gap: 9 }}>
-      <Label>{label}</Label>
+    <View style={{ gap: space.xs }}>
+      <Label style={[text.subhead, { fontWeight: "600" }]}>{label}</Label>
       {typeof value === "string" && value.startsWith("data:image/") ? (
         <Image
           accessibilityLabel={t(label)}
@@ -49,15 +51,21 @@ export default function FileField({
           style={{ width: "100%", height: 160, resizeMode: "contain" }}
         />
       ) : null}
-      <Button secondary disabled={busy || disabled} onPress={pick}>
+      <Button
+        secondary
+        icon={type === "image" ? "photo" : "attach"}
+        busy={busy}
+        disabled={disabled}
+        onPress={pick}
+      >
         {busy ? "Reading…" : value ? "Replace attachment" : "Choose file"}
       </Button>
       {value ? (
-        <Button secondary danger disabled={disabled} onPress={() => onChange("", "")}>
+        <Button quiet danger icon="delete" disabled={disabled} onPress={() => onChange("", "")}>
           Remove attachment
         </Button>
       ) : null}
-      {error ? <Muted accessibilityRole="alert">{error}</Muted> : null}
+      <Problem>{error}</Problem>
     </View>
   );
 }

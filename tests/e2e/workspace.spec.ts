@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { pageAction } from "./menus.ts";
 import { watchErrors } from "./watch-errors.ts";
 test("protected route redirects; demo entry, transaction persistence, budgets, goals, and export work", async ({
   page,
@@ -11,7 +12,7 @@ test("protected route redirects; demo entry, transaction persistence, budgets, g
   ).toBeVisible();
   await page.getByRole("link", { name: "Explore the demo" }).click();
   await expect(
-    page.getByRole("heading", { name: "A clearer picture, Fatima." }),
+    page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "artifacts/northline-desktop.png",
@@ -29,7 +30,7 @@ test("protected route redirects; demo entry, transaction persistence, budgets, g
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.getByRole("link", { name: "Transactions", exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Search transactions" })
+    .getByRole("searchbox", { name: "Search transactions" })
     .fill("Browser test");
   await expect(page.locator("[data-testid=transaction-row]")).toHaveCount(1);
   await expect(page.locator("[data-testid=transaction-list]")).toContainText(
@@ -37,13 +38,13 @@ test("protected route redirects; demo entry, transaction persistence, budgets, g
   );
   await page.reload();
   await page
-    .getByRole("textbox", { name: "Search transactions" })
+    .getByRole("searchbox", { name: "Search transactions" })
     .fill("Browser test");
   await expect(page.locator("[data-testid=transaction-list]")).toContainText(
     "Browser test groceries",
   );
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await pageAction(page, "Export CSV");
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/financial-advisor-.*csv/);
   const stream = await file.createReadStream();
@@ -54,23 +55,18 @@ test("protected route redirects; demo entry, transaction persistence, budgets, g
   await page.getByRole("link", { name: "Budgets", exact: true }).click();
   await page.getByRole("button", { name: "Set a budget" }).click();
   await page.getByLabel("Category", { exact: true }).selectOption("Health");
-  await page.getByLabel("Monthly spending limit (BHD)").fill("300");
+  await page.getByLabel("Spending limit (BHD)").fill("300");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page
-      .locator("[data-testid=wide-budget]")
-      .filter({
-        has: page.getByRole("heading", { name: "Health", exact: true }),
-      }),
-  ).toContainText("Health");
+  await expect(page.getByTestId("wide-budget").filter({ hasText: "Health" })).toContainText(
+    "BHD 300.000",
+  );
   await page.getByRole("link", { name: "Goals", exact: true }).click();
   await page.getByRole("button", { name: "New goal" }).click();
   await page.getByLabel("Goal name").fill("New bicycle");
   await page.getByLabel("Target amount (BHD)").fill("800");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Update New bicycle progress" })
-    .click();
+  await page.getByRole("button", { name: /^New bicycle, / }).click();
+  await page.getByRole("button", { name: "Update New bicycle progress" }).click();
   await page.getByLabel("Total saved so far (BHD)").fill("200");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
@@ -82,7 +78,7 @@ test("mobile navigation is usable without page overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/demo/overview");
   await expect(
-    page.getByRole("heading", { name: "A clearer picture, Fatima." }),
+    page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -93,10 +89,10 @@ test("mobile navigation is usable without page overflow", async ({ page }) => {
     path: "artifacts/northline-mobile.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "A home for your money." }),
+    page.getByRole("heading", { name: "Accounts", exact: true }),
   ).toBeVisible();
 });
 
@@ -126,7 +122,7 @@ test("Bahrain settings are fixed, old demo data is retained, and dates ignore de
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.locator("[data-testid=regional-settings]")).toContainText(
-    "Bahrain",
+    "Asia/Bahrain",
   );
   await expect(page.locator("[data-testid=regional-settings]")).toContainText(
     "Bahraini dinar (BHD)",

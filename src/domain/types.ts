@@ -70,6 +70,8 @@ export interface Transaction {
   scheduledFor?: string;
   contractId?: string;
   milestoneId?: string;
+  /** What the payment was worth to its milestone on the day it was recorded, in the project's currency. */
+  milestoneValue?: number;
 }
 
 /** A transaction-shaped record that has no id or date of its own yet (templates, plans). */
@@ -99,6 +101,8 @@ export interface Recurring extends Omit<Transaction, "date"> {
   anchorDay: number;
   anchorMonth?: number;
   paused?: boolean;
+  /** Paused by the app itself, because the loan is repaid. */
+  repaid?: boolean;
   loanInstallment?: boolean;
   interest?: number;
   isSalary?: boolean;
@@ -263,6 +267,8 @@ export interface CommitmentBase {
   frequency: Frequency;
   interval: number;
   payments: CommitmentPayment[];
+  /** The numbers of the payments that came up during a pause, which are not owed. */
+  skipped?: number[];
   payeeId?: string;
   provider?: string;
   note?: string;
@@ -313,6 +319,8 @@ export interface Settings {
   dateFormat?: "dmy" | "mdy" | "ymd" | "";
   rateHistory?: RateQuote[];
   categoryStyles?: CategoryStyle[];
+  /** What the category "Income" is called now, once it has another name. */
+  incomeCategory?: string;
   /** Deleting a category with no id hides `undefined`, as it always has; see typescript-findings.md. */
   hiddenCategories?: (string | null | undefined)[];
   widgetsEnabled?: boolean;

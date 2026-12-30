@@ -15,6 +15,22 @@ function fingerprint(value: string): string {
       );
   return `text-${hashes.map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("")}`;
 }
+const months =
+  "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+/** The currency someone means by a word. In Bahrain a riyal is most often the Saudi one. */
+export function currencyOf(word: string, usual: string): string {
+  const code = word.toUpperCase(),
+    meant = /^(?:BD|د\.ب)$/.test(code)
+      ? ["BHD"]
+      : /^(?:DINAR|دينار|دنانير)/.test(code)
+        ? ["BHD", "KWD"]
+        : /^RIYAL/.test(code)
+          ? ["SAR", "QAR", "OMR"]
+          : code === "درهم"
+            ? ["AED"]
+            : [code];
+  return meant.includes(usual) ? usual : must(meant[0], "currency");
+}
 export function parseTransactionText(
   input: unknown,
   {
@@ -36,27 +52,57 @@ export function parseTransactionText(
       .replaceAll("٫", ".")
       .replaceAll("٬", ",");
     // split always returns at least one part.
-    const [payment = ""] = text.split(
-      /\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i,
-    );
-    const codes = currencyCodes.join("|"),
+    const [payment = ""] = text
+      .replace(/\s{3,}/g, "  ")
+      .split(/\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i);
+    // Most banks in Bahrain write BD, or د.ب in Arabic.
+    const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
+      words = `${codes}|dinars?|riyals?|درهم|دينار|دنانير`,
+      // Only a whole amount counts. The 5 of "12,5 BHD" and the 250 of "1 250 BHD" are parts of one.
+      // With its decimals an amount is complete, whatever number comes after it.
+      ends = "(?![0-9]|[.,،'’][0-9]|(?<!\\.[0-9]{1,3}) [0-9]{3}(?![0-9]))",
+      starts = "(?<![0-9.,،'’])(?<!(?<![0-9/.:-])[0-9]{1,3} (?=[0-9]{3}(?![0-9])))",
       pattern = new RegExp(
-        `\\b(${codes})\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)(?![0-9.])|([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${codes}|dinars?|riyals?|درهم|دينار|دنانير)(?![\\p{L}\\p{N}])`,
+        `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)${ends}|${starts}([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${words})(?![\\p{L}\\p{N}])`,
         "giu",
-      );
-    const matches = [...payment.matchAll(pattern)],
-      amounts = matches.map((match) => ({
-        currency: (match[1] || match[4] || defaultCurrency).toUpperCase(),
-        // One side of the alternation always matched.
-        value: must(match[2] || match[3], "amount").replaceAll(",", ""),
-      }));
-    for (const match of amounts)
-      if (!isCurrencyCode(match.currency))
-        match.currency = defaultCurrency;
+      ),
+      matches = [...payment.matchAll(pattern)],
+      // A wrong amount is worse than none, so in doubt the person is asked. New rules may only add
+      // doubt: every list of numbers that "cannot be the amount" has let a card or a flat through.
+      written = `[0-9]{1,4}[-/:][0-9]|[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]|[0-9]{1,2}\\s*(?:${months})(?!\\p{L})`,
+      after = `\\s*(?:${words})[\\s.:]*-?(?!${written})`,
+      // What is left beside a currency once those are gone is an amount that cannot be read.
+      rest = `(?<![\\p{L}\\p{N}])(?:${codes})\\.?\\s*[0-9]|[0-9]\\s*(?:${words})(?![\\p{L}\\p{N}])`,
+      doubtful = [
+        // In "card 4321 BHD 5" and "12.30 BHD 4" nobody can tell which one was paid. Only a date or a
+        // time after an amount is clear, and so is "2.500 BHD 10 points".
+        `(?<![0-9.,])(?:[0-9]+|[0-3]?[0-9]\\.[0-5][0-9])${after}[0-9]|[0-9]${after}[0-9][0-9,]*\\.[0-9]`,
+        // The end of a date or a time: "12/2026 BHD".
+        `[0-9][-/:][0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?\\s*(?:${words})(?![\\p{L}\\p{N}])`,
+        "[0-9]\\s*(?:fils|فلس)",
+      ],
+      inDoubt =
+        new RegExp(rest, "iu").test(payment.replace(pattern, "|")) ||
+        new RegExp(doubtful.join("|"), "iu").test(payment) ||
+        matches.some(
+          ({ 1: code, 2: next, 3: number, index }) =>
+            // "1 250 BHD 4321": the number that cannot be read stands in front of the currency.
+            (code &&
+              /[0-9]\s*$/.test(payment.slice(Math.max(0, index - 3), index)) &&
+              !/[0-9]\.[0-9]{1,2}\.[0-9]{2,4}\s*$/.test(payment.slice(Math.max(0, index - 14), index))) ||
+            // Banks write amounts down to the fils, so beside one the 4321 of "account 4321 BHD" is none.
+            (/^[0-9,]+$/.test(next ?? number ?? "") &&
+              /(?<![0-9.,])[0-9][0-9,]*\.[0-9]{3}(?![0-9.])/.test(payment)),
+        );
+    const amounts = matches.map((match) => ({
+      // One side of the alternation always matched.
+      currency: currencyOf(must(match[1] || match[4], "currency"), defaultCurrency),
+      value: must(match[2] || match[3], "amount").replaceAll(",", ""),
+    }));
     let amount = "",
       currency = amounts[0]?.currency || defaultCurrency;
     const warnings: string[] = [];
-    if (amounts.length === 1) {
+    if (amounts.length === 1 && !inDoubt) {
       try {
         const fils = toFils(must(amounts[0], "amount").value);
         if (fils > 0) amount = String(fils / 1000);
@@ -100,7 +146,10 @@ export function parseTransactionText(
       );
     const merchant = payment
       .match(
-        /\b(?:at|from|to)\s+(.+?)(?=\s+(?:on|using|with|for|card)\b|[.;]|$)/i,
+        new RegExp(
+          `\\b(?:at|from|to)\\s+(.+?)(?=\\s+(?:on|using|with|for|card)\\b|\\s(?:${codes})\\.?\\s?[0-9]|\\s[0-9]{1,9}(?:,[0-9]{3}){0,3}(?:\\.[0-9]{1,3})?\\s?(?:${words})(?![\\p{L}\\p{N}])|[.;]|$)`,
+          "iu",
+        ),
       )?.[1]
       ?.trim();
     const name =
@@ -113,8 +162,10 @@ export function parseTransactionText(
             "",
           )
           .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
-          .trim()
-      ).slice(0, 80) || say("Review captured transaction");
+      )
+        .replace(/\s+/g, " ")
+        .replace(/^[\s.,:;،؛-]+|(?<![\s.,:;،؛-])[\s.,:;،؛-]+$/g, "")
+        .slice(0, 80) || say("Review captured transaction");
     const category =
       type === "income"
         ? "Income"

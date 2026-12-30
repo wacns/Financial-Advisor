@@ -32,7 +32,7 @@ The demo works without backend configuration. Live native sign-in needs `EXPO_PU
 
 The same screens cover overview, accounts, transactions/transfers, budgets, goals, bills/salary, calendar, debts, projects, insights and settings. Desktop uses a sidebar; phones use bottom tabs and a More menu. Native safe areas and Android back handling are built in. Browser exports download CSV/JSON; mobile exports use the native share sheet.
 
-Web sessions use the existing Supabase browser storage. Native sessions and PKCE verifiers use Expo SecureStore (iOS Keychain / Android Keystore), split into small UTF-8 chunks with atomic manifest replacement. Non-sensitive installation IDs, opt-in ownership and demo data use AsyncStorage. Browser demo data retains the `northline-bh-demo-v1` key. A previously installed Capacitor app has separate local storage: sign in again to recover cloud data; local demo edits are not automatically transferred.
+Web sessions use the existing Supabase browser storage. Native sessions and PKCE verifiers use Expo SecureStore (iOS Keychain / Android Keystore), split into small UTF-8 chunks with atomic manifest replacement. The copy of the workspace is an AES-GCM file in the cache folder; its key is in SecureStore. Non-sensitive installation IDs, opt-in ownership and demo data use AsyncStorage. Browser demo data retains the `northline-bh-demo-v1` key. A previously installed Capacitor app has separate local storage: sign in again to recover cloud data; local demo edits are not automatically transferred.
 
 ## Supabase native callback
 

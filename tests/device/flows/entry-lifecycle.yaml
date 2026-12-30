@@ -1,24 +1,19 @@
 # Checklist: add an expense and the balance changes by the exact amount; it survives a
-# restart; editing then deleting it returns the balance to where it was.
+# restart; editing it changes the balance again, and deleting it brings the balance back.
 #
-# The page-header "Add transaction" button is not used: on phones the next section of the
-# page overlaps it and takes the tap (v1.7.1 too; see typescript-findings.md). Settings'
-# "Quick expense" opens the same transaction form.
 # Each form field shows a label above its input, and the input carries the same
-# accessibility label, so `index: 1` targets the input.
+# accessibility label, so `index: 1` targets the input. Save is at the top of the form, where
+# the keyboard never covers it.
 appId: com.wacns.financialadvisor
 name: Add, keep, edit and delete an expense
 ---
 - runFlow: start-app.yaml
 - runFlow: open-demo.yaml
 - assertVisible: '.*7,826\.500.*'
-- runFlow: open-settings.yaml
-- scrollUntilVisible:
-    element: "Quick expense"
-    timeout: 60000
-- tapOn: "Quick expense"
+- tapOn: "Add transaction"
 - extendedWaitUntil:
-    visible: "A new money moment"
+    visible:
+      id: "entry-save"
     timeout: 20000
 - tapOn:
     text: 'Amount \(BHD\)'
@@ -30,66 +25,64 @@ name: Add, keep, edit and delete an expense
     text: "Description"
     index: 1
 - inputText: "CI coffee"
-- hideKeyboard
-- scrollUntilVisible:
-    element: "Save"
-    timeout: 20000
-- tapOn: "Save"
+- tapOn:
+    id: "entry-save"
 - extendedWaitUntil:
-    notVisible: "A new money moment"
+    notVisible:
+      id: "entry-save"
     timeout: 20000
-- tapOn: "Home"
-- assertVisible: '.*7,825\.250.*'
+- extendedWaitUntil:
+    visible: '.*7,825\.250.*'
+    timeout: 20000
 - takeScreenshot: entry-added
 
 # Restart the app: the entry and the balance are still there.
 - runFlow: restart-app.yaml
 - runFlow: open-demo.yaml
 - assertVisible: '.*7,825\.250.*'
-- tapOn: "Activity"
+- tapOn:
+    id: "tab-transactions"
 - scrollUntilVisible:
-    element: "Edit CI coffee"
+    element: "Edit, CI coffee.*"
     timeout: 30000
 - takeScreenshot: entry-after-restart
 
-# Edit the amount to 2.000. The edit form labels the field "Amount".
-- tapOn: "Edit CI coffee"
+# Edit the amount to 2.000. The edit form can label the field without the currency.
+- tapOn: "Edit, CI coffee.*"
 - extendedWaitUntil:
     visible: "Edit transaction"
     timeout: 20000
 - tapOn:
-    text: "Amount"
+    text: 'Amount( \(BHD\))?'
     index: 1
 - eraseText
 - inputText: "2.000"
-- hideKeyboard
-- scrollUntilVisible:
-    element: "Save"
-    timeout: 20000
-- tapOn: "Save"
+- tapOn:
+    id: "entry-save"
 - extendedWaitUntil:
     notVisible: "Edit transaction"
     timeout: 20000
-- tapOn: "Home"
-- assertVisible: '.*7,824\.500.*'
+- tapOn:
+    id: "tab-overview"
+- extendedWaitUntil:
+    visible: '.*7,824\.500.*'
+    timeout: 20000
 - takeScreenshot: entry-edited
 
 # Delete it: the balance returns to the demo total.
-- tapOn: "Activity"
+- tapOn:
+    id: "tab-transactions"
 - scrollUntilVisible:
-    element: "Delete CI coffee"
+    element: "More for CI coffee"
     timeout: 30000
-- tapOn: "Delete CI coffee"
+- tapOn: "More for CI coffee"
+- tapOn: "Delete"
 - extendedWaitUntil:
-    visible: "Confirm deletion"
+    notVisible: "Edit, CI coffee.*"
     timeout: 20000
 - tapOn:
-    text: "Delete"
-    below: "This reverses the transaction.*"
+    id: "tab-overview"
 - extendedWaitUntil:
-    notVisible: "Confirm deletion"
+    visible: '.*7,826\.500.*'
     timeout: 20000
-- assertNotVisible: "Edit CI coffee"
-- tapOn: "Home"
-- assertVisible: '.*7,826\.500.*'
 - takeScreenshot: entry-deleted

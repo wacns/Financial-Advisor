@@ -1,0 +1,582 @@
+// Shows a change at once and brings it to the server behind it: one write at a time, on top of
+// what other devices saved, and never the same change twice.
+import { normalizeWorkspace } from "../domain/model.ts";
+import type { Workspace } from "../domain/types.ts";
+import { errorMessage } from "../guards.ts";
+import { requireBahrainWorkspace } from "../locale.ts";
+import { alreadyDone, applyAgain, check, firstTime, idsIn, sameData } from "./sync-changes.ts";
+import type { Change, Source, Step } from "./sync-changes.ts";
+
+/** The server answered no, so asking again by itself would not help. */
+export class Refused extends Error {}
+/** The person is no longer signed in here. A missing connection does not tell that. */
+export class SessionOver extends Refused {}
+/** A workspace as it is saved: with the ids of the changes that were last written into it. */
+export type SavedWorkspace = Workspace & { savedChanges: string[] };
+export interface Server {
+  /** Asks whether the person is still signed in. Throws SessionOver, or anything else to try again. */
+  confirm?(): Promise<void>;
+  /** The saved row, or null before the first save. Throws Refused, or anything else to try again. */
+  read(): Promise<unknown>;
+  /** False when the row is no longer the one that was read; it is then read again. */
+  write(next: SavedWorkspace, read: unknown): Promise<boolean>;
+}
+/** What is needed to name a change to the person who made it. */
+export type Named = Pick<Change, "id" | "name"> & { type: Step["type"] };
+/** A change that the server has, or only its id when it was too large to keep. */
+export type Settled = { id: string; change: Change | null };
+/** Keeps changes that are not on the server yet through a restart. */
+export interface Keep {
+  /** The changes, the names of those that were too large to keep, and what the server has. */
+  load(): Promise<{ changes: Change[]; lost: Named[]; settled: Settled[] }>;
+  /** False when the change is too large or the device cannot keep it. */
+  add(change: Change): Promise<boolean>;
+  /** The server has these. They stay until they are removed, to be shown but not sent. */
+  settle(ids: string[]): Promise<void>;
+  remove(ids: string[]): Promise<void>;
+  clear(): Promise<void>;
+}
+/** The copy of what the server last had, on a device that keeps one. */
+export interface Copy {
+  load(): Promise<unknown>;
+  /** Keeps a row, soon. False when that failed. */
+  save(row: unknown): Promise<boolean>;
+  clear(): Promise<void>;
+}
+export interface Clock {
+  now(): number;
+  /** Runs something later. The result cancels it. */
+  later(ms: number, run: () => void): () => void;
+}
+/**
+ * "waiting" means not on the server yet and not being written at the moment, or shown from the copy
+ * on this device while the server does not answer.
+ */
+export type SyncState = "saved" | "saving" | "waiting";
+export type Report =
+  | { type: "dropped"; changes: { change: Named; problem: string }[] }
+  | { type: "refused"; problem: string }
+  | { type: "waiting"; kept: boolean }
+  | { type: "saved" }
+  | { type: "lost"; changes: Named[] }
+  /** Too large to keep, and not known yet whether the server has them. */
+  | { type: "unsure"; changes: Named[] }
+  /** The server does not give the workspace, so the copy stays open. */
+  | { type: "unread"; problem: string }
+  /** The session is over, and with it the workspace was closed. */
+  | { type: "over"; problem: string; unsaved: number };
+export type Snapshot = {
+  workspace: Workspace | null;
+  sync: SyncState;
+  unsaved: number;
+  /** Whether the last try to save failed. */
+  behind: boolean;
+};
+
+const longestPause = 60_000,
+  /** How many of the last changes a saved workspace names. */
+  remembered = 200,
+  /** How long a written change is still looked for, in case an older copy was saved over it. */
+  watched = 10 * 60_000,
+  /** How long an answer may take before a workspace from the copy shows as waiting. */
+  patience = 3000,
+  /** How many saved changes the device keeps for a copy that cannot be written. */
+  mostSettled = 50;
+const named = ({ id, name, step }: Change): Named => ({ id, name, type: step.type });
+const problemOf = (error: unknown) =>
+  errorMessage(error) || "The request could not be completed. Please try again.";
+/** A saved row as the workspace it holds and the changes that are in it. */
+function openRow(row: unknown): { workspace: Workspace; done: string[] } {
+  try {
+    const { savedChanges, ...workspace }: Workspace & { savedChanges?: unknown } =
+      normalizeWorkspace(requireBahrainWorkspace(row));
+    return {
+      workspace,
+      done: Array.isArray(savedChanges)
+        ? savedChanges.filter((id): id is string => typeof id === "string")
+        : [],
+    };
+  } catch (error) {
+    throw new Refused(problemOf(error));
+  }
+}
+const passes = (workspace: Workspace) => {
+  try {
+    check(workspace);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export type Sync = ReturnType<typeof createSync>;
+export function createSync({
+  server,
+  keep,
+  copy,
+  clock,
+  uuid,
+  changed,
+  report,
+}: {
+  server: Server;
+  keep?: Keep | null;
+  copy?: Copy | null;
+  clock: Clock;
+  uuid: () => string;
+  changed: (snapshot: Snapshot) => void;
+  report: (report: Report) => void;
+}) {
+  const source: Source = { uuid, now: clock.now };
+  // What the server held when last read or written, and what is on screen: that with every
+  // pending change on top.
+  let base: Workspace | null = null,
+    shown: Workspace | null = null,
+    done: string[] = [],
+    rowExists = false,
+    blank: Workspace | null = null;
+  let pending: Change[] = [],
+    written: { change: Change; until: number }[] = [];
+  let keeping: Keep | null = null,
+    lost: Named[] = [],
+    closed = false,
+    resting = false,
+    running: Promise<void> | null = null,
+    // Counts saves and writes, to tell an answer that is out of date.
+    turn = 0,
+    failures = 0,
+    hurry = false,
+    behind = false,
+    // Whether to say again that changes wait, as there are new ones.
+    say = true,
+    cancelPause = () => {};
+  // False from when the copy is shown until the server has answered.
+  let confirmed = true,
+    unreached = false,
+    cancelPatience = () => {};
+  // What the server has and the copy does not have yet. From an earlier start it is only shown.
+  let accepted: Settled[] = [],
+    settled: string[] = [],
+    copied: { workspace: Workspace; done: string[] } | null = null,
+    copying: Promise<boolean> = Promise.resolve(true);
+  const unkept = new Set<string>();
+  let keptUntilNow: Promise<unknown> = Promise.resolve();
+  const sync = (): SyncState =>
+      unreached ? "waiting" : !pending.length ? "saved" : running ? "saving" : "waiting",
+    snapshot = (): Snapshot => ({ workspace: shown, sync: sync(), unsaved: pending.length, behind: behind || unreached });
+  let last: Snapshot = snapshot();
+  function announce() {
+    const now = snapshot();
+    if (closed || (now.workspace === last.workspace && now.sync === last.sync && now.unsaved === last.unsaved)) return;
+    last = now;
+    changed(now);
+  }
+  /** Deletes changes from the device that will never be in the workspace. */
+  const forget = (changes: Change[]) => {
+    if (!changes.length) return;
+    for (const { id } of changes) unkept.delete(id);
+    keeping?.remove(changes.map((change) => change.id)).catch(() => {});
+  };
+  /**
+   * The server has these. They stay on the device until the copy has them too: without them, a start
+   * without a connection would not show them, and the person would enter them again.
+   */
+  function settle(changes: Change[]) {
+    if (!copy || resting) return forget(changes);
+    if (!changes.length) return;
+    const ids = changes.map(({ id }) => id);
+    for (const id of ids) unkept.delete(id);
+    settled.push(...ids);
+    keeping?.settle(ids).catch(() => {});
+  }
+  /** Puts a row of the server in the copy, and lets go of the changes that are in it. */
+  function keepCopy(row: unknown, workspace: Workspace) {
+    if (!copy || row === null || closed || resting) return;
+    if (!copied || !sameData(copied.done, done) || !sameData(copied.workspace, workspace)) {
+      copied = { workspace, done };
+      copying = copy.save(row);
+    }
+    const from = copied,
+      inIt = settled.splice(0);
+    void copying.then((kept) => {
+      // Another device can have saved over one since then, so it waits again.
+      const over = inIt.filter((id) => !pending.some((change) => change.id === id));
+      // After the session ended there is no copy to wait for.
+      if (kept || resting) {
+        if (over.length) keeping?.remove(over).catch(() => {});
+        return;
+      }
+      settled.unshift(...over);
+      // So the next row is kept, also when it is the same.
+      if (copied === from) copied = null;
+      if (settled.length <= mostSettled) return;
+      // The device cannot keep a copy. The old one goes with them, as alone it would hide them.
+      const all = settled.splice(0);
+      copy.clear().then(
+        () => keeping?.remove(all).catch(() => {}),
+        () => settled.unshift(...all),
+      );
+    });
+  }
+  function remember(change: Change) {
+    unkept.add(change.id);
+    if (!keeping) return;
+    const kept = keeping.add(change).then(
+      (whole) => {
+        if (whole) unkept.delete(change.id);
+      },
+      () => {},
+    );
+    keptUntilNow = Promise.all([keptUntilNow, kept]);
+  }
+  /** Says that changes wait, once it is known whether they would survive a restart. */
+  async function reportWaiting() {
+    await keptUntilNow;
+    if (!closed && !resting && pending.length)
+      report({ type: "waiting", kept: !!keeping && !unkept.size });
+  }
+
+  /** Says it before the try that is under way has failed, which can take the client half a minute. */
+  function sayNow() {
+    behind = true;
+    say = false;
+    void reportWaiting();
+  }
+  /** Puts the pending changes on top of the base, and says which no longer fit there. */
+  function rebuild(from: Workspace) {
+    let next = from;
+    const dropped: { change: Change; problem: string }[] = [];
+    for (const change of pending)
+      try {
+        if (!alreadyDone(next, change)) next = check(applyAgain(next, change, uuid));
+      } catch (error) {
+        // The fault is in what was saved, not in the change, so the change waits.
+        if (next === from && change.step.type !== "replace" && !passes(from)) {
+          shown ??= from;
+          // So the next try builds it again, instead of writing what is on screen.
+          base = null;
+          throw new Refused(problemOf(error));
+        }
+        dropped.push({ change, problem: problemOf(error) });
+      }
+    if (dropped.length) {
+      const gone = dropped.map(({ change }) => change);
+      pending = pending.filter((change) => !gone.includes(change));
+      forget(gone);
+      report({
+        type: "dropped",
+        changes: dropped.map(({ change, problem }) => ({ change: named(change), problem })),
+      });
+    }
+    if (!shown || !sameData(next, shown)) shown = next;
+  }
+  /**
+   * Shows the copy with the kept changes on top. Only the server's row decides about them: one that
+   * does not fit here waits for it, and nothing is dropped, reported as lost or let go. False when
+   * the copy cannot be shown.
+   */
+  function preview(row: unknown): boolean {
+    let from: ReturnType<typeof openRow>;
+    try {
+      from = openRow(row);
+    } catch {
+      void copy?.clear().catch(() => {});
+      return false;
+    }
+    const names = new Set(from.done),
+      ids = idsIn(from.workspace);
+    // It is known to miss something that is not here to show.
+    if (accepted.some(({ id, change }) => !change && !names.has(id))) return false;
+    let next = from.workspace;
+    for (const change of [...accepted.flatMap(({ change }) => change ?? []), ...pending])
+      if (!names.has(change.id) && !change.ids.some((id) => ids.has(id)))
+        try {
+          if (!alreadyDone(next, change)) next = check(applyAgain(next, change, uuid));
+        } catch {
+          // Perhaps it is about a record that came after this copy.
+        }
+    shown = next;
+    copied = from;
+    rowExists = true;
+    if (lost.length) {
+      report({ type: "unsure", changes: lost });
+      // So it is said when the server turns out to have them.
+      behind = true;
+    }
+    return true;
+  }
+  /** The server answered, so what is on screen is no longer only the copy. */
+  function confirm() {
+    confirmed = true;
+    unreached = false;
+    cancelPatience();
+  }
+  /** The session is over, so of what is on the device only the unsaved changes stay. */
+  function pauseAll() {
+    resting = true;
+    cancelPause();
+    cancelPatience();
+    copied = null;
+    const ids = [...settled.splice(0), ...accepted.splice(0).map(({ id }) => id)];
+    if (ids.length) keeping?.remove(ids).catch(() => {});
+    void copy?.clear().catch(() => {});
+  }
+  /** Closes the workspace. What is pending waits for the person, also on the device. */
+  function end(problem: string) {
+    const unsaved = pending.length;
+    pauseAll();
+    confirm();
+    base = shown = null;
+    report({ type: "over", problem, unsaved });
+  }
+  /** Takes in a row that was just read. */
+  function receive(row: unknown) {
+    if (row === null && rowExists)
+      throw new Refused("Your saved workspace could not be found. Sign in again.");
+    const { workspace, done: inRow } = row === null ? { workspace: blank, done: [] } : openRow(row);
+    if (!workspace) throw Error("Sign in before saving.");
+    const names = new Set(inRow);
+    let ids: Set<string> | undefined;
+    const isIn = (change: Change) =>
+      names.has(change.id) || change.ids.some((id) => (ids ??= idsIn(workspace)).has(id));
+    written = written.filter(({ until }) => until > clock.now());
+    // A device with an older copy saved over these, so they go again.
+    const undone = written.filter(({ change }) => !isIn(change)).map(({ change }) => change),
+      arrived = pending.filter(isIn);
+    written = written.filter(({ change }) => !undone.includes(change));
+    undone.forEach(remember);
+    settled = settled.filter((id) => !undone.some((change) => change.id === id));
+    pending = [...undone, ...pending.filter((change) => !arrived.includes(change))];
+    settle(arrived);
+    settled.push(...accepted.splice(0).map(({ id }) => id));
+    const same = shown && base && !undone.length && !arrived.length && sameData(workspace, base);
+    base = workspace;
+    done = inRow;
+    rowExists = row !== null;
+    if (lost.length) {
+      // One can be in the row all the same, when the app closed right after it was written.
+      const missing = lost.filter(({ id }) => !names.has(id));
+      keeping?.remove(lost.map(({ id }) => id)).catch(() => {});
+      lost = [];
+      if (missing.length) report({ type: "lost", changes: missing });
+    }
+    keepCopy(row, workspace);
+    if (!same) rebuild(workspace);
+    confirm();
+  }
+  async function writeOnce() {
+    if (!confirmed) await server.confirm?.();
+    const row = await server.read();
+    if (closed) return;
+    receive(row);
+    announce();
+    if (!pending.length || !shown) return;
+    const batch = [...pending],
+      next = shown,
+      names = [...done, ...batch.map((change) => change.id)].slice(-remembered);
+    let kept = row;
+    if (!base || row === null || !sameData(next, base)) {
+      const sent = { ...next, savedChanges: names };
+      if (!(await server.write(sent, row)) || closed) return;
+      kept = sent;
+      done = names;
+      rowExists = true;
+      const until = clock.now() + watched;
+      written = batch.some(({ step }) => step.type === "replace")
+        ? []
+        : [...written, ...batch.map((change) => ({ change, until }))];
+    }
+    base = next;
+    pending = pending.filter((change) => !batch.includes(change));
+    settle(batch);
+    keepCopy(kept, next);
+  }
+  /** Writes until nothing is pending. False when it stopped before that. */
+  async function writeAll(): Promise<boolean> {
+    while ((pending.length || !confirmed) && !closed) {
+      hurry = false;
+      try {
+        await writeOnce();
+        failures = 0;
+      } catch (error) {
+        if (closed || resting) return false;
+        if (!confirmed) {
+          if (error instanceof SessionOver) {
+            end(error.message);
+            return false;
+          }
+          unreached = true;
+        }
+        if (error instanceof Refused) {
+          report({ type: pending.length ? "refused" : "unread", problem: error.message });
+          behind = true;
+          return false;
+        }
+        // Without a connection, or the server is out of order.
+        const pause = hurry ? 0 : Math.min(longestPause, 2000 * 2 ** failures++);
+        cancelPause = clock.later(pause, () => void run());
+        if (!pending.length) return false;
+        if (say) void reportWaiting();
+        behind = true;
+        say = false;
+        return false;
+      }
+    }
+    if (behind && !closed) report({ type: "saved" });
+    behind = false;
+    say = true;
+    return true;
+  }
+  function run(): Promise<void> {
+    if (closed || resting || !shown || (!pending.length && confirmed)) return running ?? Promise.resolve();
+    if (running) return running;
+    cancelPause();
+    turn++;
+    running = writeAll().then((finished) => {
+      running = null;
+      turn++;
+      announce();
+      // One more can arrive between the last write and here.
+      if (finished) void run();
+    });
+    announce();
+    return running;
+  }
+  /** Brings in what another device saved. Pending changes read the row themselves. */
+  async function refresh() {
+    if (closed || resting || !shown) return;
+    if (pending.length || !confirmed) return run();
+    const before = ++turn;
+    try {
+      const row = await server.read();
+      if (closed || before !== turn) return;
+      receive(row);
+      announce();
+      void run();
+    } catch {
+      // Without a connection, the pages go on with what is already open.
+    }
+  }
+  /** Reads what an earlier start kept. False when the device cannot: then it stays there, untouched. */
+  async function takeKept(): Promise<boolean> {
+    if (!keep || keeping) return true;
+    try {
+      const kept = await keep.load();
+      // Opening twice at the same time brings them in once.
+      if (keeping) return true;
+      if (closed) return false;
+      keeping = keep;
+      pending.forEach(remember);
+      pending = [...kept.changes, ...pending];
+      lost = kept.lost;
+      accepted = kept.settled;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return {
+    snapshot,
+    /**
+     * Shows the workspace at once: as it is in memory, or from the copy on this device. The server
+     * is asked behind it, until it answers. False when there is nothing to show.
+     */
+    async openCopy(empty: Workspace): Promise<boolean> {
+      blank = empty;
+      resting = false;
+      if (!shown) {
+        // Without the kept changes, the copy would hide them.
+        if (!copy || !(await takeKept())) return false;
+        const row = await copy.load();
+        if (closed || resting) return false;
+        if (!shown && (row === null || !preview(row))) return false;
+      }
+      confirmed = false;
+      cancelPatience();
+      cancelPatience = clock.later(patience, () => {
+        // A try that failed before this said so already.
+        if (unreached) return;
+        unreached = true;
+        if (pending.length) sayNow();
+        announce();
+      });
+      announce();
+      void run();
+      return true;
+    },
+    /** Opens the workspace, with what an earlier start could not save on top. */
+    async open(empty: Workspace) {
+      blank = empty;
+      resting = false;
+      await takeKept();
+      if (closed) return;
+      if (shown && pending.length) return void run();
+      const before = ++turn;
+      try {
+        const row = await server.read();
+        if (closed || before !== turn) return;
+        receive(row);
+      } catch (error) {
+        // What is in memory stays open. A refusal is no reason to hide it either, unless it is all.
+        if (!shown || (error instanceof Refused && !pending.length)) throw error;
+        if (error instanceof Refused) report({ type: "refused", problem: error.message });
+        announce();
+        return;
+      }
+      announce();
+      void run();
+    },
+    /** Applies a step and shows it. Throws the problem when it cannot be done. */
+    save(step: Step): Change {
+      if (closed || !shown) throw Error("Sign in before saving.");
+      const { change, next } = firstTime(shown, step, source);
+      check(next);
+      // Nothing from before a restore is left in it.
+      if (step.type === "replace") forget(pending.splice(0));
+      pending.push(change);
+      shown = next;
+      turn++;
+      say = true;
+      remember(change);
+      if (unreached) sayNow();
+      if (running) announce();
+      else void run();
+      return change;
+    },
+    refresh,
+    /** The connection or the app came back, or the person asked: goes on without the pause. */
+    async wake() {
+      if (closed || resting) return;
+      failures = 0;
+      hurry = true;
+      await (pending.length ? run() : refresh());
+    },
+    /** Tries to write everything for a while. Returns what is still not saved. */
+    async flush(limit: number): Promise<Named[]> {
+      if (pending.length) {
+        let cancel = () => {};
+        await Promise.race([
+          run(),
+          new Promise<void>((stop) => {
+            cancel = clock.later(limit, stop);
+          }),
+        ]);
+        cancel();
+      }
+      return pending.map(named);
+    },
+    /** Stops trying, and keeps what is pending for when the same person signs in again. */
+    rest: pauseAll,
+    /** Ends it. What is pending is given up, also on the device. */
+    async close() {
+      closed = true;
+      cancelPause();
+      cancelPatience();
+      pending = [];
+      written = [];
+      base = shown = copied = null;
+      const results = await Promise.allSettled([keep?.clear(), copy?.clear()]);
+      for (const result of results) if (result.status === "rejected") throw result.reason;
+    },
+  };
+}

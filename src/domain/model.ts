@@ -42,7 +42,7 @@ export const isCurrencyCode = (value: unknown): value is CurrencyCode =>
   currencyCodes.some((code) => code === value);
 // TS-ESCAPE: a JSON round trip returns the same shape it was given (functions and undefined fields aside, as before).
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-const collectionKeys: CollectionKey[] = [
+export const collectionKeys: CollectionKey[] = [
   "accounts",
   "transactions",
   "budgets",
@@ -80,7 +80,7 @@ export function normalizeWorkspace(input: unknown): Workspace {
   const settings: Settings = {
     base: "BHD",
     language: "en",
-    theme: "light",
+    theme: "system",
     motion: true,
     cycleStartDay: 1,
     rates: { ...defaultRates },
@@ -126,18 +126,35 @@ export function normalizeWorkspace(input: unknown): Workspace {
     settings,
   };
 }
+function ratesFor(
+  s: { settings?: Partial<Settings> },
+  from: string,
+  to: string,
+): [number, number] {
+  const rates: Rates = s.settings?.rates || defaultRates;
+  const fromRate = rates[from] ?? 0,
+    toRate = rates[to] ?? 0;
+  if (!(fromRate > 0 && toRate > 0))
+    throw Error("Set a positive exchange rate for both currencies.");
+  return [fromRate, toRate];
+}
 export function convert(
   s: { settings?: Partial<Settings> },
   amount: unknown,
   from: string = "BHD",
   to: string = s.settings?.base || "BHD",
 ): number {
-  const rates: Rates = s.settings?.rates || defaultRates;
-  const fromRate = rates[from] ?? 0,
-    toRate = rates[to] ?? 0;
-  if (!(fromRate > 0 && toRate > 0))
-    throw Error("Set a positive exchange rate for both currencies.");
+  const [fromRate, toRate] = ratesFor(s, from, to);
   return Math.round((toFils(amount) * fromRate) / toRate) / 1000;
+}
+/** What one unit of a currency is worth in another. */
+export function rateBetween(
+  s: { settings?: Partial<Settings> },
+  from: string,
+  to: string,
+): number {
+  const [fromRate, toRate] = ratesFor(s, from, to);
+  return fromRate / toRate;
 }
 export const accountCurrency = (
   s: Pick<Workspace, "accounts">,
@@ -150,9 +167,16 @@ export const recordValue = (
   to: string = s.settings?.base || "BHD",
 ): number =>
   convert(s, t.amount, t.currency || accountCurrency(s, t.accountId), to);
-export function text(value: unknown, label = "Name", max = 80): string {
+const missing = {
+  Name: "Enter a name.",
+  Description: "Enter a description.",
+  Category: "Enter a category.",
+  Tag: "Enter a tag.",
+};
+export function text(value: unknown, label: keyof typeof missing = "Name", max = 80): string {
   const result = String(value || "").trim();
-  if (!result || result.length > max)
+  if (!result) throw Error(missing[label]);
+  if (result.length > max)
     throw Error(`${label} must contain 1–${max} characters.`);
   return result;
 }
@@ -299,7 +323,7 @@ export function validateWorkspace(s: Workspace | null | undefined): Workspace {
           (l) => typeof l !== "string" || !l.trim() || l.length > 40,
         ))
     )
-      throw Error("Invalid labels.");
+      throw Error("Invalid tags.");
     if (t.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(t.time))
       throw Error("Invalid transaction time.");
     if (

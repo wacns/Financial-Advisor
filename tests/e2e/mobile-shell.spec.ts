@@ -27,22 +27,28 @@ test("shared React mobile tabs navigate and notifications explain native availab
 });
 
 for (const width of [320, 390, 800]) {
-  test(`the sign-in form is not covered by the welcome panel at ${width}px`, async ({
-    page,
-  }) => {
+  test(`nothing covers the sign-in form at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/#/login");
-    const panel = page
-      .getByText("Made for your financial life in Bahrain · BHD")
-      .locator("..");
-    const form = page.getByText("YOUR NEXT CHAPTER STARTS HERE");
-    await expect(form).toBeVisible();
-    const panelBox = await panel.boundingBox(),
-      formBox = await form.boundingBox();
-    if (!panelBox || !formBox) throw Error("The sign-in screen was not laid out.");
-    expect(formBox.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+    const parts = [
+      page.getByRole("heading", { name: "Welcome to FinancialAdvisor." }),
+      page.getByRole("button", { name: "Continue with Google", exact: true }),
+      page.getByLabel("Email address"),
+      page.getByLabel("Password"),
+      page.getByRole("button", { name: "Sign in", exact: true }),
+      page.getByRole("button", { name: "Create an account", exact: true }),
+      page.getByRole("link", { name: "Explore the demo", exact: true }),
+    ];
+    let end = 0;
+    for (const part of parts) {
+      await expect(part).toBeVisible();
+      const box = await part.boundingBox();
+      if (!box) throw Error("The sign-in screen was not laid out.");
+      expect(box.y).toBeGreaterThanOrEqual(end);
+      end = box.y + box.height;
+    }
     // The last line of the form can be scrolled to.
-    const last = page.getByText("Your space. Your pace. Your financial life.");
+    const last = page.getByRole("link", { name: "Explore the demo", exact: true });
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });
   });

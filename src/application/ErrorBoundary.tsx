@@ -4,6 +4,8 @@ import { View } from "react-native";
 import { SafeAreaView } from "../platform/safe-area";
 import * as runtime from "../platform/runtime";
 import { useAppearance } from "./appearance.tsx";
+import { reading } from "./kit/reading.ts";
+import { space } from "./theme.ts";
 import { Button, Card, Heading, Muted, Row } from "./ui.tsx";
 /**
  * Draws a message in place of children that cannot be drawn. The error is not kept, because its
@@ -39,7 +41,7 @@ function Failure({
 }) {
   return (
     <Card>
-      <View accessibilityRole="alert" style={{ gap: 12 }}>
+      <View accessibilityRole="alert" style={{ gap: space.s }}>
         <Heading level={level}>{title}</Heading>
         <Muted>{note}</Muted>
       </View>
@@ -91,14 +93,15 @@ function AppFailure({ again }: { again: () => void }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }}>
       <View
+        {...reading(language).props}
         style={{
           flex: 1,
           justifyContent: "center",
           alignSelf: "center",
           width: "100%",
           maxWidth: 600,
-          padding: 18,
-          direction: language === "ar" ? "rtl" : "ltr",
+          padding: space.l,
+          ...reading(language).style,
         }}
       >
         <Failure

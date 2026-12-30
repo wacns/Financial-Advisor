@@ -3,11 +3,23 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { randomUUID } from "expo-crypto";
+import {
+  AESEncryptionKey,
+  AESKeySize,
+  AESSealedData,
+  aesDecryptAsync,
+  aesEncryptAsync,
+  randomUUID,
+} from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSecureStorage } from "./secure-storage.ts";
+import {
+  forgetSession as forgetSessionIn,
+  heldUser as heldUserIn,
+  sessionKey,
+} from "./held-session.ts";
 import { say } from "../sentences.ts";
 import publicClient from "../public-client.json";
 import {
@@ -26,12 +38,20 @@ export const clientConfig = {
   url: process.env.EXPO_PUBLIC_SUPABASE_URL || publicClient.url,
   key: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || publicClient.key,
 };
+const sessionStorage = createSecureStorage(SecureStore, randomUUID),
+  storageKey = clientConfig.url ? sessionKey(clientConfig.url) : "";
 export const authOptions: Runtime["authOptions"] = {
   flowType: "pkce",
   detectSessionInUrl: false,
   persistSession: true,
   autoRefreshToken: false,
-  storage: createSecureStorage(SecureStore, randomUUID),
+  storage: sessionStorage,
+  ...(storageKey && { storageKey }),
+};
+export const heldUser: Runtime["heldUser"] = async () =>
+  storageKey ? heldUserIn(sessionStorage, storageKey) : null;
+export const forgetSession: Runtime["forgetSession"] = async () => {
+  if (storageKey) await forgetSessionIn(sessionStorage, storageKey);
 };
 const privatePreferences = createSecureStorage(SecureStore, randomUUID);
 export const preferences: Preferences = {
@@ -49,6 +69,54 @@ export const preferences: Preferences = {
   async remove(key) {
     await privatePreferences.removeItem(key);
     await AsyncStorage.removeItem(key);
+  },
+};
+export const unsavedStore: Runtime["unsavedStore"] = preferences;
+// The key never leaves this phone, not in a backup of it either.
+const copySecrets = createSecureStorage(
+  {
+    getItemAsync: (key) => SecureStore.getItemAsync(key),
+    setItemAsync: (key, value) =>
+      SecureStore.setItemAsync(key, value, {
+        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      }),
+    deleteItemAsync: (key) => SecureStore.deleteItemAsync(key),
+  },
+  randomUUID,
+);
+// The system leaves the cache out of backups. Nothing is written there before it is encrypted.
+const cached = (name: string) => new File(Paths.cache, name);
+export const copyStore: Runtime["copyStore"] = {
+  secrets: {
+    get: copySecrets.getItem,
+    set: copySecrets.setItem,
+    remove: copySecrets.removeItem,
+  },
+  files: {
+    async read(name) {
+      const file = cached(name);
+      return file.exists ? file.bytes() : null;
+    },
+    write: (name, bytes) => cached(name).write(bytes),
+    move: (from, to) => cached(from).move(cached(to), { overwrite: true }),
+    async remove(name) {
+      const file = cached(name);
+      if (file.exists) file.delete();
+    },
+  },
+  cipher: {
+    newKey: async () => (await AESEncryptionKey.generate(AESKeySize.AES256)).encoded("base64"),
+    async seal(bytes, key, about) {
+      const sealed = await aesEncryptAsync(bytes, await AESEncryptionKey.import(key, "base64"), {
+        additionalData: about,
+      });
+      return sealed.combined();
+    },
+    open: async (sealed, key, about) =>
+      aesDecryptAsync(AESSealedData.fromCombined(sealed), await AESEncryptionKey.import(key, "base64"), {
+        output: "bytes",
+        additionalData: about,
+      }),
   },
 };
 let route = "login";
@@ -71,6 +139,15 @@ export function subscribeActive(callback: (active: boolean) => void): () => void
   );
   return () => subscription.remove();
 }
+// Nothing here tells when the connection is back. Coming to the front and the pauses between tries
+// stand in for it.
+export function subscribeOnline(_callback: () => void): () => void {
+  return () => {};
+}
+// Phones close apps without asking, so unsaved changes are kept in unsavedStore.
+export function guardClose(_stopped: () => void): () => void {
+  return () => {};
+}
 // The app can be drawn from the start more than once, but the link that opened it is used once.
 let openingLinkRead = false;
 export function subscribeAuthLinks(callback: (url: string) => void): () => void {
@@ -88,11 +165,8 @@ export function subscribeAuthLinks(callback: (url: string) => void): () => void 
   return () => sub.remove();
 }
 export async function finishRedirect(client: SupabaseClient | null): Promise<boolean> {
-  if (client) {
-    const { data } = await client.auth.getSession();
-    // Someone who already chose a page stays there when the app is drawn again after a failure.
-    if (data.session && route === "login") navigate("app/overview");
-  }
+  // Someone who already chose a page stays there when the app is drawn again after a failure.
+  if (client && (await heldUser()) && route === "login") navigate("app/overview");
   return false;
 }
 export async function googleSignIn(client: SupabaseClient | null): Promise<void> {

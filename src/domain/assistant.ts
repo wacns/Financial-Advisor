@@ -2,7 +2,7 @@ import { reportData, reportRange } from "./reports.ts";
 import { commitmentStats } from "./commitments.ts";
 import { convert, recordValue } from "./model.ts";
 import { totalBalance } from "../finance.ts";
-import { bahrainDate, formatMoney as money, toFils } from "../locale.ts";
+import { bahrainDate, formatDate, formatMoney as money, toFils } from "../locale.ts";
 import { categoryName, say } from "../sentences.ts";
 import type { Transaction, Workspace } from "./types.ts";
 export function assistantSummary(
@@ -56,7 +56,7 @@ export function localAnswer(s: Workspace, question: string, month?: string) {
   const q = question.toLowerCase(),
     summary = assistantSummary(s, month);
   const totals = {
-    month: summary.month,
+    month: formatDate(`${summary.month}-01`, { month: "long", year: "numeric" }),
     income: money(summary.income),
     expenses: money(summary.expenses),
     net: money(summary.net),

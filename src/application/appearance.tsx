@@ -8,39 +8,10 @@ import React, {
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useColorScheme } from "react-native";
 import { recordProblem, say } from "../sentences.ts";
-export const lightColors = {
-  ink: "#193b35",
-  muted: "#5f6e68",
-  accent: "#b87345",
-  cream: "#f5f6f2",
-  line: "#e2e7e1",
-  soft: "#eef3ed",
-  white: "#fff",
-  danger: "#ad483f",
-  primary: "#193b35",
-  onPrimary: "#fff",
-  /** Secondary text on a primary card. */
-  onPrimaryMuted: "#dfeae3",
-  income: "#38745a",
-  /** The outline of a text box or list, which has to stand out more than a card's edge. */
-  field: "#7b8c83",
-};
-export type Colors = typeof lightColors;
-const darkColors: Colors = {
-  ink: "#e5eee8",
-  muted: "#aabeb4",
-  accent: "#e2aa7f",
-  cream: "#10241e",
-  line: "#365247",
-  soft: "#294237",
-  white: "#193229",
-  danger: "#ffb4a9",
-  primary: "#386c54",
-  onPrimary: "#fff",
-  onPrimaryMuted: "#dfeae3",
-  income: "#7dbb98",
-  field: "#6f8f81",
-};
+import { darkColors, lightColors } from "./theme.ts";
+import type { Colors } from "./theme.ts";
+export { darkColors, lightColors } from "./theme.ts";
+export type { Colors } from "./theme.ts";
 const ar: Record<string, string> = {
   Overview: "نظرة عامة",
   Accounts: "الحسابات",
@@ -64,8 +35,38 @@ const ar: Record<string, string> = {
   Home: "الرئيسية",
   Activity: "النشاط",
   More: "المزيد",
+  "Appearance and language": "المظهر واللغة",
+  "Money and dates": "المال والتواريخ",
+  Light: "فاتح",
+  Dark: "داكن",
+  "Same as device": "مثل الجهاز",
+  "First day of the month": "أول يوم في الشهر",
+  "Day (1–31)": "اليوم (1–31)",
+  "Reports, budgets and salary months run from this day. Choose your payday to follow your salary.":
+    "تبدأ التقارير والميزانيات وأشهر الراتب من هذا اليوم. اختر يوم راتبك لتتبعه.",
+  Security: "الأمان",
+  "Screen lock": "قفل الشاشة",
+  "If your phone has a screen lock, the app asks for it when it opens and after a minute away. Screenshots are blocked.":
+    "إذا كان لهاتفك قفل شاشة، يطلبه التطبيق عند فتحه وبعد دقيقة من مغادرته. لقطات الشاشة ممنوعة.",
+  Data: "البيانات",
+  About: "حول التطبيق",
+  "Home screen": "الشاشة الرئيسية",
+  "Quick entry widget": "أداة الإدخال السريع",
+  "The widget has buttons for new entries and up to four of your template names. Balances and amounts stay inside the app.":
+    "في الأداة أزرار لإضافة الحركات وأسماء أربعة من قوالبك كحد أقصى. تبقى الأرصدة والمبالغ داخل التطبيق.",
+  "Your records are private to you and the same on all your devices.":
+    "سجلاتك خاصة بك، وهي نفسها على كل أجهزتك.",
+  "Bahraini dinar": "دينار بحريني",
+  "US dollar": "دولار أمريكي",
+  Euro: "يورو",
+  "British pound": "جنيه إسترليني",
+  "Saudi riyal": "ريال سعودي",
+  "UAE dirham": "درهم إماراتي",
+  "Kuwaiti dinar": "دينار كويتي",
+  "Omani rial": "ريال عماني",
+  "Qatari riyal": "ريال قطري",
+  "Indian rupee": "روبية هندية",
   "Workspace preferences": "تفضيلات مساحة العمل",
-  "Language, appearance & reporting": "اللغة والمظهر والتقارير",
   Language: "اللغة",
   Theme: "المظهر",
   "Reporting currency": "عملة التقارير",
@@ -84,7 +85,6 @@ const ar: Record<string, string> = {
   Edit: "تعديل",
   Copy: "نسخ",
   Template: "قالب",
-  "Confirm deletion": "تأكيد الحذف",
   // Shown in place of a page, or of the whole app, that cannot be drawn.
   "This page could not be shown.": "تعذر عرض هذه الصفحة.",
   "Try again, or choose another page from the menu. This problem did not change your records.":
@@ -111,21 +111,26 @@ const ar: Record<string, string> = {
   transfer: "تحويل",
   adjustment: "تسوية",
   "Time (optional)": "الوقت (اختياري)",
-  "Labels (comma separated, optional)": "الوسوم (مفصولة بفواصل، اختياري)",
+  "Tags (separated by commas, optional)":
+    "الوسوم (مفصولة بفواصل، اختياري)",
   "Note (optional)": "ملاحظة (اختياري)",
   "Salary month (optional)": "شهر الراتب (اختياري)",
   "Project (optional)": "المشروع (اختياري)",
   "No project": "بلا مشروع",
-  "A new money moment": "حركة مالية جديدة",
   "Record transfer": "تسجيل تحويل",
   "From account": "من الحساب",
   "To account": "إلى الحساب",
   "Received amount (optional)": "المبلغ المستلم (اختياري)",
-  "Give your money a new home": "تحويل بين حساباتك",
   "Edit account": "تعديل الحساب",
   "Reconcile balance": "تسوية الرصيد",
-  "Reconcile account": "تسوية الحساب",
   "Delete account": "حذف الحساب",
+  "Keep it": "الإبقاء عليه",
+  "Its details and its balance go. Nothing else uses this account.":
+    "ستُحذف تفاصيله ورصيده. لا يوجد ما يستخدم هذا الحساب.",
+  "Its budget, agreements and documents go. Its payments stay in your transactions.":
+    "ستُحذف ميزانيته واتفاقياته ومستنداته. تبقى دفعاته ضمن حركاتك.",
+  "It has records, so it cannot be deleted. Edit the account to leave it out of your total.":
+    "لهذا الحساب سجلات، لذلك لا يمكن حذفه. عدّل الحساب لاستثنائه من الإجمالي.",
   "Final signed account balance": "الرصيد النهائي بإشارته",
   "Final signed balance": "الرصيد النهائي بإشارته",
   "Adjustment date": "تاريخ التسوية",
@@ -147,33 +152,93 @@ const ar: Record<string, string> = {
   "All types": "كل الأنواع",
   "All accounts": "كل الحسابات",
   "Export CSV": "تصدير CSV",
-  "Show more transactions": "عرض المزيد من الحركات",
   "Edit transaction": "تعديل الحركة",
-  "Save transaction template": "حفظ قالب حركة",
   "Template name": "اسم القالب",
   "Use template": "استخدام القالب",
   "Delete template": "حذف القالب",
-  "No saved templates yet.": "لا توجد قوالب محفوظة بعد.",
+  Spending: "الإنفاق",
+  "Add subcategory": "إضافة تصنيف فرعي",
+  "A category also counts what is in its subcategories. You can delete one that no record uses.":
+    "يشمل عدد كل تصنيف ما في تصنيفاته الفرعية. يمكنك حذف التصنيف الذي لا يستخدمه أي سجل.",
+  "No templates yet": "لا توجد قوالب بعد",
+  "Go to transactions": "الانتقال إلى الحركات",
+  "For something you pay often, open the menu of a transaction and choose Save as template.":
+    "لما تدفعه كثيراً، افتح قائمة إحدى الحركات واختر «حفظ كقالب».",
+  "Pressing one opens a new transaction to check. Nothing is recorded until you save it.":
+    "الضغط على قالب يفتح حركة جديدة لمراجعتها. لا يُسجل شيء حتى تحفظها.",
+  "No warranties yet": "لا توجد ضمانات بعد",
+  "Keep the receipt and the end date of what you buy, and see here what expires next.":
+    "احفظ إيصال ما تشتريه وتاريخ انتهاء ضمانه، واعرف هنا ما ينتهي قريباً.",
+  "Next to expire": "أقرب ضمان ينتهي",
+  "Covered now": "المشمولة الآن",
+  "Within 30 days": "خلال ثلاثين يوماً",
+  "Last day": "اليوم الأخير",
+  "Try another word, such as the brand or the shop.":
+    "جرّب كلمة أخرى، مثل العلامة التجارية أو المتجر.",
+  Brand: "العلامة التجارية",
+  "Serial number": "الرقم التسلسلي",
+  Shop: "المتجر",
+  "This can take a minute the first time.": "قد يستغرق هذا دقيقة في المرة الأولى.",
+  "The total, the shop and the date are read on this device, and you check them before anything is saved. Printed receipts in English work best.":
+    "يُقرأ المجموع والمتجر والتاريخ على هذا الجهاز، وتراجعها قبل حفظ أي شيء. تعمل الإيصالات المطبوعة بالإنجليزية بشكل أفضل.",
+  "No text was found in this picture. Try again closer and in better light.":
+    "لم يُعثر على نص في هذه الصورة. حاول من مسافة أقرب وفي إضاءة أفضل.",
+  "This picture could not be read. Try another one.": "تعذرت قراءة هذه الصورة. جرّب صورة أخرى.",
+  "Total on the receipt": "المجموع في الإيصال",
+  "No clear total was found. You can enter it in the next step.":
+    "لم يُعثر على مجموع واضح. يمكنك إدخاله في الخطوة التالية.",
+  "Not found, so today": "غير موجود، لذا تاريخ اليوم",
+  "Show text": "إظهار النص",
+  "Hide text": "إخفاء النص",
   "New category": "تصنيف جديد",
-  "Categories & subcategories": "التصنيفات والتصنيفات الفرعية",
-  Rename: "إعادة تسمية",
-  "Rename category": "إعادة تسمية التصنيف",
+  "Add category": "إضافة تصنيف",
+  "Edit category": "تعديل التصنيف",
   "Category name": "اسم التصنيف",
   "Parent category (optional)": "التصنيف الرئيسي (اختياري)",
   "No parent": "بلا تصنيف رئيسي",
-  "Manage categories": "إدارة التصنيفات",
-  "Transaction templates": "قوالب الحركات",
   "Manual exchange rates": "أسعار الصرف اليدوية",
   "Exchange rates": "أسعار الصرف",
   "New cycle budget": "ميزانية دورة جديدة",
   "Edit cycle budget": "تعديل ميزانية الدورة",
   "Copy to another cycle": "نسخ إلى دورة أخرى",
   "Delete cycle budget": "حذف ميزانية الدورة",
-  "Cycle budget": "ميزانية الدورة",
-  "Category sub-budgets": "الميزانيات الفرعية",
   "New sub-budget": "ميزانية فرعية جديدة",
+  "Edit sub-budget": "تعديل الميزانية الفرعية",
   "Add personal money": "إضافة مال شخصي",
   "Personal money": "المال الشخصي",
+  "No cycle budget yet": "لا توجد ميزانية دورة بعد",
+  "Set one limit from salary to salary, give each person their own money, and see what you can spend a day.":
+    "حدد مبلغاً واحداً من راتب إلى راتب، وأعطِ كل شخص ماله، واعرف ما يمكنك إنفاقه في اليوم.",
+  "This cycle has no budget yet": "لا توجد ميزانية لهذه الدورة بعد",
+  "Start it with a copy of this one.": "ابدأها بنسخة من هذه الميزانية.",
+  "Give someone an amount in cash and on the card, and see what is left of each.":
+    "أعطِ شخصاً مبلغاً نقدياً ومبلغاً على البطاقة، واعرف المتبقي من كل منهما.",
+  "Cash left": "المتبقي نقداً",
+  "Cash over by": "تجاوز النقد بمقدار",
+  "Card left": "المتبقي على البطاقة",
+  "Card over by": "تجاوز البطاقة بمقدار",
+  "Everything else": "كل ما عدا ذلك",
+  "Keep part of this budget for a category, such as food or fuel.":
+    "خصص جزءاً من هذه الميزانية لتصنيف مثل الطعام أو الوقود.",
+  "Left out": "المستثنى",
+  Cycle: "الدورة",
+  "Per day": "في اليوم",
+  "At this pace": "بهذه الوتيرة",
+  "This week": "هذا الأسبوع",
+  "Week by week": "أسبوعاً بأسبوع",
+  "What each of the four weeks took": "ما أُنفق في كل من الأسابيع الأربعة",
+  "The last week also has the days that are left of the cycle.":
+    "يشمل الأسبوع الأخير أيضاً الأيام الباقية من الدورة.",
+  "Past cycles": "الدورات السابقة",
+  "Saved in all of them": "المتوفر منها جميعاً",
+  "Over in all of them": "التجاوز فيها جميعاً",
+  "What was left, minus what went over. No money is moved.":
+    "ما تبقى ناقص ما زاد عن الحد. لا تُنقل أي أموال.",
+  "No budget": "بلا ميزانية",
+  Add: "إضافة",
+  left: "متبقٍ",
+  over: "تجاوز",
+  spent: "منفق",
   "Person's name": "اسم الشخص",
   "Cash amount": "المبلغ النقدي",
   "Credit card amount": "مبلغ بطاقة الائتمان",
@@ -184,19 +249,31 @@ const ar: Record<string, string> = {
   "Cycle month": "شهر الدورة",
   "Budget currency": "عملة الميزانية",
   "Total limit": "الحد الإجمالي",
-  "Category mode": "نمط التصنيف",
   all: "الكل",
   selected: "المحدد",
-  "Included categories (comma separated, optional)":
-    "التصنيفات المشمولة (مفصولة بفواصل)",
-  "Excluded categories (comma separated, optional)":
-    "التصنيفات المستثناة (مفصولة بفواصل)",
-  "Four-week plan": "خطة أربعة أسابيع",
-  "Cycle spending history": "سجل إنفاق الدورات",
-  "Accumulated cycle savings": "مدخرات الدورات المتراكمة",
+  "Included categories": "التصنيفات المشمولة",
+  "Excluded categories (optional)": "التصنيفات المستثناة (اختياري)",
+  "Leave all weeks empty for equal parts. Week 4 includes the remaining days.":
+    "اترك كل الأسابيع فارغة لتقسيم متساوٍ. يشمل الأسبوع 4 الأيام المتبقية.",
+  "It must fit in the main budget, and no two sub-budgets can share a category. Leave all weeks empty for equal parts.":
+    "يجب ألا تتجاوز الميزانية الرئيسية، ولا يمكن لميزانيتين فرعيتين أن تتشاركا تصنيفاً. اترك كل الأسابيع فارغة لتقسيم متساوٍ.",
+  // Colors and icons, for a screen reader.
+  Green: "أخضر",
+  Blue: "أزرق",
+  Purple: "بنفسجي",
+  Orange: "برتقالي",
+  Olive: "زيتوني",
+  Indigo: "نيلي",
+  Automatic: "تلقائي",
+  Card: "بطاقة",
+  Bank: "بنك",
+  Growth: "نمو",
+  Banknotes: "أوراق نقدية",
+  House: "منزل",
+  Star: "نجمة",
+  "As it is now": "كما هو الآن",
   SPENT: "المنفق",
   REMAINING: "المتبقي",
-  "PROJECTED SPEND": "الإنفاق المتوقع",
   "Cycle budgets & weekly allocations": "ميزانيات الدورات والتوزيع الأسبوعي",
   "Set a budget": "تحديد ميزانية",
   "Budget period": "فترة الميزانية",
@@ -210,16 +287,22 @@ const ar: Record<string, string> = {
   "Target amount": "المبلغ المستهدف",
   "Already saved": "المدخر حتى الآن",
   "Update progress": "تحديث التقدم",
-  "What’s on your horizon?": "ما هدفك القادم؟",
   "New schedule": "جدول جديد",
-  "Plan a bill or salary": "جدولة فاتورة أو راتب",
   "Schedule name": "اسم الجدول",
-  Direction: "الاتجاه",
-  Repeat: "التكرار",
   "Next due date": "تاريخ الاستحقاق القادم",
   "Salary schedule": "جدول راتب",
   "Edit schedule": "تعديل الجدول",
   "Delete schedule": "حذف الجدول",
+  "No schedules yet": "لا توجد جداول بعد",
+  Bills: "الفواتير",
+  Income: "الدخل",
+  Transfers: "التحويلات",
+  "Next 7 days": "خلال أسبوع",
+  Later: "لاحقاً",
+  Details: "التفاصيل",
+  "Due in the next 30 days": "المستحق خلال ثلاثين يوماً",
+  "Income expected": "الدخل المتوقع",
+  "Interest and fees": "الفوائد والرسوم",
   Pause: "إيقاف مؤقت",
   Resume: "استئناف",
   Paused: "متوقف مؤقتاً",
@@ -229,31 +312,60 @@ const ar: Record<string, string> = {
   weekly: "أسبوعي",
   monthly: "شهري",
   yearly: "سنوي",
-  "Schedule filter": "تصفية الجداول",
-  "All schedules": "كل الجداول",
   "Record income": "تسجيل دخل",
   "Record payment": "تسجيل دفعة",
   "Pay from account": "حساب الدفع",
+  "Receive into account": "حساب الاستلام",
+  "Date received": "تاريخ الاستلام",
+  "Only record money that has already arrived. This creates a transaction and advances the next due date.":
+    "سجّل المال بعد وصوله فقط. ينشئ ذلك حركة وينقل الاستحقاق إلى الموعد التالي.",
   "Payment date": "تاريخ الدفع",
   "Salary month": "شهر الراتب",
-  "RECEIVED FOR SALARY MONTH": "المستلم لشهر الراتب",
   "Plan salary": "جدولة راتب",
-  "Record other income": "تسجيل دخل آخر",
-  "Salary schedules": "جداول الرواتب",
+  "Left each month after commitments": "المتبقي شهرياً بعد الالتزامات",
+  "Short each month by": "النقص الشهري",
+  Commitments: "الالتزامات",
+  "Nothing planned yet": "لا توجد خطط بعد",
+  "Add your salary and your regular bills, and see what is left of a month before it starts.":
+    "أضف راتبك وفواتيرك المعتادة، واعرف ما يتبقى من الشهر قبل أن يبدأ.",
+  "Add your salary": "إضافة راتبك",
+  "Then you see how much of it is already committed.": "تعرف عندها كم منه ملتزم به مسبقاً.",
+  "Amounts are what each one comes to in a month. Transfers between your accounts count as commitments. Payments you already recorded are not part of this.":
+    "كل مبلغ هو ما يعادله في الشهر. تُحسب التحويلات بين حساباتك ضمن الالتزامات، ولا تدخل فيها الدفعات المسجلة سابقاً.",
+  "Next salary": "الراتب القادم",
+  "Due on": "تاريخ الاستحقاق",
+  "Change salary month": "تغيير شهر الراتب",
+  "Nothing received for this month yet": "لم يُستلم شيء لهذا الشهر بعد",
+  "Record your salary below when it arrives.": "سجّل راتبك من الأسفل عند وصوله.",
+  "Plan your salary, and record it here each time it arrives.":
+    "أضف جدولاً لراتبك، ثم سجّله هنا كلما وصل.",
+  "Its amount and day are then ready each time you record it.":
+    "يكون مبلغه وموعده جاهزين كلما سجلته.",
+  History: "السجل",
+  "Other income": "دخل آخر",
+  "Press one to count it as the salary of a month. Balances stay the same.":
+    "اضغط على أحدها لاحتسابه راتباً لشهر معين. تبقى الأرصدة كما هي.",
   "Record salary": "تسجيل الراتب",
-  "Salary history": "سجل الرواتب",
-  "Assign recorded income": "تعيين الدخل المسجل",
   "Assign month": "تعيين الشهر",
   "Assign salary month": "تعيين شهر الراتب",
-  "Not assigned to salary month": "غير معين لشهر راتب",
-  "REGULAR INCOME": "الدخل المنتظم",
   COMMITMENTS: "الالتزامات",
-  "LEFT AFTER COMMITMENTS": "المتبقي بعد الالتزامات",
-  "MONTHLY SHORTFALL": "العجز الشهري",
   "Income committed": "نسبة الدخل الملتزم",
   "Add debt": "إضافة دين",
   "Edit debt": "تعديل الدين",
   "Delete debt": "حذف الدين",
+  "No debts yet": "لا توجد ديون بعد",
+  "Planned each month": "المخطط شهرياً",
+  "Total I owe": "إجمالي الديون عليّ",
+  "I owe": "ديون عليّ",
+  "Owed to me": "ديون لي",
+  Repayments: "الدفعات المسددة",
+  "Delete repayment": "حذف السداد",
+  "Still owed to me": "المتبقي لي",
+  "Still to repay": "المتبقي للسداد",
+  "Repaid so far": "المسدد حتى الآن",
+  "Original amount": "المبلغ الأصلي",
+  "Lent to": "المقترض",
+  "Borrowed from": "المقرض",
   "Record repayment": "تسجيل سداد",
   "Repayment history": "سجل السداد",
   "Debt name": "اسم الدين",
@@ -264,6 +376,14 @@ const ar: Record<string, string> = {
   "Person or lender (optional)": "الشخص أو المقرض (اختياري)",
   Repaid: "تم السداد",
   "Due today": "مستحق اليوم",
+  "Due this month": "المستحق هذا الشهر",
+  "Already paid": "المدفوع حتى الآن",
+  "To pay": "للدفع",
+  Bill: "فاتورة",
+  Transfer: "تحويل",
+  Debt: "دين",
+  Subscription: "اشتراك",
+  Installment: "قسط",
   Overdue: "متأخر",
   Upcoming: "قادم",
   Today: "اليوم",
@@ -289,18 +409,46 @@ const ar: Record<string, string> = {
   "Add expense": "إضافة مصروف",
   "Export project": "تصدير المشروع",
   "Delete project": "حذف المشروع",
-  "Agreements, milestones & documents": "الاتفاقيات والمراحل والمستندات",
-  "Hide project details": "إخفاء تفاصيل المشروع",
-  "Project allocation & forecast": "توزيع المشروع وتوقعاته",
+  "No projects yet": "لا توجد مشاريع بعد",
+  "Give a plan such as a renovation or a trip its own budget, and see what is left of it.":
+    "خصص ميزانية مستقلة لخطة مثل تجديد المنزل أو رحلة، وتابع المتبقي منها.",
+  "Left across active projects": "المتبقي في المشاريع الجارية",
+  "Over budget across active projects": "تجاوز الميزانية في المشاريع الجارية",
+  "Left in the project budget": "المتبقي من ميزانية المشروع",
+  "Over the project budget": "تجاوز ميزانية المشروع",
+  "Over budget": "تجاوز الميزانية",
+  "Budget spent": "المصروف من الميزانية",
+  Budget: "الميزانية",
+  "Agreements in total": "إجمالي الاتفاقيات",
+  "Left to pay on agreements": "المتبقي من الاتفاقيات",
+  "Target date": "التاريخ المستهدف",
+  "Archive project": "أرشفة المشروع",
+  "Divide the budget into categories, such as paint and furniture. Then you can add agreements with vendors.":
+    "قسّم الميزانية إلى تصنيفات مثل الدهان والأثاث، ثم أضف اتفاقيات الموردين.",
+  Contingency: "الاحتياطي",
+  "Set aside for surprises": "مبلغ للمصاريف غير المتوقعة",
+  Agreements: "الاتفاقيات",
+  "Add what you agreed with a vendor, and split it into payments.":
+    "أضف ما اتفقت عليه مع المورد وقسّمه إلى دفعات.",
+  "Original value": "القيمة الأصلية",
+  Starts: "تاريخ البدء",
+  Ends: "تاريخ الانتهاء",
+  Notes: "ملاحظات",
+  Variations: "التغييرات",
+  Milestones: "المراحل",
+  "Add each payment an agreement asks for, and see here what is due next.":
+    "أضف كل دفعة تتطلبها الاتفاقية لترى هنا ما يستحق لاحقاً.",
+  Payments: "الدفعات",
+  "Expenses you add to this project show here.": "تظهر هنا المصروفات التي تضيفها إلى هذا المشروع.",
+  Documents: "المستندات",
+  "Keep contracts, quotes and receipts with the project.":
+    "احفظ العقود وعروض الأسعار والإيصالات مع المشروع.",
   "Set contingency": "تحديد الاحتياطي",
-  "Project contingency": "احتياطي المشروع",
   "Contingency reserve": "الاحتياطي",
   "New project category": "تصنيف مشروع جديد",
-  "Project category allocation": "توزيع تصنيف المشروع",
   "Allocated budget": "الميزانية المخصصة",
   "Edit allocation": "تعديل التخصيص",
   "Delete allocation": "حذف التخصيص",
-  "Vendor agreements": "اتفاقيات الموردين",
   "New agreement": "اتفاقية جديدة",
   "Vendor agreement": "اتفاقية مورد",
   "Agreement name": "اسم الاتفاقية",
@@ -312,12 +460,9 @@ const ar: Record<string, string> = {
   "Edit agreement": "تعديل الاتفاقية",
   "Delete agreement": "حذف الاتفاقية",
   "Add variation": "إضافة تغيير",
-  "Contract variation": "تغيير العقد",
   "Variation name": "اسم التغيير",
   "Delete variation": "حذف التغيير",
-  "Milestones & scheduled payments": "المراحل والدفعات المجدولة",
   "New milestone": "مرحلة جديدة",
-  "Scheduled project payment": "دفعة مشروع مجدولة",
   "Milestone name": "اسم المرحلة",
   "Milestone amount": "قيمة المرحلة",
   "Due date": "تاريخ الاستحقاق",
@@ -332,12 +477,9 @@ const ar: Record<string, string> = {
   "Link existing expense": "ربط مصروف مسجل",
   "Existing expense": "مصروف مسجل",
   Milestone: "المرحلة",
-  "Linked project payments": "دفعات المشروع المرتبطة",
   "Edit payment": "تعديل الدفعة",
   "Unlink payment": "إلغاء ربط الدفعة",
-  "Project documents": "مستندات المشروع",
   "Attach document": "إرفاق مستند",
-  "Attach project document": "إرفاق مستند للمشروع",
   "Document name": "اسم المستند",
   "Document file": "ملف المستند",
   "Agreement (optional)": "الاتفاقية (اختياري)",
@@ -347,7 +489,6 @@ const ar: Record<string, string> = {
   "Edit warranty": "تعديل الضمان",
   "Delete warranty": "حذف الضمان",
   "Search warranties": "البحث في الضمانات",
-  "Warranty status": "حالة الضمان",
   Active: "ساري",
   "Expiring soon": "ينتهي قريباً",
   Expired: "منتهٍ",
@@ -375,42 +516,33 @@ const ar: Record<string, string> = {
   "Currency tools": "أدوات العملات",
   "Capture & assistant": "الالتقاط والمساعد",
   "Workspace navigation": "التنقل في مساحة العمل",
-  "Toggle navigation": "إظهار القائمة أو إخفاؤها",
   "Bahrain · ": "البحرين · ",
-  "SMALL STEPS. BRIGHTER HORIZONS.": "خطوات صغيرة. آفاق أوسع.",
   "Leave demo workspace": "مغادرة المساحة التجريبية",
   "Sign out of workspace": "تسجيل الخروج من مساحة العمل",
   "Your workspace is locked.": "مساحة عملك مقفلة.",
   "Unlock workspace": "فتح قفل مساحة العمل",
   "Unlock FinancialAdvisor": "فتح قفل FinancialAdvisor",
   "Use device passcode": "استخدام رمز دخول الجهاز",
-  "Unlocking…": "جارٍ فتح القفل…",
   "Unlock with your device credentials to continue.":
     "افتح القفل بالطريقة التي تفتح بها جهازك للمتابعة.",
   "Device authentication is unavailable. Try unlocking again.":
     "تعذر التحقق من الهوية على هذا الجهاز. حاول فتح القفل مرة أخرى.",
   "Opening your FinancialAdvisor workspace…":
     "جارٍ فتح مساحة عملك في FinancialAdvisor…",
-  "A little intention today. A brighter horizon tomorrow.　·　FinancialAdvisor":
-    "تخطيط بسيط اليوم. أفق أوسع غداً.　·　FinancialAdvisor",
   "Nothing here yet. Add your first entry to get started.":
     "لا يوجد شيء هنا بعد. أضف أول إدخال للبدء.",
-  "A LITTLE INTENTION. A BRIGHTER TOMORROW.": "تخطيط بسيط. غد أفضل.",
   "Your money,": "أموالك،",
-  "at home.": "في مكانها.",
-  "A calmer way to see your accounts, everyday spending, and the plans that matter to you.":
-    "طريقة أهدأ لمتابعة حساباتك وإنفاقك اليومي والخطط التي تهمك.",
-  "Made for your financial life in Bahrain · BHD":
-    "مصمم لحياتك المالية في البحرين · BHD",
-  "YOUR NEXT CHAPTER STARTS HERE": "خطوتك القادمة تبدأ هنا",
   "Welcome to FinancialAdvisor.": "مرحباً بك في FinancialAdvisor.",
-  "Sign in to your personal financial workspace.":
-    "سجل الدخول إلى مساحتك المالية الشخصية.",
+  "Your accounts, spending, bills and plans in one place.":
+    "حساباتك وإنفاقك وفواتيرك وخططك في مكان واحد.",
+  "or with email": "أو بالبريد الإلكتروني",
+  "Explore the demo": "استكشف التجربة",
+  "Not ready to sign in? Look around with sample records.":
+    "لست مستعداً لتسجيل الدخول؟ جرّب التطبيق بسجلات تجريبية.",
   "Continue with Google": "المتابعة باستخدام Google",
   "Continue with ChatGPT": "المتابعة باستخدام ChatGPT",
   "ChatGPT sign-in is awaiting OpenAI approval and setup. Google and email are available.":
     "تسجيل الدخول عبر ChatGPT في انتظار موافقة OpenAI والإعداد. يمكنك استخدام Google أو البريد الإلكتروني.",
-  "OR CONTINUE WITH EMAIL": "أو تابع باستخدام البريد الإلكتروني",
   "Email address": "البريد الإلكتروني",
   Password: "كلمة المرور",
   "Please wait…": "يرجى الانتظار…",
@@ -418,77 +550,62 @@ const ar: Record<string, string> = {
   "Create an account": "إنشاء حساب",
   "Live sign-in is pending Supabase project setup. Explore the working demo below.":
     "تسجيل الدخول في انتظار إعداد مشروع Supabase. استكشف التجربة أدناه.",
-  "Explore the demo ↗": "استكشف التجربة ↖",
-  "Your space. Your pace. Your financial life.":
-    "مساحتك. وتيرتك. حياتك المالية.",
   "Check your email to confirm your account. Open the confirmation link on this device.":
     "راجع بريدك الإلكتروني لتأكيد حسابك. افتح رابط التأكيد على هذا الجهاز.",
   // Overview and accounts
-  "Across included tracked accounts": "عبر الحسابات المشمولة",
-  "No spending baseline in the previous month.":
+  "In all your accounts": "في كل حساباتك",
+  "Nothing was spent last month":
     "لا يوجد إنفاق في الشهر السابق للمقارنة.",
-  "Your everyday plans, in view.": "خططك اليومية أمامك.",
-  "No payments scheduled yet.": "لا توجد دفعات مجدولة بعد.",
-  "A little closer to your goals": "أقرب إلى أهدافك",
   "Explore goals": "استكشف الأهداف",
-  "Your last six months": "آخر ستة أشهر",
-  "Income and spending from recorded transactions. Transfers are excluded.":
-    "الدخل والإنفاق من الحركات المسجلة. لا تُحتسب التحويلات.",
-  " · Default": " · الافتراضي",
-  " · Excluded from total": " · مستثنى من الإجمالي",
-  "Add your first account to start tracking your money.":
-    "أضف حسابك الأول لبدء متابعة أموالك.",
+  "Net this month": "صافي هذا الشهر",
+  Net: "الصافي",
+  "Compared with the month before": "مقارنة بالشهر السابق",
+  "No change": "دون تغيير",
+  "Spending by category": "المصروفات حسب التصنيف",
+  "Show less": "عرض أقل",
+  "Show all categories": "عرض كل التصنيفات",
+  "Show fewer categories": "عرض تصنيفات أقل",
+  "Largest expenses": "أكبر المصروفات",
+  "Last six months": "آخر ستة أشهر",
+  "Nothing to show yet": "لا يوجد ما يُعرض بعد",
+  "Record what you spend and earn, and see here where your money goes.":
+    "سجّل ما تنفقه وما يدخل إليك، وسترى هنا أين تذهب أموالك.",
+  "Custom report": "تقرير مخصص",
+  "Show more": "عرض المزيد",
+  "By category": "حسب التصنيف",
+  "By main category": "حسب التصنيف الرئيسي",
+  "By description": "حسب الوصف",
+  "By account": "حسب الحساب",
+  "By tag": "حسب الوسم",
+  "By payee or payer": "حسب المستفيد أو الدافع",
+  "Nothing was recorded here. Choose another period or more accounts.":
+    "لا توجد حركات هنا. اختر فترة أخرى أو حسابات أكثر.",
+  "Under 1%": "أقل من ١٪",
   "Choose default account": "اختيار الحساب الافتراضي",
-  "Simple interest, actual/365. Estimate only; balances are unchanged.":
-    "فائدة بسيطة على أساس الأيام الفعلية/365. هذا تقدير فقط ولا يغير الأرصدة.",
   // Transactions
   Unpin: "إلغاء التثبيت",
   Pin: "تثبيت",
   Pinned: "المثبتة",
-  "Advanced filters": "تصفية متقدمة",
-  "Hide advanced filters": "إخفاء التصفية المتقدمة",
-  "Use selected month": "استخدام الشهر المحدد",
   "Search all dates": "البحث في كل التواريخ",
   "Clear filters": "مسح التصفية",
-  "Search accounts": "الحسابات المشمولة في البحث",
   "Included accounts": "الحسابات المشمولة",
-  "Filter from date": "التصفية من تاريخ",
-  "Filter to date": "التصفية إلى تاريخ",
   "Minimum amount": "الحد الأدنى للمبلغ",
   "Maximum amount": "الحد الأقصى للمبلغ",
-  "Filter contact": "تصفية حسب الجهة",
   "All contacts": "كل الجهات",
-  "Filter tag": "تصفية حسب الوسم",
   "All tags": "كل الوسوم",
-  "Show pinned and unpinned": "عرض المثبتة وغير المثبتة",
   "Show pinned only": "عرض المثبتة فقط",
   // Budgets, goals, debts and schedules
-  " · Yearly": " · سنوي",
-  " · Budget limit reached": " · تم بلوغ حد الميزانية",
-  " · Approaching the budget limit": " · اقتراب من حد الميزانية",
-  "Set a monthly budget for a category to keep spending in view.":
-    "حدد ميزانية شهرية لتصنيف حتى تتابع إنفاقك.",
   "Give your next goal a name and a target.":
     "حدد اسماً ومبلغاً مستهدفاً لهدفك القادم.",
   "Plan your regular bills and income. Schedules never create transactions automatically.":
     "خطط لفواتيرك ودخلك المنتظم. لا تنشئ الجداول حركات تلقائياً أبداً.",
   paused: "متوقف مؤقتاً",
-  "Money lent · ": "أموال أقرضتها · ",
-  "Money borrowed · ": "أموال اقترضتها · ",
-  "DEBT TRACKER": "متتبع الديون",
   "Add a debt to track its outstanding principal and repayment history.":
     "أضف ديناً لمتابعة المتبقي من أصله وسجل سداده.",
-  "Create a project budget for the plans that matter to you.":
-    "أنشئ ميزانية مشروع للخطط التي تهمك.",
-  "No start date": "بلا تاريخ بداية",
-  "No end date": "بلا تاريخ نهاية",
   Advance: "دفعة مقدمة",
   Retention: "مبلغ محتجز",
   All: "الكل",
   None: "لا يوجد",
-  "Add recurring income to calculate": "أضف دخلاً متكرراً لحساب النسبة",
-  "Monthly amounts count once. Daily × 365 ÷ 12; weekly × 52 ÷ 12; yearly ÷ 12. Transfers count as outgoing commitments without counting the destination as income. Actual transactions are excluded.":
-    "تُحتسب المبالغ الشهرية مرة واحدة. اليومي × 365 ÷ 12، والأسبوعي × 52 ÷ 12، والسنوي ÷ 12. تُحتسب التحويلات كالتزامات صادرة دون احتساب الحساب المستلم كدخل. لا تُحتسب الحركات الفعلية.",
   // Reports
   Quarter: "ربع سنة",
   Year: "سنة",
@@ -496,14 +613,11 @@ const ar: Record<string, string> = {
   "Last 30 days": "آخر 30 يوماً",
   "Last 3 months": "آخر 3 أشهر",
   "Custom dates": "تواريخ مخصصة",
-  "Chart accounts": "حسابات الرسم البياني",
   payee: "مستفيد",
   "No contact": "بلا جهة",
-  Unlabeled: "بلا وسم",
-  "No previous-month baseline": "لا يوجد شهر سابق للمقارنة",
+  "No tag": "بلا وسم",
   "Record an expense to see your spending breakdown.":
     "سجل مصروفاً لعرض توزيع إنفاقك.",
-  "No expenses recorded this month.": "لا توجد مصروفات مسجلة هذا الشهر.",
   // Payees, payers and tags
   "New payee or payer": "مستفيد أو دافع جديد",
   "Search contacts": "البحث في الجهات",
@@ -512,111 +626,150 @@ const ar: Record<string, string> = {
   Payers: "الدافعون",
   payer: "دافع",
   both: "كلاهما",
+  "No payees or payers yet": "لا توجد جهات بعد",
+  Payer: "دافع",
+  "Payee and payer": "مستفيد ودافع",
+  Received: "المستلم",
+  "Last used": "آخر استخدام",
+  "1 transaction": "حركة واحدة",
+  "Not used yet": "لم تُستخدم بعد",
+  "Check the spelling, or look at all contacts.": "تحقق من الكتابة، أو اعرض كل الجهات.",
+  "No tags yet": "لا توجد وسوم بعد",
+  "Search tags": "البحث في الوسوم",
+  "Use up to five tags per transaction.": "يمكنك استخدام خمسة وسوم كحد أقصى لكل حركة.",
+  "Check the spelling, or look at all tags.": "تحقق من الكتابة، أو اعرض كل الوسوم.",
   "Edit contact": "تعديل الجهة",
-  "View contact transactions": "عرض حركات الجهة",
   "Delete contact": "حذف الجهة",
   "Add the people or businesses you pay and receive money from. Link them when reviewing a transaction.":
     "أضف الأشخاص أو الشركات التي تدفع لها أو تستلم منها. اربطها عند مراجعة الحركة.",
   "New tag": "وسم جديد",
   "Edit tag": "تعديل الوسم",
   "Delete tag": "حذف الوسم",
-  "Customize tag": "تخصيص الوسم",
-  "View tagged transactions": "عرض الحركات بهذا الوسم",
-  "Use up to five tags per transaction. Existing free-text labels appear here too.":
-    "استخدم حتى خمسة وسوم لكل حركة. تظهر هنا أيضاً الوسوم التي كتبتها من قبل.",
   "Create tags for trips, households, work or any purpose that matters to you.":
     "أنشئ وسوماً للرحلات أو المنزل أو العمل أو أي غرض يهمك.",
   // Subscriptions and installments
-  "REMAINING INSTALLMENTS": "الأقساط المتبقية",
-  "MONTHLY SUBSCRIPTION EQUIVALENT": "ما يعادل الاشتراكات شهرياً",
   "ACTIVE PLANS": "الخطط النشطة",
-  "Scheduled principal still unpaid; no new debt is posted.":
-    "المبلغ المجدول غير المسدد؛ لا يُسجل دين جديد.",
-  "Annualized active plans, converted to reporting currency.":
-    "الخطط النشطة موزعة على السنة ومحولة إلى عملة التقارير.",
   "New installment": "خطة أقساط جديدة",
   "New subscription": "اشتراك جديد",
   "Edit installment": "تعديل خطة الأقساط",
   "Edit subscription": "تعديل الاشتراك",
   "Search installments": "البحث في الأقساط",
   "Search subscriptions": "البحث في الاشتراكات",
-  "Plan status": "حالة الخطة",
   active: "نشط",
   cancelled: "ملغى",
-  "Plan view": "طريقة العرض",
   list: "قائمة",
   calendar: "تقويم",
-  "Installment calendar": "تقويم الأقساط",
-  "Subscription calendar": "تقويم الاشتراكات",
-  "Plan calendar month": "شهر التقويم",
   recorded: "مسجل",
   due: "مستحق",
   projected: "متوقع",
-  "No payments in this month.": "لا توجد دفعات في هذا الشهر.",
-  "Projected occurrences never change balances.":
-    "الاستحقاقات المتوقعة لا تغير الأرصدة أبداً.",
-  "PERSONAL PLAN": "خطة شخصية",
   "All installments paid": "سُددت كل الأقساط",
-  "Record installment payment": "تسجيل دفعة قسط",
-  "Record subscription payment": "تسجيل دفعة اشتراك",
-  "Edit plan": "تعديل الخطة",
-  "Cancel renewal": "إلغاء التجديد",
-  "Schedule & payment history": "الجدول وسجل الدفعات",
-  "Delete plan": "حذف الخطة",
+  "Every day": "كل يوم",
+  "Every week": "كل أسبوع",
+  "Every month": "كل شهر",
+  "Every year": "كل سنة",
+  "Due soon": "مستحقة قريباً",
+  "Due tomorrow": "مستحق غداً",
+  Finished: "مكتملة",
+  Cancelled: "ملغى",
+  "Per month on average": "المتوسط الشهري",
+  "1 active subscription": "اشتراك واحد سارٍ",
+  "1 active plan": "خطة واحدة سارية",
+  "No subscriptions yet": "لا توجد اشتراكات بعد",
+  "Add what you pay for regularly, such as films or storage, to see what it costs and when it is due.":
+    "أضف ما تدفع مقابله بانتظام، مثل الأفلام أو التخزين، لترى تكلفته الشهرية وموعد استحقاقه.",
+  "No installments yet": "لا توجد أقساط بعد",
+  "Add something you pay for in parts to see what is left and when the next part is due.":
+    "أضف شيئاً تدفع ثمنه على دفعات لترى المتبقي وموعد الدفعة التالية.",
+  "Subscription paused.": "أُوقف الاشتراك مؤقتاً.",
+  "Subscription resumed.": "استُؤنف الاشتراك.",
+  "Cancel subscription": "إلغاء الاشتراك",
+  "Keep subscription": "الإبقاء على الاشتراك",
+  "This stops tracking it here and keeps its payment history. To stop being charged, cancel it with the provider as well.":
+    "يوقف هذا متابعته هنا ويحتفظ بسجل دفعاته. ولإيقاف الخصم، ألغِه لدى مقدم الخدمة أيضاً.",
+  "Subscription cancelled. You can resume it at any time.":
+    "أُلغي الاشتراك. يمكنك استئنافه في أي وقت.",
+  "Delete subscription": "حذف الاشتراك",
+  "Delete installment": "حذف خطة الأقساط",
+  "Next payment": "الدفعة القادمة",
+  "Trial ends": "نهاية الفترة التجريبية",
+  Provider: "مقدم الخدمة",
+  Payee: "المستفيد",
+  Note: "ملاحظة",
+  "Paid so far": "المدفوع حتى الآن",
+  "Left to pay": "المتبقي للدفع",
+  "Upcoming payments": "الدفعات القادمة",
+  "Marked as paid only": "وُضعت عليها علامة مدفوعة فقط",
+  "Undo payment": "التراجع عن الدفعة",
+  "Keep payment": "الإبقاء على الدفعة",
+  "Undo this payment?": "هل تريد التراجع عن هذه الدفعة؟",
+  "It was only marked as paid, so no account balance changes. Its due date becomes the next payment again.":
+    "وُضعت عليها علامة مدفوعة فقط، لذلك لا يتغير رصيد أي حساب. ويعود موعدها ليكون الدفعة القادمة.",
+  "Payment undone.": "تم التراجع عن الدفعة.",
+  "Show in calendar": "عرض في التقويم",
+  "Open website": "فتح الموقع",
+  "The website could not be opened.": "تعذر فتح الموقع.",
+  "No matches": "لا توجد نتائج",
+  "Clear search": "مسح البحث",
+  "Check the spelling, or search for the provider.":
+    "تحقق من الكتابة، أو ابحث باسم مقدم الخدمة.",
   "Payment history": "سجل الدفعات",
-  "Marked paid — no transaction": "محدد كمدفوع دون حركة",
   "Expense recorded": "سُجل كمصروف",
-  "Reverse payment": "عكس الدفعة",
-  "No payments yet.": "لا توجد دفعات بعد.",
-  "Upcoming installments": "الأقساط القادمة",
-  "Showing the next 12 payments.": "تظهر الدفعات الاثنتا عشرة القادمة.",
-  "No installments match this view. Create a plan to track its next payment and history.":
-    "لا توجد أقساط تطابق هذا العرض. أنشئ خطة لمتابعة دفعتها القادمة وسجلها.",
-  "No subscriptions match this view. Create a plan to track its next payment and history.":
-    "لا توجد اشتراكات تطابق هذا العرض. أنشئ خطة لمتابعة دفعتها القادمة وسجلها.",
   // Currency tools
   "Find an ATM": "البحث عن صراف آلي",
   "ATM search area": "منطقة البحث",
   "Open ATM map": "فتح خريطة الصرافات",
   "Opens Google Maps with the area you enter. No account or transaction data is shared. Check the bank's fees and opening hours in Maps.":
     "تُفتح خرائط Google على المنطقة التي تدخلها. لا تُشارك أي بيانات عن حساباتك أو حركاتك. راجع رسوم البنك وساعات العمل في الخرائط.",
-  "Currency calculator": "حاسبة العملات",
   "Convert amount": "المبلغ المراد تحويله",
-  "From currency": "من عملة",
-  "To currency": "إلى عملة",
-  "Uses your saved BHD-per-unit rates. Calculations do not post transactions.":
-    "تستخدم أسعارك المحفوظة بالدينار البحريني لكل وحدة. لا تسجل الحسابات أي حركات.",
-  "Exchange rate tracker": "متابعة أسعار الصرف",
   "Your saved rates are manual or illustrative defaults.":
     "أسعارك المحفوظة يدوية أو افتراضية توضيحية.",
   "Loading quotes…": "جارٍ تحميل الأسعار…",
-  "Fetch latest quotes": "جلب أحدث الأسعار",
   "Edit manual rates": "تعديل الأسعار اليدوية",
   "Rates by ExchangeRate-API": "الأسعار من ExchangeRate-API",
-  "Quotes from ExchangeRate-API (open.er-api.com) are reference rates, usually updated daily. Fetching sends no account, transaction or balance data. Review the date before applying; your bank's actual rate may differ.":
-    "أسعار ExchangeRate-API (open.er-api.com) أسعار مرجعية تُحدّث يومياً عادةً. لا يرسل جلبها أي بيانات عن الحسابات أو الحركات أو الأرصدة. راجع التاريخ قبل التطبيق؛ قد يختلف سعر بنكك الفعلي.",
+  "Converted amount": "المبلغ بعد التحويل",
+  Convert: "تحويل العملة",
+  Swap: "تبديل",
+  "Swap currencies": "تبديل العملتين",
+  "Update rates": "تحديث الأسعار",
+  "Uses your saved rates. Nothing is recorded.": "يستخدم أسعارك المحفوظة ولا يسجل أي حركة.",
+  "Could not get the rates. Check your connection and try again.":
+    "تعذر جلب الأسعار. تحقق من اتصالك وحاول مرة أخرى.",
+  "These quotes are from an earlier day.": "هذه الأسعار من يوم سابق.",
+  "Quotes are reference rates, usually updated daily. Your bank's own rate may differ. Updating sends nothing about your accounts.":
+    "الأسعار مرجعية وتُحدّث يومياً عادةً، وقد يختلف سعر بنكك. لا يرسل التحديث أي شيء عن حساباتك.",
+  From: "من",
+  To: "إلى",
   "Review exchange quotes": "مراجعة أسعار الصرف",
-  " · Earlier quote date": " · تاريخ السعر أقدم من اليوم",
   "Applying updates reporting conversions and future transfer estimates. Stored transaction amounts and account currencies are preserved.":
     "يحدّث التطبيق تحويلات التقارير وتقديرات التحويلات القادمة. تبقى مبالغ الحركات وعملات الحسابات المحفوظة كما هي.",
   "Apply reviewed rates": "تطبيق الأسعار",
   "Discard quotes": "تجاهل الأسعار",
   "Saved quote history": "سجل الأسعار المحفوظة",
-  "Reviewed provider quotes appear here after you apply them.":
-    "تظهر هنا الأسعار التي راجعتها بعد تطبيقها.",
   // Capture and assistant
-  "Smart capture": "الالتقاط الذكي",
-  "Paste a bank message or describe a payment, one per line. For example: “Paid BHD 4.250 at Pearl Cafe on 2026-10-20”. Messages are parsed on your device. Nothing is saved until you review an entry and press Save.":
-    "الصق رسالة من البنك أو صف دفعة، كل واحدة في سطر. مثال: «دفعت 4.250 دينار في مقهى اللؤلؤ \u20662026-10-20\u2069». تُقرأ الرسائل على جهازك، ولا يُحفظ شيء حتى تراجع الإدخال وتضغط حفظ.",
-  "Payment messages or spoken text": "رسائل الدفع أو النص المنطوق",
+  "What did you pay or receive?": "ماذا دفعت أو استلمت؟",
+  "For example: Coffee 1.200, taxi 3. You can also paste messages from your bank, one per line.":
+    "مثال: قهوة 1.200، تاكسي 3. يمكنك أيضاً لصق رسائل البنك، كل رسالة في سطر.",
+  "Messages are read on your device. Nothing is saved until you review an entry and press Save.":
+    "تُقرأ الرسائل على جهازك، ولا يُحفظ شيء حتى تراجع الإدخال وتضغط حفظ.",
+  "Suggested entries": "إدخالات مقترحة",
+  "Assistant settings": "إعدادات المساعد",
+  "Finish the settings": "أكمل الإعدادات",
+  "Your question is sent to FinancialAdvisor AI and uses prepaid credits.":
+    "يُرسل سؤالك إلى ذكاء FinancialAdvisor الاصطناعي ويستخدم الرصيد المدفوع مسبقاً.",
+  "Your question is sent to your own AI provider, which charges you for it.":
+    "يُرسل سؤالك إلى مزود الذكاء الاصطناعي الخاص بك، وهو يحتسب عليك تكلفته.",
+  "The ChatGPT connection is not ready yet, so nothing is sent.":
+    "الربط مع ChatGPT ليس جاهزاً بعد، لذلك لا يُرسل شيء.",
+  "The summary of the chosen month is sent with it.": "يُرسل معه ملخص الشهر المختار.",
+  "No financial summary is sent with it.": "لا يُرسل معه أي ملخص مالي.",
+  "About ChatGPT plan usage": "عن استخدام خطة ChatGPT",
+  "Check provider pricing": "الاطلاع على أسعار المزود",
   "Default capture currency": "العملة الافتراضية للالتقاط",
   "Speech language": "لغة الكلام",
   "Prepare drafts": "تجهيز المسودات",
-  "Use microphone": "استخدام الميكروفون",
+  Dictate: "إملاء صوتي",
+  "Listening. Stop when you have finished.": "جارٍ الاستماع. أوقفه عندما تنتهي.",
   "Finish speaking": "إنهاء التحدث",
-  "Clear capture": "مسح النص",
-  "Listening… stop when you have finished. ":
-    "جارٍ الاستماع… أوقفه عندما تنتهي. ",
   "Voice uses your device's speech service, which may process audio online. Microphone access is requested only when you choose it. Speech availability depends on the device and language.":
     "يستخدم الصوت خدمة الكلام في جهازك، وقد تعالج الصوت عبر الإنترنت. لا يُطلب إذن الميكروفون إلا عندما تختاره. يعتمد توفر الخدمة على الجهاز واللغة.",
   "Review captured entries": "مراجعة الإدخالات الملتقطة",
@@ -660,7 +813,6 @@ const ar: Record<string, string> = {
   "Do not send": "عدم الإرسال",
   "Allow my question and chosen summary": "السماح بإرسال سؤالي والملخص المختار",
   "Ask the money assistant": "اسأل المساعد المالي",
-  "Thinking…": "جارٍ التفكير…",
   "Ask assistant": "اسأل المساعد",
   "Clear conversation": "مسح المحادثة",
   "Your API key": "مفتاح API الخاص بك",
@@ -670,13 +822,10 @@ const ar: Record<string, string> = {
   "Shortcuts & quick entry": "الاختصارات والإدخال السريع",
   "On iOS, choose FinancialAdvisor → Review payment in Shortcuts. You can pass text from a personal automation, or pass an amount, description and currency. The app opens a draft for review. FinancialAdvisor does not read your SMS inbox or Apple Pay history.":
     "على iOS، اختر FinancialAdvisor ثم \u2066Review payment\u2069 في تطبيق الاختصارات. يمكنك تمرير نص من أتمتة شخصية، أو تمرير مبلغ ووصف وعملة. يفتح التطبيق مسودة للمراجعة. لا يقرأ FinancialAdvisor رسائلك النصية أو سجل Apple Pay.",
-  "URL example: com.wacns.financialadvisor://capture?amount=4.250&currency=BHD&name=Coffee":
-    "مثال على الرابط: \u2066com.wacns.financialadvisor://capture?amount=4.250&currency=BHD&name=Coffee\u2069",
   "Android also supports this URL and the existing home-screen quick-entry and template widgets. A newer native build is required for microphone capture and iOS Shortcuts.":
     "يدعم Android أيضاً هذا الرابط وأدوات الإدخال السريع والقوالب على الشاشة الرئيسية. يتطلب الالتقاط بالميكروفون واختصارات iOS إصداراً أحدث من التطبيق.",
   "ChatGPT sign-in and permission to use a subscription are separate. The subscription connection is awaiting OpenAI approval and setup. Your plan limits would apply; hosted credits and API keys are not used as a fallback.":
     "تسجيل الدخول عبر ChatGPT منفصل عن إذن استخدام الاشتراك. ربط الاشتراك في انتظار موافقة OpenAI والإعداد. ستنطبق حدود خطتك؛ ولا يُستخدم الرصيد المدفوع مسبقاً أو مفاتيح API كبديل.",
-  "About ChatGPT plan usage ↗": "عن استخدام خطة ChatGPT ↖",
   "Hosted AI is awaiting pricing and service setup. No credit price has been chosen and purchases are disabled.":
     "خدمة الذكاء الاصطناعي في انتظار التسعير والإعداد. لم يُحدد سعر للرصيد بعد، والشراء معطل.",
   "Hosted credits pay for FinancialAdvisor's API service. They are separate from your financial accounts, ChatGPT subscription and provider API balance. Credit purchases are not available yet.":
@@ -696,7 +845,6 @@ const ar: Record<string, string> = {
     "يحاسبك المزود على حساب API بأسعاره. لا يغطي اشتراك ChatGPT الطلبات العادية بمفتاح API. لا يُخصم شيء من رصيد FinancialAdvisor.",
   "The key is held only in this screen's memory, sent over HTTPS to the assistant function and your selected provider, and cleared when you leave or change funding options. It is not saved in browser storage, financial records or backups.":
     "يبقى المفتاح في ذاكرة هذه الشاشة فقط، ويُرسل عبر HTTPS إلى خدمة المساعد والمزود المحدد، ويُمسح عند المغادرة أو تغيير خيار الدفع. لا يُحفظ في المتصفح أو السجلات المالية أو النسخ الاحتياطية.",
-  "Check provider pricing ↗": "مراجعة أسعار المزود ↖",
   "Clear API key": "مسح مفتاح API",
   "Accept AI usage charges": "قبول رسوم استخدام الذكاء الاصطناعي",
   "Do not accept charges": "عدم قبول الرسوم",
@@ -705,22 +853,28 @@ const ar: Record<string, string> = {
   // Shared accounts
   "Share an account, keep your personal finances private":
     "شارك حساباً واحتفظ بخصوصية أموالك الشخصية",
-  "Create a household, trip or team ledger with owner, editor and viewer access. Invitations are one-use codes; only the account you create is shared. Sign in to create or join a real shared account. Demo mode never contacts the collaboration service.":
-    "أنشئ سجلاً مشتركاً للمنزل أو رحلة أو فريق بصلاحيات المالك والمحرر والمشاهد. الدعوات رموز تُستخدم مرة واحدة، ولا يُشارك إلا الحساب الذي تنشئه. سجل الدخول لإنشاء حساب مشترك حقيقي أو الانضمام إليه. لا يتصل الوضع التجريبي بخدمة المشاركة أبداً.",
   "Leave demo to sign in": "مغادرة التجربة لتسجيل الدخول",
-  "Shared ledgers sync separately from your personal workspace. Viewers can read; editors can record and edit; only the owner manages access. Refreshes and live account events keep this view current.":
-    "تتم مزامنة السجلات المشتركة بشكل منفصل عن مساحة عملك الشخصية. المشاهد يقرأ، والمحرر يسجل ويعدل، والمالك وحده يدير الصلاحيات. يبقى هذا العرض محدثاً تلقائياً.",
+  Members: "الأعضاء",
+  You: "أنت",
+  "No shared accounts yet": "لا توجد حسابات مشتركة بعد",
+  "Keep a household, trip or team account together with others. Your personal records stay private.":
+    "أدر مع غيرك حساب البيت أو الرحلة أو الفريق. تبقى سجلاتك الشخصية خاصة بك.",
+  "Keep a household, trip or team account together with others. Sign in to create one, or join with a code.":
+    "أدر مع غيرك حساب البيت أو الرحلة أو الفريق. سجل الدخول لإنشاء حساب أو الانضمام برمز.",
+  "Someone sent you an invitation": "وصلتك دعوة من شخص",
+  "Could not load your shared accounts": "تعذر تحميل حساباتك المشتركة",
+  "Could not refresh. What you see may be out of date.": "تعذر التحديث. قد لا يكون ما تراه حديثاً.",
+  "Loading shared accounts…": "جارٍ تحميل الحسابات المشتركة…",
+  "Show all activity": "عرض كل النشاط",
+  "Show less activity": "عرض نشاط أقل",
+  "Check your connection and try again.": "تحقق من اتصالك وحاول مرة أخرى.",
   "New shared account": "حساب مشترك جديد",
   "Join with a code": "الانضمام برمز",
   "Refresh shared accounts": "تحديث الحسابات المشتركة",
   "Shared account": "الحساب المشترك",
-  "Select an account": "اختر حساباً",
   owner: "مالك",
   editor: "محرر",
   viewer: "مشاهد",
-  " · Archived": " · مؤرشف",
-  "No shared accounts yet. Create a new ledger or accept an invitation code.":
-    "لا توجد حسابات مشتركة بعد. أنشئ سجلاً جديداً أو استخدم رمز دعوة.",
   "Add shared transaction": "إضافة حركة مشتركة",
   "Export shared transactions": "تصدير الحركات المشتركة",
   "Invite member": "دعوة عضو",
@@ -737,20 +891,18 @@ const ar: Record<string, string> = {
   "Delete shared transaction": "حذف حركة مشتركة",
   "No shared transactions yet.": "لا توجد حركات مشتركة بعد.",
   "Show more shared transactions": "عرض المزيد من الحركات المشتركة",
-  "Members & access": "الأعضاء والصلاحيات",
-  " · You": " · أنت",
   "Change access": "تغيير الصلاحية",
   "Remove member": "إزالة العضو",
   Invitations: "الدعوات",
   Used: "مستخدمة",
   Available: "متاحة",
   "Revoke invitation": "إلغاء الدعوة",
-  "Recent shared activity": "أحدث النشاط المشترك",
   "Former member": "عضو سابق",
   "account created": "أنشأ الحساب",
   "account renamed": "أعاد تسمية الحساب",
   "archive changed": "غيّر حالة الأرشفة",
   "member joined": "انضم إلى الحساب",
+  invite: "أنشأ دعوة",
   "invitation revoked": "ألغى دعوة",
   "set role": "غيّر صلاحية عضو",
   "remove member": "أزال عضواً",
@@ -779,7 +931,7 @@ const ar: Record<string, string> = {
   "Shared transaction date": "تاريخ الحركة المشتركة",
   "Shared category": "تصنيف الحركة المشتركة",
   "Shared payee / payer (optional)": "المستفيد أو الدافع (اختياري)",
-  "Shared labels (comma separated)": "وسوم الحركة المشتركة (مفصولة بفواصل)",
+  "Shared tags (separated by commas)": "وسوم الحركة المشتركة (مفصولة بفواصل)",
   "Shared note (optional)": "ملاحظة مشتركة (اختياري)",
   "Only this shared account is updated. Other members with access will see this transaction.":
     "يُحدّث هذا الحساب المشترك فقط. سيرى الأعضاء الآخرون هذه الحركة.",
@@ -793,12 +945,10 @@ const ar: Record<string, string> = {
   "Shared account updated.": "تم تحديث الحساب المشترك.",
   // Entry forms
   "Edit project": "تعديل المشروع",
-  "A plan for your next chapter": "خطة لخطوتك القادمة",
   "Project budget (BHD)": "ميزانية المشروع (د.ب.)",
   "Target date (optional)": "الموعد المستهدف (اختياري)",
   "Record a transfer you have already made. This updates both account balances and stays out of income, spending and budgets. FinancialAdvisor does not move real money.":
     "سجل تحويلاً أجريته بالفعل. يحدّث هذا رصيدي الحسابين ولا يدخل في الدخل أو الإنفاق أو الميزانيات. لا ينقل FinancialAdvisor أموالاً حقيقية.",
-  "Give your money a home": "أضف مكاناً لأموالك",
   "APR (%) (optional)": "معدل الفائدة السنوي (٪) (اختياري)",
   "APR (%)": "معدل الفائدة السنوي (٪)",
   "Credit limit (optional)": "حد الائتمان (اختياري)",
@@ -807,10 +957,9 @@ const ar: Record<string, string> = {
   "Investment cost basis": "تكلفة الاستثمار",
   "Balances are tracked manually in the selected account currency. Never enter bank credentials.":
     "تُتابع الأرصدة يدوياً بعملة الحساب المحددة. لا تدخل بيانات الدخول إلى البنك أبداً.",
-  "Make a little plan": "ضع خطة بسيطة",
-  "Monthly spending limit (BHD)": "حد الإنفاق الشهري (د.ب.)",
-  "Budgets repeat each month. Saving an existing category updates its limit.":
-    "تتكرر الميزانيات كل شهر. حفظ تصنيف له ميزانية يحدّث حدها.",
+  "Spending limit (BHD)": "حد الإنفاق (د.ب.)",
+  "A budget starts again each month, or each year. Saving a category that has a budget changes its limit.":
+    "تبدأ الميزانية من جديد كل شهر أو كل سنة. حفظ تصنيف له ميزانية يغيّر حدها.",
   "Target amount (BHD)": "المبلغ المستهدف (د.ب.)",
   "Already saved (BHD)": "المدخر حتى الآن (د.ب.)",
   "Total saved so far (BHD)": "إجمالي المدخر حتى الآن (د.ب.)",
@@ -818,29 +967,20 @@ const ar: Record<string, string> = {
   "Actual amount (BHD)": "المبلغ الفعلي (د.ب.)",
   "Total payment (BHD)": "إجمالي الدفعة (د.ب.)",
   "Principal portion (BHD)": "الجزء المسدد من الأصل (د.ب.)",
-  "Keep your repayments in view": "تابع أقساط سدادك",
   "Lender (optional)": "المقرض (اختياري)",
   "Outstanding principal (BHD)": "المتبقي من الأصل (د.ب.)",
   "Planned monthly payment (BHD)": "الدفعة الشهرية المخططة (د.ب.)",
   "Tracking a debt does not change an account balance. Record repayments to update both your account and outstanding principal.":
     "لا تغير متابعة الدين رصيد أي حساب. سجل السداد لتحديث حسابك والمتبقي من الأصل معاً.",
-  "This reverses the expense from the account balance and reopens the linked installment or subscription payment.":
-    "يعكس هذا أثر المصروف على رصيد الحساب ويعيد فتح دفعة القسط أو الاشتراك المرتبطة.",
-  "This reverses the transaction from account balances. Bill and salary schedule due dates remain unchanged.":
-    "يعكس هذا أثر الحركة على أرصدة الحسابات. تبقى مواعيد جداول الفواتير والرواتب كما هي.",
   "Renaming updates linked transactions, plans, templates and budget rules. Only unused categories can be deleted.":
     "تحدّث إعادة التسمية الحركات والخطط والقوالب وقواعد الميزانية المرتبطة. يمكن حذف التصنيفات غير المستخدمة فقط.",
-  "Copy budget to another cycle": "نسخ الميزانية إلى دورة أخرى",
   "Destination cycle month": "شهر الدورة الجديدة",
   "Change in value (negative for reduction)":
     "التغيير في القيمة (سالب للتخفيض)",
   "Payment kind": "نوع الدفعة",
-  "Record project payment": "تسجيل دفعة مشروع",
   "Amount in payment account currency": "المبلغ بعملة حساب الدفع",
   "Account color": "لون الحساب",
   "Account icon": "رمز الحساب",
-  "Category color": "لون التصنيف",
-  "Category icon": "رمز التصنيف",
   "Include in total balance": "احتسابه في الرصيد الإجمالي",
   "Reward points per currency unit (optional)":
     "نقاط المكافأة لكل وحدة عملة (اختياري)",
@@ -880,8 +1020,7 @@ const ar: Record<string, string> = {
   "Total purchase amount": "إجمالي مبلغ الشراء",
   "Number of installments": "عدد الأقساط",
   "First due date": "تاريخ أول استحقاق",
-  "Payment frequency": "تكرار الدفع",
-  "Repeat every (frequency units)": "التكرار كل (عدد مرات وحدة التكرار)",
+  "Repeat every (3 = every third time)": "التكرار كل (3 = كل ثالث مرة)",
   "Trial end date (optional)": "تاريخ انتهاء الفترة التجريبية (اختياري)",
   "Provider website (HTTPS, optional)": "موقع المزود (HTTPS، اختياري)",
   "Plan note (optional)": "ملاحظة عن الخطة (اختياري)",
@@ -895,7 +1034,6 @@ const ar: Record<string, string> = {
   "Actual cash amount": "المبلغ المدفوع فعلياً",
   "Payment note (optional)": "ملاحظة عن الدفعة (اختياري)",
   // Settings, data and updates
-  "Entry and date preferences": "تفضيلات الإدخال والتاريخ",
   "Currency:": "العملة:",
   "Bahraini dinar (BHD)": "دينار بحريني (BHD)",
   "Amounts use three decimal places. Dates follow Asia/Bahrain, including when you travel.":
@@ -904,15 +1042,10 @@ const ar: Record<string, string> = {
     "افتح تطبيق الهاتف المثبت وسجل الدخول لتفعيل تذكيرات الدفع.",
   "Sign in to the mobile app to enable notifications. Demo mode never registers your device.":
     "سجل الدخول في تطبيق الهاتف لتفعيل الإشعارات. لا يسجل الوضع التجريبي جهازك أبداً.",
-  "Payment reminders are enabled.": "تذكيرات الدفع مفعلة.",
-  "Choose whether to receive payment reminders.":
-    "اختر ما إذا كنت تريد استلام تذكيرات الدفع.",
   "Notifications contain general reminders without account names, balances, or amounts.":
     "تحتوي الإشعارات على تذكيرات عامة دون أسماء حسابات أو أرصدة أو مبالغ.",
   "Demo changes are saved on this device.":
     "تُحفظ تغييرات التجربة على هذا الجهاز.",
-  "Your signed-in workspace is stored privately in Supabase and shared across your devices.":
-    "تُحفظ مساحة عملك بشكل خاص في Supabase وتتوفر على كل أجهزتك.",
   "Test notification sent.": "تم إرسال الإشعار التجريبي.",
   "A FinancialAdvisor notification arrived.": "وصل إشعار من FinancialAdvisor.",
   accounts: "الحسابات",
@@ -944,20 +1077,8 @@ const ar: Record<string, string> = {
   "You have the latest compatible update.": "لديك أحدث تحديث متوافق.",
   "Update downloaded. Save your work before restarting.":
     "تم تنزيل التحديث. احفظ عملك قبل إعادة التشغيل.",
-  "Automatic updates need a configured download feed. Install newer versions from GitHub Releases.":
-    "التحديثات التلقائية غير معدة في هذا الإصدار. ثبت الإصدارات الأحدث من GitHub Releases.",
-  "Install a newer DEB with your package manager, or use AppImage for automatic updates.":
-    "ثبت ملف DEB أحدث عبر مدير الحزم، أو استخدم AppImage للتحديثات التلقائية.",
-  "Automatic macOS updates require a signed app. Install newer versions from Releases.":
-    "تتطلب التحديثات التلقائية على macOS تطبيقاً موقعاً. ثبت الإصدارات الأحدث من GitHub Releases.",
-  "You have the latest version.": "لديك أحدث إصدار.",
-  "Downloading an update. You can keep working.":
-    "جارٍ تنزيل تحديث. يمكنك متابعة العمل.",
-  "Could not download the update. Try again later.":
-    "تعذر تنزيل التحديث. حاول مرة أخرى لاحقاً.",
-  "Updates download automatically. Restart when you are ready to install.":
-    "تُنزّل التحديثات تلقائياً. أعد التشغيل عندما تكون جاهزاً للتثبيت.",
-  "Saved. A little step forward.": "تم الحفظ. خطوة صغيرة إلى الأمام.",
+  "Saved.": "تم الحفظ.",
+  "Deleted.": "تم الحذف.",
   "Plan updated. Your transaction history is preserved.":
     "تم تحديث الخطة. سجل حركاتك محفوظ.",
   "Workspace restored. Check your balances.":
@@ -1007,12 +1128,15 @@ const ar: Record<string, string> = {
   "Tag must contain 1–40 characters.": "أدخل وسماً لا يزيد طوله على 40 حرفاً.",
   "Enter the name without / separators.": "أدخل الاسم دون علامة /.",
   "Enter the name without commas.": "أدخل الاسم دون فواصل.",
+  "Enter an amount other than zero.": "أدخل مبلغاً غير الصفر.",
+  "This loan is already repaid. Pause or delete its schedule.":
+    "تم سداد هذا القرض بالكامل. أوقف جدولته مؤقتاً أو احذفها.",
   "Enter a display name": "أدخل الاسم الذي يظهر للأعضاء",
   "Enter exactly four digits or leave the last four digits blank.":
     "أدخل أربعة أرقام بالضبط أو اترك آخر أربعة أرقام فارغة.",
   "Last four digits must contain four digits.":
     "يجب أن تتكون آخر أربعة أرقام من أربعة أرقام.",
-  "Use up to five labels of 40 characters each.":
+  "Use up to five tags of 40 characters each.":
     "استخدم حتى خمسة وسوم، لا يزيد كل منها على 40 حرفاً.",
   "Time must be HH:mm or HH:mm:ss.":
     "يجب أن يكون الوقت بصيغة HH:mm أو HH:mm:ss.",
@@ -1212,8 +1336,15 @@ const ar: Record<string, string> = {
   "Unlink or remove child records before deleting this item.":
     "ألغ ربط السجلات التابعة أو احذفها قبل حذف هذا العنصر.",
   // Messages about backups and imports
-  "Backup must be smaller than 16 MB.":
-    "يجب أن يكون حجم النسخة الاحتياطية أقل من 16 ميغابايت.",
+  "Backup must be smaller than 64 MB.":
+    "يجب أن يكون حجم النسخة الاحتياطية أقل من 64 ميغابايت.",
+  "This backup would be larger than 64 MB and could not be restored. Remove some receipts or documents first.":
+    "ستكون هذه النسخة الاحتياطية أكبر من 64 ميغابايت ولن يمكن استعادتها. احذف بعض الإيصالات أو المستندات أولاً.",
+  "This amount is too large.": "هذا المبلغ كبير جداً.",
+  "Enter a name.": "أدخل اسماً.",
+  "Enter a description.": "أدخل وصفاً.",
+  "Enter a category.": "أدخل تصنيفاً.",
+  "Enter a tag.": "أدخل وسماً.",
   "Unsupported backup format.": "صيغة النسخة الاحتياطية غير مدعومة.",
   "Unsupported backup version.": "إصدار النسخة الاحتياطية غير مدعوم.",
   "Unsupported reference backup version.":
@@ -1260,15 +1391,15 @@ const ar: Record<string, string> = {
     "يجب أن يكون حجم ملف CSV أقل من 16 ميغابايت.",
   "CSV contains an unclosed quoted field.":
     "يحتوي ملف CSV على حقل بين علامتي اقتباس غير مغلق.",
-  "CSV requires date,type,amount columns; category,name/note,time are optional.":
-    "يتطلب ملف CSV الأعمدة \u2066date,type,amount\u2069؛ والأعمدة \u2066category,name/note,time\u2069 اختيارية.",
+  "The first row must name the columns date, type and amount. Category, name, note and time are optional.":
+    "يجب أن يسمّي الصف الأول الأعمدة \u2066date\u2069 و\u2066type\u2069 و\u2066amount\u2069. الأعمدة \u2066category\u2069 و\u2066name\u2069 و\u2066note\u2069 و\u2066time\u2069 اختيارية.",
   "Import between 1 and 5,000 rows.": "استورد من صف واحد إلى 5,000 صف.",
-  "A CSV row has the wrong number of columns.":
-    "يحتوي أحد صفوف ملف CSV على عدد أعمدة غير صحيح.",
-  "CSV currency must match the destination account. Choose a matching account or convert the amounts explicitly.":
-    "يجب أن تطابق عملة ملف CSV عملة الحساب المستلم. اختر حساباً مطابقاً أو حوّل المبالغ بنفسك.",
-  "CSV imports support income and expenses only.":
-    "يدعم استيراد CSV الدخل والمصروفات فقط.",
+  "It does not have as many columns as the first row.":
+    "عدد أعمدته لا يساوي عدد أعمدة الصف الأول.",
+  "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.":
+    "عملته تختلف عن عملة الحساب. اختر حساباً بهذه العملة أو حوّل المبالغ أولاً.",
+  "Its type must be expense or income.":
+    "يجب أن يكون نوعه \u2066expense\u2069 أو \u2066income\u2069.",
   // Messages about rates, capture and the assistant
   "The exchange provider returned an invalid quote.":
     "أرسل مزود أسعار الصرف سعراً غير صالح.",
@@ -1339,7 +1470,6 @@ const ar: Record<string, string> = {
   "Start sign-in again from this device.":
     "ابدأ تسجيل الدخول مرة أخرى من هذا الجهاز.",
   "Sign-in requires a secure connection.": "يتطلب تسجيل الدخول اتصالاً آمناً.",
-  "Please wait for the current save.": "يرجى انتظار انتهاء الحفظ الحالي.",
   "Sign in before saving.": "سجل الدخول قبل الحفظ.",
   "Open the installed mobile app to enable notifications.":
     "افتح تطبيق الهاتف المثبت لتفعيل الإشعارات.",
@@ -1406,6 +1536,8 @@ const ar: Record<string, string> = {
   "Sign-in could not be completed. Please try again.":
     "تعذر إكمال تسجيل الدخول. حاول مرة أخرى.",
   "Add an account before recording payments.": "أضف حساباً قبل تسجيل الدفعات.",
+  "Add another account in the loan's currency to pay it from.":
+    "أضف حساباً آخر بعملة القرض للسداد منه.",
   "Add at least two accounts before recording a transfer.":
     "أضف حسابين على الأقل قبل تسجيل تحويل.",
   "Location must be at most 200 characters.":
@@ -1447,21 +1579,37 @@ const ar: Record<string, string> = {
     "راجع السعر الحالي واقبل خصم الرصيد قبل الإرسال.",
   "The AI service could not complete this question. Hosted reservations are refunded when possible; check your credit balance before retrying. Your own provider may charge failed requests. No other funding option was used.":
     "تعذر على خدمة الذكاء الاصطناعي إكمال هذا السؤال. يُعاد الرصيد المحجوز عند الإمكان؛ راجع رصيدك قبل المحاولة مرة أخرى. قد يحاسبك مزودك على الطلبات الفاشلة. لم يُستخدم أي خيار دفع آخر.",
-  "Backup & restore": "النسخ الاحتياطي والاستعادة",
   "Export full backup": "تصدير نسخة احتياطية كاملة",
-  "Choose JSON or CSV file": "اختيار ملف JSON أو CSV",
   "Review backup before replacing records": "مراجعة النسخة قبل استبدال السجلات",
   "Replace workspace with this backup": "استبدال مساحة العمل بهذه النسخة",
   "Cancel restore": "إلغاء الاستعادة",
-  "Import income & expense CSV": "استيراد الدخل والمصروفات من CSV",
   "Import into account": "الاستيراد إلى الحساب",
+  "Back up": "النسخ الاحتياطي",
+  "The file is not locked. Keep it somewhere private.":
+    "الملف غير محمي بكلمة مرور. احفظه في مكان خاص.",
+  "Your records, settings and attachments in one file. Export it now and then, and before a big change.":
+    "سجلاتك وإعداداتك ومرفقاتك في ملف واحد. صدّره من حين إلى آخر وقبل أي تغيير كبير.",
+  Restore: "الاستعادة",
+  "Choose backup file": "اختيار ملف نسخة احتياطية",
+  "You see what changes before anything is replaced.": "ترى ما سيتغير قبل استبدال أي شيء.",
+  "Import CSV": "استيراد CSV",
+  "Choose CSV file": "اختيار ملف CSV",
+  "Paste the text instead": "لصق النص بدلاً من ذلك",
+  "Check and import": "التحقق والاستيراد",
+  "Add an account first. The records go into it.": "أضف حساباً أولاً لتُحفظ السجلات فيه.",
+  "There is no text in this file. Choose a CSV file.": "لا يوجد نص في هذا الملف. اختر ملف CSV.",
+  "The file needs the columns date, type and amount, and can have category, name, note and time. Write dates as YYYY-MM-DD. Rows you already have are skipped, and nothing is saved until every row is checked.":
+    "يحتاج الملف إلى الأعمدة date,type,amount، ويمكن أن يضم category,name,note,time. اكتب التواريخ بصيغة YYYY-MM-DD. تُتجاوز الصفوف الموجودة لديك، ولا يُحفظ شيء قبل التحقق من كل صف.",
+  Schedules: "الجداول",
+  "Every record you have now is also in this backup.":
+    "كل سجل لديك الآن موجود أيضاً في هذه النسخة.",
+  "How many you have now, and how many after restoring:": "عدد ما لديك الآن وعدده بعد الاستعادة:",
+  "Changes made since the backup are lost too. Export a backup first if you may want them.":
+    "تضيع أيضاً التغييرات التي أُجريت بعد هذه النسخة. صدّر نسخة احتياطية أولاً إن كنت قد تحتاج إليها.",
   "CSV data": "بيانات CSV",
-  "Validate and import CSV": "التحقق والاستيراد",
-  "Flexible reports & drill-down": "تقارير مرنة وتفصيلية",
   "Report period": "فترة التقرير",
   "Report direction": "اتجاه التقرير",
   "Group by": "التجميع حسب",
-  "Flexible report account": "حساب التقرير المرن",
   month: "شهر",
   quarter: "ربع سنة",
   year: "سنة",
@@ -1474,22 +1622,20 @@ const ar: Record<string, string> = {
   "From date": "من تاريخ",
   "To date": "إلى تاريخ",
   "Report account": "حساب التقرير",
-  "Quick entry & Android widgets": "الإدخال السريع وأدوات أندرويد",
-  "Quick expense": "مصروف سريع",
-  "Quick income": "دخل سريع",
-  "Enable Android widget": "تفعيل أداة أندرويد",
-  "Disable widgets": "تعطيل الأدوات",
   Notifications: "الإشعارات",
   "Enable notifications": "تفعيل الإشعارات",
-  "Disable notifications": "تعطيل الإشعارات",
   "Send test notification": "إرسال إشعار تجريبي",
   "Mobile app feature": "ميزة تطبيق الهاتف",
-  "Download backup": "تنزيل نسخة احتياطية",
   "Reset demo data": "إعادة بيانات التجربة",
   "Personal account": "الحساب الشخصي",
   "Demo workspace": "مساحة تجريبية",
   "Leave demo": "مغادرة التجربة",
   "Sign out": "تسجيل الخروج",
+  "Signing out…": "جارٍ تسجيل الخروج…",
+  "URL example: com.wacns.financialadvisor://capture?amount=4.250&currency=BHD&name=Coffee":
+    "مثال على الرابط: \u2066com.wacns.financialadvisor://capture?amount=4.250&currency=BHD&name=Coffee\u2069",
+  "Category color": "لون التصنيف",
+  "Category icon": "رمز التصنيف",
   "Selected month": "الشهر المحدد",
   "TOTAL BALANCE": "الرصيد الإجمالي",
   "MONEY IN": "الدخل",
@@ -1500,71 +1646,154 @@ const ar: Record<string, string> = {
   "View all": "عرض الكل",
   "View plans": "عرض الخطط",
   "Coming up": "قريباً",
-  "Where your money went": "أين أنفقت أموالك",
-  "Your largest spending descriptions": "أكبر بنود الإنفاق",
   INCOME: "الدخل",
   SPENDING: "الإنفاق",
   "NET THIS MONTH": "صافي الشهر",
-  "A clearer picture.": "صورة أوضح.",
-  "A clearer picture, Fatima.": "صورة أوضح، فاطمة.",
-  "A home for your money.": "مكان لأموالك.",
-  "Every little money moment.": "كل حركة مالية.",
-  "A little intention goes a long way.": "التخطيط البسيط يصنع فرقاً.",
-  "Good things on your horizon.": "أهدافك في الأفق.",
-  "A rhythm for your money.": "إيقاع منظم لأموالك.",
-  "Your money, on the calendar.": "أموالك على التقويم.",
-  "One step closer to lighter days.": "خطوة نحو أعباء أقل.",
-  "A budget for your next chapter.": "ميزانية لخطوتك القادمة.",
-  "A little perspective.": "رؤية أوضح.",
-  "Make yourself at home.": "إعدادات تناسبك.",
+  "More actions": "إجراءات أخرى",
+  Demo: "تجريبي",
+  "More pages": "صفحات أخرى",
+  "Something went wrong. Nothing was saved.": "حدث خطأ ما. لم يُحفظ شيء.",
+  "Picked up where you left off.": "تابع من حيث توقفت.",
+  "Start over": "البدء من جديد",
+  "More details": "المزيد من التفاصيل",
+  "Start with an account": "ابدأ بحساب",
+  "Add your bank account, card or cash. Then every payment you record shows up here.":
+    "أضف حسابك البنكي أو بطاقتك أو نقدك، ثم تظهر هنا كل دفعة تسجلها.",
+  "Total balance": "الرصيد الإجمالي",
+  "Money in": "الداخل",
+  "Money out": "الخارج",
+  "Plan a bill or your salary, and see here what is due next.":
+    "أضف موعد فاتورة أو راتبك لترى هنا ما يستحق قريباً.",
+  "This month": "هذا الشهر",
+  "Left after spending": "المتبقي بعد الإنفاق",
+  "Left in budgets": "المتبقي في الميزانيات",
+  "All budgets are on track.": "جميع الميزانيات ضمن الحد.",
+  "Still to pay": "المتبقي للدفع",
+  "Bills due this month": "فواتير مستحقة هذا الشهر",
+  "Change limit": "تغيير الحد",
+  "View all transactions": "عرض كل الحركات",
+  "Nothing recorded this month yet.": "لا توجد حركات مسجلة هذا الشهر بعد.",
+  "View all accounts": "عرض كل الحسابات",
+  "Cash and bank": "النقد والبنك",
+  Cards: "البطاقات",
+  "Savings and investments": "الادخار والاستثمار",
+  Loans: "القروض",
+  "No accounts yet": "لا توجد حسابات بعد",
+  "Add your bank account, card or cash to start tracking your money.":
+    "أضف حسابك البنكي أو بطاقتك أو نقدك لتبدأ بمتابعة أموالك.",
+  Default: "الافتراضي",
+  "Not in total": "غير محسوب في الإجمالي",
+  "Credit used": "المستخدم من الحد",
+  "Credit left": "المتبقي من الحد",
+  "Term completed": "المنقضي من المدة",
+  "Loan repaid": "المسدد من القرض",
+  "Yearly interest rate": "نسبة الفائدة السنوية",
+  "Estimated yearly interest": "الفائدة السنوية المقدرة",
+  "Cost basis": "تكلفة الشراء",
+  Gain: "الربح",
+  Matures: "تاريخ الاستحقاق",
+  "Days left": "الأيام المتبقية",
+  "Estimated at maturity": "المقدر عند الاستحقاق",
+  "Original loan": "أصل القرض",
+  "Payments left (estimate)": "الدفعات المتبقية (تقدير)",
+  "Reward points": "نقاط المكافآت",
+  "Points per unit spent": "النقاط لكل وحدة إنفاق",
+  "Latest transactions": "أحدث الحركات",
+  "All dates": "كل التواريخ",
+  "More filters": "المزيد من عوامل التصفية",
+  "Try another word, or clear the filters.": "جرّب كلمة أخرى أو امسح عوامل التصفية.",
+  "This looks only at the month above. It may be in another one.":
+    "يشمل البحث الشهر المعروض أعلاه فقط. قد تكون الحركة في شهر آخر.",
+  "Record what you spend and earn, and your balances follow.":
+    "سجّل ما تنفقه وما تكسبه، وتتحدث أرصدتك تلقائياً.",
+  "Over the limit": "تجاوزت الحد",
+  "Near the limit": "قريبة من الحد",
+  "On track": "ضمن الحد",
+  "No budgets yet": "لا توجد ميزانيات بعد",
+  "Set a monthly limit for a category, such as food, and see what is left at a glance.":
+    "حدد مبلغاً شهرياً لفئة مثل الطعام، واعرف المتبقي بنظرة واحدة.",
+  "Over all budgets": "تجاوز كل الميزانيات",
+  Spent: "المصروف",
+  Budgeted: "المخصص",
+  "Over this budget": "تجاوز هذه الميزانية",
+  "Left in this budget": "المتبقي في هذه الميزانية",
+  Limit: "الحد",
+  Repeats: "التكرار",
+  "Per day until then": "في اليوم حتى ذلك الحين",
+  "No goals yet": "لا توجد أهداف بعد",
+  "Saved in total": "إجمالي المدخر",
+  Reached: "مكتملة",
+  "Still to save": "المتبقي للادخار",
+  "Save as template": "حفظ كقالب",
+  "Search pages": "البحث في الصفحات",
+  "No page has that name.": "لا توجد صفحة بهذا الاسم.",
+  Close: "إغلاق",
+  "Hold for more actions": "اضغط مطولاً لإجراءات أخرى",
+  "More for": "المزيد لـ",
+  "Bills and income": "الفواتير والدخل",
+  Plan: "التخطيط",
+  Money: "الأموال",
+  "Add quickly": "إضافة سريعة",
+  Organize: "التنظيم",
+  "Projects and belongings": "المشاريع والممتلكات",
+  App: "التطبيق",
+  "Plan a bill": "إضافة موعد فاتورة",
+  "Enter a number, such as 12.500.": "أدخل رقماً، مثل 12.500.",
+  "Choose a date": "اختر تاريخاً",
+  Clear: "مسح",
+  Done: "تم",
+  "Leave the description empty to use the category's name.":
+    "اترك الوصف فارغاً لاستخدام اسم التصنيف.",
+  "This could not be undone because the records have changed since.":
+    "تعذر التراجع لأن السجلات تغيرت منذ ذلك الحين.",
+  Filters: "عوامل التصفية",
+  "Payee or payer": "الجهة",
+  Tag: "الوسم",
+  "Check the year. It should have four digits, such as 2026.":
+    "تحقق من السنة. يجب أن تكون من أربعة أرقام، مثل 2026.",
+  "Skip to the page": "انتقل إلى الصفحة",
+  Undo: "تراجع",
+  "All your changes are saved.": "تم حفظ كل تغييراتك.",
+  "Your last changes are not saved:": "لم تُحفظ آخر تغييراتك:",
+  "Not on the server yet. Your changes are kept on this device and sent when there is a connection.":
+    "لم تصل إلى الخادم بعد. تغييراتك محفوظة على هذا الجهاز وستُرسل عند توفر الاتصال.",
+  "Not on the server yet. Keep the app open: your changes are sent when there is a connection.":
+    "لم تصل إلى الخادم بعد. أبقِ التطبيق مفتوحاً: ستُرسل تغييراتك عند توفر الاتصال.",
+  "The app closed before this was saved. Enter it again:":
+    "أُغلق التطبيق قبل حفظ ما يلي. أدخله مرة أخرى:",
+  "Your workspace changed on another device, so this was not saved:":
+    "تغيرت مساحة عملك على جهاز آخر، لذلك لم يُحفظ ما يلي:",
+  "Signing out now loses what is not saved yet:": "تسجيل الخروج الآن يفقدك ما لم يُحفظ بعد:",
+  "Not known yet whether this was saved. Wait for a connection before you enter it again:":
+    "لم يُعرف بعد إن كان ما يلي قد حُفظ. انتظر عودة الاتصال قبل إدخاله مرة أخرى:",
+  "Imported records": "السجلات المستوردة",
+  "Restored workspace": "مساحة العمل المستعادة",
+  "A change": "تغيير",
+  "Some changes are not saved yet. Close again to leave without them.":
+    "بعض التغييرات لم تُحفظ بعد. أغلق مرة أخرى للخروج من دونها.",
+  "You were signed out before your last changes were saved. Sign in again to save them.":
+    "سُجّل خروجك قبل حفظ آخر تغييراتك. سجّل الدخول مرة أخرى لحفظها.",
+  "Another account was opened before the last changes of the one before it were saved.":
+    "فُتح حساب آخر قبل حفظ آخر تغييرات الحساب السابق.",
+  "Restored.": "تمت الاستعادة.",
+  "Sign out anyway": "تسجيل الخروج على أي حال",
+  "Your saved workspace could not be found. Sign in again.":
+    "تعذر العثور على مساحة عملك المحفوظة. سجّل الدخول مرة أخرى.",
+  "Your session has ended. Sign in again.": "انتهت جلستك. سجّل الدخول مرة أخرى.",
+  Dismiss: "إغلاق",
+  "Not synced yet": "لم تتم المزامنة بعد",
+  Next: "التالي",
+  Previous: "السابق",
+  "Edit template": "تعديل القالب",
+  "Photo of the receipt": "صورة الإيصال",
 };
 Object.assign(ar, {
-  "Bahrain workspace": "مساحة عمل البحرين",
-  "My workspace": "مساحة عملي",
-  "● Demo mode": "● الوضع التجريبي",
-  "● Cloud workspace": "● مساحة سحابية",
-  "YOUR MONEY, WITH A LITTLE MORE CLARITY": "رؤية أوضح لأموالك",
-  "SMALL STEPS, FORWARD": "خطوات صغيرة إلى الأمام",
-  "YOUR FINANCIAL PULSE": "مؤشراتك المالية",
-  "A little perspective goes a long way.": "رؤية أوضح تساعدك في التخطيط.",
-  "TOTAL ACROSS YOUR ACCOUNTS": "إجمالي حساباتك",
-  "ON YOUR HORIZON": "نحو أهدافك",
-  "Your data, in your hands": "بياناتك بين يديك",
-  "At home in Bahrain": "إعدادات البحرين",
-  "Region: Bahrain": "المنطقة: البحرين",
   "Currency: ": "العملة: ",
-  "Small steps toward a financial life that feels more like you.":
-    "خطوات صغيرة نحو حياة مالية تناسبك.",
-  "A fresh perspective on where you are, and where you’re going.":
-    "رؤية جديدة لوضعك المالي وأهدافك القادمة.",
-  "Across all your accounts": "عبر جميع حساباتك",
   "Recorded this month": "المسجل في هذه الدورة",
-  "Income left after spending": "الدخل المتبقي بعد الإنفاق",
-  "A clear view of where your money lives.": "رؤية واضحة لأماكن أموالك.",
-  "Manually tracked account": "حساب يتم تتبعه يدوياً",
   "No transactions match this view.": "لا توجد حركات تطابق هذا العرض.",
   "No warranties match this view.": "لا توجد ضمانات تطابق هذا العرض.",
-  "Parent category totals include their subcategories. Renaming updates linked records.":
-    "تشمل إجماليات التصنيف الرئيسي تصنيفاته الفرعية. تعيد التسمية تحديث السجلات المرتبطة.",
   "Only unused categories without subcategories can be deleted.":
     "يمكن حذف التصنيفات غير المستخدمة التي لا تحتوي على تصنيفات فرعية فقط.",
-  "Category sub-budget": "ميزانية تصنيف فرعي",
-  "Save a transaction as a template from its actions. Reusing a template opens a draft for review and never posts automatically.":
-    "احفظ الحركة كقالب من إجراءاتها. يفتح استخدام القالب مسودة للمراجعة ولا يسجلها تلقائياً.",
-  "Create a salary-aligned cycle budget, then divide its categories and weekly allocations.":
-    "أنشئ ميزانية دورة تتوافق مع الراتب ثم وزعها على التصنيفات والأسابيع.",
-  "Projection follows recorded spending pace. Future transactions are excluded.":
-    "يتبع التوقع وتيرة الإنفاق المسجل ويستبعد الحركات المستقبلية.",
-  "Completed cycles contribute their remaining budget; overspending reduces the total. This is a tracker, not a transfer.":
-    "تضيف الدورات المكتملة رصيد ميزانياتها المتبقي ويخفض التجاوز الإجمالي. هذا تتبع للمدخرات ولا يحول أموالاً.",
-  "Add a recurring income schedule and mark it as salary.":
-    "أضف جدول دخل متكرر وحدده كراتب.",
-  "Printed English receipt recognition runs on your device. Check the total, merchant, date, currency and account before saving. Scanning never posts a transaction.":
-    "تتم قراءة الإيصالات الإنجليزية المطبوعة على جهازك. راجع الإجمالي والمتجر والتاريخ والعملة والحساب قبل الحفظ. المسح لا يسجل حركة تلقائياً.",
-  "Backups contain private financial data and attachments in plain JSON. Keep them private. Restoring replaces this workspace only after you review and confirm.":
-    "تتضمن النسخ الاحتياطية بياناتك المالية ومرفقاتك في ملف JSON غير مشفر. احتفظ بها بشكل خاص. تستبدل الاستعادة مساحة العمل بعد المراجعة والتأكيد فقط.",
-  "Required columns: date,type,amount. Optional: category,name,note,time. Date format YYYY-MM-DD. Exact duplicates are skipped. All rows are checked before anything is saved.":
-    "الأعمدة المطلوبة: date,type,amount. الاختيارية: category,name,note,time. صيغة التاريخ YYYY-MM-DD. يتم تخطي النسخ المطابقة والتحقق من جميع الصفوف قبل الحفظ.",
   "Account currencies and historical amounts stay unchanged. Reports use your saved manual exchange rates.":
     "تبقى عملات الحسابات والمبالغ التاريخية كما هي. تستخدم التقارير أسعار الصرف اليدوية المحفوظة.",
   "Illustrative defaults are not live quotes. Enter your own rates; changing rates changes converted reports, never account balances.":
@@ -1573,12 +1802,8 @@ Object.assign(ar, {
     "ينشئ تعديل الرصيد حركة تسوية ظاهرة. لا يمكن تغيير العملة بعد وجود حركات.",
   "The difference is recorded once as an adjustment. A negative value represents debt.":
     "يسجل الفرق مرة واحدة كتسوية. القيمة السالبة تمثل ديناً.",
-  "Balances are reversed and recalculated atomically. For transfers, enter the actual destination amount.":
-    "يتم عكس الأرصدة وإعادة حسابها معاً. أدخل المبلغ المستلم الفعلي للتحويلات.",
-  "This reverses the transaction from account balances. Schedule due dates remain unchanged.":
-    "يعكس هذا أثر الحركة على أرصدة الحسابات. تبقى مواعيد الجداول كما هي.",
-  "Delete this record? Linked records may prevent deletion. This action is saved only when you press Delete.":
-    "هل تريد حذف هذا السجل؟ قد تمنع السجلات المرتبطة حذفه. ينفذ الحذف عند الضغط على حذف فقط.",
+  "Your balances are updated to match. For a transfer between currencies, enter the amount that arrived.":
+    "تُحدَّث أرصدتك تلقائياً. وللتحويل بين عملتين أدخل المبلغ الذي وصل.",
   "This labels recorded income without creating another transaction or changing balances.":
     "يعين هذا الدخل المسجل لشهر راتب دون إنشاء حركة جديدة أو تعديل الأرصدة.",
   "Schedules are reminders. Record each payment after it happens; future payments do not change your balance.":
@@ -1598,16 +1823,13 @@ Object.assign(ar, {
     "ملفات PDF والنصوص وصور الإيصالات حتى 1 ميغابايت. تتضمن النسخة الاحتياطية الخاصة مستنداتك.",
   "Linking or unlinking an existing payment changes project totals only. Account balances are unchanged.":
     "يغير ربط الدفعة أو إلغاء ربطها إجماليات المشروع فقط دون أرصدة الحسابات.",
-  "Reminder preferences": "تفضيلات التذكير",
-  "Reminder hour in Bahrain (0–23)": "ساعة التذكير بتوقيت البحرين (0–23)",
-  "Reminder frequency": "تكرار التذكير",
-  "Payment reminders": "تذكيرات الدفع",
-  "Salary reminders": "تذكيرات الراتب",
-  "Educational check-ins": "تذكيرات تعليمية",
-  "Choose what reminders to receive. Delivery also requires notification permission on your installed mobile app.":
-    "اختر التذكيرات التي تريدها. يتطلب التوصيل إذن الإشعارات في تطبيق الهاتف المثبت.",
+  Reminders: "التذكيرات",
+  "How often": "التكرار",
+  "Time in Bahrain": "الوقت في البحرين",
+  "Payments due": "الدفعات المستحقة",
+  "Salary due": "الراتب المستحق",
+  "Money tips": "نصائح مالية",
   "Schedule installment": "جدولة قسط",
-  "Schedule loan installment": "جدولة قسط قرض",
   "Principal transfer amount": "مبلغ أصل القسط",
   "Interest and fees (separate expense)": "الفوائد والرسوم (مصروف مستقل)",
   "Tenure in months (optional)": "المدة بالأشهر (اختياري)",
@@ -1615,8 +1837,6 @@ Object.assign(ar, {
   "Monthly loan installment (optional)": "قسط القرض الشهري (اختياري)",
   "Recording pays principal into the loan account and records interest as a separate expense. No real money is sent.":
     "يسجل الأصل كتحويل إلى حساب القرض والفائدة كمصروف مستقل. لا ترسل أموال حقيقية.",
-  "Widgets show quick-entry buttons and up to four saved template names. Balances and amounts stay inside the app. Widget actions open a draft after verifying your account.":
-    "تعرض الأدوات أزرار الإدخال السريع وأسماء أربعة قوالب كحد أقصى. تبقى الأرصدة والمبالغ داخل التطبيق. تفتح الأداة مسودة بعد التحقق من حسابك.",
 });
 export function translate(value: string, language?: string): string;
 export function translate<T>(value: T, language?: string): T | string;
@@ -1628,12 +1848,8 @@ export function translate(value: unknown, language = "en"): unknown {
   const amount = value.match(/^(.+) \(([A-Z]{3})\)$/),
     dinars = amount && ar[`${amount[1]} (BHD)`];
   if (dinars) return dinars.replace("د.ب.", String(amount[2]));
-  const payment = value.match(/^Occurrence (\d+), due (\S+)\. Mark paid only updates/);
-  if (payment)
-    return say(
-      "Occurrence {number}, due {date}. Mark paid only updates this tracker, without changing balances or creating an expense. Use it for payments already recorded elsewhere.",
-      { number: Number(payment[1]), date: String(payment[2]) },
-    );
+  const row = value.match(/^Row (\d+): (.+)$/s);
+  if (row) return `الصف ${row[1]}: ${translate(String(row[2]), language)}`;
   if (value.startsWith("My workspace / "))
     return `مساحة عملي / ${translate(value.slice(15), language)}`;
   const week = value.match(/^Week (\d+) allocation \(optional\)$/);
@@ -1655,6 +1871,8 @@ export type AppearancePreferences = {
 export type Appearance = {
   colors: Colors;
   language: string;
+  /** light, dark, or system to follow the device. */
+  theme: string;
   motion: boolean;
   t: Translate;
   setPreferences: Dispatch<SetStateAction<AppearancePreferences>>;
@@ -1662,6 +1880,7 @@ export type Appearance = {
 const Context = createContext<Appearance>({
   colors: lightColors,
   language: "en",
+  theme: "system",
   motion: true,
   t: <T,>(value: T) => value,
   setPreferences: () => {},
@@ -1671,13 +1890,15 @@ export function useAppearance(): Appearance {
 }
 export function AppearanceProvider({
   language = "en",
+  theme,
   children,
 }: {
-  /** The language until a workspace sets its own. */
+  /** The language and the theme until a workspace sets its own. */
   language?: string;
+  theme?: string;
   children?: ReactNode;
 }) {
-  const [preferences, setPreferences] = useState<AppearancePreferences>({ language }),
+  const [preferences, setPreferences] = useState<AppearancePreferences>({ language, theme }),
     system = useColorScheme();
   const dark =
     preferences.theme === "dark" ||
@@ -1686,11 +1907,12 @@ export function AppearanceProvider({
     (): Appearance => ({
       colors: dark ? darkColors : lightColors,
       language: preferences.language || "en",
+      theme: preferences.theme || "system",
       motion: preferences.motion !== false,
       t: <T,>(value: T) => translate(value, preferences.language),
       setPreferences,
     }),
-    [dark, preferences.language, preferences.motion],
+    [dark, preferences.language, preferences.theme, preferences.motion],
   );
   useEffect(() => {
     if (typeof document === "undefined") return;

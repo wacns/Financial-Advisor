@@ -1,6 +1,7 @@
 import { finishAuthRedirect, startGoogleSignIn, startChatGPTSignIn, NATIVE_AUTH_REDIRECT } from "../auth.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { say } from "../sentences.ts";
+import { forgetSession as forgetSessionIn, sessionKey } from "./held-session.ts";
 import type { Messaging, Preferences } from "../notifications.ts";
 import type { Runtime, Satisfies } from "./contracts.ts";
 import type * as Self from "./runtime.web.ts";
@@ -24,6 +25,15 @@ export const preferences: Preferences = {
     localStorage.removeItem(key);
   },
 };
+// localStorage is not encrypted, in the desktop app either, so unsaved changes stay in memory and
+// guardClose asks before they are lost.
+export const unsavedStore: Runtime["unsavedStore"] = null;
+// Nor is a copy of the workspace kept, so a browser and the desktop app open it from the server.
+export const copyStore: Runtime["copyStore"] = null;
+export const heldUser: Runtime["heldUser"] = async () => null;
+export const forgetSession: Runtime["forgetSession"] = async () => {
+  if (clientConfig.url) await forgetSessionIn(localStorage, sessionKey(clientConfig.url));
+};
 export function currentRoute(): string {
   return location.hash.replace(/^#\/?/, "") || "login";
 }
@@ -34,9 +44,31 @@ export function subscribeRoutes(callback: () => void): () => void {
   window.addEventListener("hashchange", callback);
   return () => window.removeEventListener("hashchange", callback);
 }
-// The page is always active on the web; the callback is never called.
-export function subscribeActive(_callback: (active: boolean) => void): () => void {
-  return () => {};
+// Told only when it changes: a page that opens is in front.
+export function subscribeActive(callback: (active: boolean) => void): () => void {
+  const tell = () => callback(document.visibilityState === "visible");
+  document.addEventListener("visibilitychange", tell);
+  return () => document.removeEventListener("visibilitychange", tell);
+}
+export function subscribeOnline(callback: () => void): () => void {
+  window.addEventListener("online", callback);
+  return () => window.removeEventListener("online", callback);
+}
+/** How long a second attempt to close the desktop app counts as an answer. */
+const closeAgain = 15_000;
+export function guardClose(stopped: () => void): () => void {
+  let last = -Infinity;
+  const ask = (event: BeforeUnloadEvent) => {
+    if (desktop) {
+      // Electron shows no question here: it only keeps the window open.
+      if (Date.now() - last < closeAgain) return;
+      last = Date.now();
+      stopped();
+    }
+    event.preventDefault();
+  };
+  window.addEventListener("beforeunload", ask);
+  return () => window.removeEventListener("beforeunload", ask);
 }
 export function subscribeAuthLinks(callback: (url: string) => void): () => void {
   if (desktop) {

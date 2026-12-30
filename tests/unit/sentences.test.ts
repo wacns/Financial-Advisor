@@ -30,7 +30,7 @@ test("English sentences read exactly as they are written", () => {
     say("Credit utilization: {percent}% of {amount}", { percent: fixed(25, 1), amount: "BHD 1.000" }),
     "Credit utilization: 25.0% of BHD 1.000",
   );
-  assert.equal(say("every {count} monthly", { count: 3 }), "every 3 monthly");
+  assert.equal(say("Every {count} months", { count: 3 }), "Every 3 months");
   assert.equal(say("Account transfer"), "Account transfer");
   assert.equal(asTyped("Home"), "Home");
   assert.equal(categoryName("Food & drink / Snacks"), "Food & drink / Snacks");
@@ -55,8 +55,8 @@ test("Arabic sentences follow the number", () => {
   assert.equal(payments(2), "٣ يناير، دفعتان");
   assert.equal(payments(3), "٣ يناير، ٣ دفعات");
   assert.equal(payments(11), "٣ يناير، ١١ دفعة");
-  assert.equal(plain(say("every {count} monthly", { count: 3 })), "كل ٣ أشهر");
-  assert.equal(plain(say("every {count} monthly", { count: 1 })), "كل شهر");
+  assert.equal(plain(say("Every {count} months", { count: 3 })), "كل ٣ أشهر");
+  assert.equal(plain(say("Every {count} months", { count: 1 })), "كل شهر");
   assert.equal(
     plain(say("Credit utilization: {percent}% of {amount}", { percent: fixed(25, 1), amount: "١" })),
     "المستخدم من حد الائتمان: ٢٥٫٠٪ من ١",
@@ -113,7 +113,9 @@ test("every Arabic sentence is complete", () => {
       assert.deepEqual(names(form), expected, english);
       const words = form.replace(/\{\w+\}|\b(BHD|USD|HTTP)\b/g, "");
       assert.doesNotMatch(words, /[A-Za-z]/, english);
-      assert.match(words, /[\u0600-\u06ff]/, english);
+      // "1 {from} = {rate} {to}" has no words in either language.
+      if (/[A-Za-z]/.test(english.replace(/\{\w+\}/g, "")))
+        assert.match(words, /[\u0600-\u06ff]/, english);
     }
     if (values.includes("count") && typeof arabic === "string")
       assert.match(english, /\{count\} (category is|payment$)/, `${english} needs its counted forms`);

@@ -25,13 +25,15 @@ Reflect.set(globalThis, "lockedPhone", phone);
 const stubs: Record<string, string> = {
   "react-native": `
     export const View = ${show}, Text = ${show};
-    export const Pressable = (props) => {
+    export const AppState = { currentState: "active" };
+    export const StyleSheet = { absoluteFill: {}, create: (styles) => styles };
+    export const useColorScheme = () => "light";`,
+  "../application/kit/Icon": "export default () => null;",
+  "../application/kit/Press": `
+    export default (props) => {
       lockedPhone.unlock = props.onPress;
       return (${show})(props);
-    };
-    export const AppState = { currentState: "active" };
-    export const StyleSheet = { create: (styles) => styles };
-    export const useColorScheme = () => "light";`,
+    };`,
   "expo-local-authentication": `
     export const SecurityLevel = { NONE: 0 };
     export const getEnrolledLevelAsync = async () => 1;
@@ -98,7 +100,6 @@ test("the lock screen is in Arabic when that was used last", async () => {
 test("what the lock screen says while and after unlocking has Arabic too", async () => {
   const { translate } = fake<AppearanceModule>(Object(await load("application/appearance.tsx")));
   for (const text of [
-    "Unlocking…",
     "Unlock with your device credentials to continue.",
     "Device authentication is unavailable. Try unlocking again.",
   ])

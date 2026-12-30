@@ -6,6 +6,7 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import * as Linking from "expo-linking";
 import { captureURL } from "../domain/capture.ts";
+import { checkFile } from "../domain/file-size.ts";
 import { must } from "../guards.ts";
 import type {
   CaptureRequest,
@@ -46,21 +47,25 @@ export async function pickFile({
   });
   if (response.canceled) return null;
   const a = must(response.assets[0], "picked document"),
-    file = new File(a.uri);
-  if (file.size > 16000000) throw Error("File must be smaller than 16 MB.");
+    file = new File(a.uri),
+    mime = a.mimeType || "application/octet-stream",
+    { backup } = checkFile(a.name, file.size);
   return {
     name: a.name,
-    mime: a.mimeType || "application/octet-stream",
-    data: `data:${a.mimeType || "application/octet-stream"};base64,${await file.base64()}`,
+    mime,
+    // A backup is read as text only, which is large enough.
+    data: backup ? "" : `data:${mime};base64,${await file.base64()}`,
     uri: a.uri,
     text: /\.(json|csv|txt)$/i.test(a.name) ? await file.text() : "",
     size: file.size,
   };
 }
-export async function scanReceipt(camera = false): Promise<string | null> {
+export async function scanReceipt(
+  camera = false,
+): Promise<{ text: string; photo: string } | null> {
   const file = await pickFile({ image: true, camera });
   if (!file) return null;
-  return await nativeModule().recognize(file.uri);
+  return { text: await nativeModule().recognize(file.uri), photo: file.uri };
 }
 export async function downloadAttachment(data: string, name: string): Promise<void> {
   const file = new File(Paths.cache, name.replace(/[\\/]/g, "_"));

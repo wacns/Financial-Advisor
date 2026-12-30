@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {blankState, addTransfer, addTransaction, summary, totalBalance} from '../../src/finance.ts';
 import {accountReport, spendingBreakdown, monthlyTrend, budgetHealth, calendarEntries, shiftMonth} from '../../src/reports.ts';
 import {recordRecurring} from '../../src/planning.ts';
+import {normalizeWorkspace} from '../../src/domain/model.ts';
 import type {Budget, Debt, Recurring, Workspace} from '../../src/domain/types.ts';
 import {must} from '../../src/guards.ts';
 import {partial} from '../support.ts';
@@ -57,6 +58,25 @@ test('scoped reports aggregate exact expenses, retain custom categories, and exc
   assert.equal(shiftMonth('2026-01',-1),'2025-12');
 });
 
+test('a month counts monthly budgets only, as a yearly limit is for twelve of them', () => {
+  const state = workspace();
+  addTransaction(state,{id:'1',accountId:'a',category:'Shopping',amount:5,type:'expense',date:'2026-10-16'});
+  addTransaction(state,{id:'2',accountId:'a',category:'Travel',amount:30,type:'expense',date:'2026-03-16'});
+  state.budgets = partial<Budget[]>([{category:'Shopping',limit:20,period:'Monthly'}, {category:'Home',limit:10}, {category:'Travel',limit:25,period:'Yearly'}]);
+  assert.deepEqual(budgetHealth(state,'2026-10'),{limit:30,spent:5,remaining:25,exceeded:0});
+});
+
+test('a spending breakdown works out the days of its cycle once', () => {
+  const state = workspace();
+  for (let i = 0; i < 50; i++)
+    addTransaction(state,{id:String(i),accountId:'a',category:'Shopping',amount:1,type:'expense',date:i % 2 ? '2026-10-24' : '2026-10-25'});
+  let reads = 0;
+  const settings = {...normalizeWorkspace(blankState()).settings};
+  Object.defineProperty(settings,'cycleStartDay',{get:() => { reads++; return 25; }});
+  assert.deepEqual(spendingBreakdown({...state,settings},'2026-10'),[{name:'Shopping',amount:25}]);
+  assert.equal(reads,1);
+});
+
 const schedule = (extra: DeepPartial<Recurring> = {}) => partial<Recurring>({id:'bill',name:'Bill',type:'expense',amount:2,category:'Utilities',
   accountId:'a',frequency:'monthly',nextDue:'2026-01-31',anchorDay:31,anchorMonth:1,paused:false,...extra});
 
@@ -81,15 +101,15 @@ test('calendar distinguishes the next due occurrence from projections and retain
   const state = workspace();
   state.recurring = [schedule({frequency:'weekly',nextDue:'2026-10-20'})];
   state.debts = partial<Debt[]>([{id:'loan',name:'Car',balance:100,installment:10,nextDue:'2026-10-25'}]);
-  let entries = calendarEntries(state,'2026-10');
+  let entries = calendarEntries(state,'2026-10','2026-10-01');
   assert.equal(entries.find(e => e.date === '2026-10-20')?.actionable,true);
   assert.equal(entries.find(e => e.date === '2026-10-27')?.actionable,false);
   assert.equal(entries.filter(e => e.kind === 'debt').length,1);
   recordRecurring(state,'bill',{scheduledFor:'2026-10-20',date:'2026-10-20',amount:2.345,accountId:'a'},'paid');
-  entries = calendarEntries(state,'2026-10');
+  entries = calendarEntries(state,'2026-10','2026-10-01');
   assert.equal(entries.find(e => e.id === 'paid')?.status,'recorded');
   assert.equal(entries.find(e => e.id === 'paid')?.amount,2.345);
   assert.equal(entries.find(e => e.date === '2026-10-27')?.actionable,true);
   assert.equal(state.accounts[0]?.balance,97.655);
-  assert.equal(calendarEntries(state,'2026-11').some(e => e.kind === 'debt'),false);
+  assert.equal(calendarEntries(state,'2026-11','2026-10-01').some(e => e.kind === 'debt'),false);
 });

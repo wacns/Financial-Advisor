@@ -15,7 +15,7 @@ test("toFils keeps today's results for awkward inputs", () => {
   assert.equal(toFils(true), 1000);
   assert.equal(toFils(-4.25), -4250);
   assert.equal(toFils(1e12), 1e15);
-  assert.throws(() => toFils(1e12 + 1), precision);
+  assert.throws(() => toFils(1e12 + 1), { message: "This amount is too large." });
   assert.equal(toFils("١٢٫٥"), 12500);
   assert.throws(() => toFils("abc"), precision);
   assert.equal(toFils(0.1 + 0.2), 300);

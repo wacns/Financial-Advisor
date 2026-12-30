@@ -1,8 +1,9 @@
-import { accountAppearance } from "./organizing.ts";
+import { accountAppearance, accountIcons, ownColor } from "./organizing.ts";
 import type { AppearanceInput } from "./organizing.ts";
 import { termDetails } from "./accounts.ts";
 import type { TermInput } from "./accounts.ts";
 import { saveRecurring } from "../planning.ts";
+import { categorized, categoryPaths, namedIncome } from "./categories.ts";
 import {
   clone,
   normalizeWorkspace,
@@ -16,6 +17,7 @@ import {
 } from "./model.ts";
 import {
   budgetMatches,
+  cycleBudgetIn,
   cycleRange,
   fitWeeks,
   splitWeeks,
@@ -24,10 +26,13 @@ import {
 import {
   saveTransaction,
   deleteTransaction,
-  copyTransaction,
+  earnedPoints,
+  nameFromCategory,
+  templateRecord,
 } from "./ledger.ts";
 import type { TransactionInput } from "./ledger.ts";
-import { bahrainDate, formatMoney, toFils } from "../locale.ts";
+import { settlePayments } from "./milestones.ts";
+import { bahrainDate, formatDate, formatMoney, toFils, typedNumber } from "../locale.ts";
 import {
   categoryName,
   say,
@@ -35,7 +40,6 @@ import {
   typedList,
   unmarked,
 } from "../sentences.ts";
-import { categories } from "../finance.ts";
 import { checkedLater, isOneOf, matches, must } from "../guards.ts";
 const isSalaryMonth = matches(/^\d{4}-(0[1-9]|1[0-2])$/);
 import type {
@@ -45,27 +49,15 @@ import type {
   Warranty,
   Workspace,
 } from "./types.ts";
-export const categoryPaths = (s: Workspace): string[] =>
-  [
-    ...new Set([
-      ...categories,
-      ...(s.settings?.categories || []),
-      ...[
-        ...(s.transactions || []),
-        ...(s.recurring || []),
-        ...(s.budgets || []),
-        ...(s.subscriptions || []),
-        ...(s.installments || []),
-        ...(s.templates || []).map((t) => t.record),
-      ]
-        .map((t) => t.category)
-        .filter((value) => typeof value === "string" && value.trim()),
-    ]),
-  ].filter((c) => !(s.settings?.hiddenCategories || []).includes(c));
 const categoryList = (s: Workspace, value: unknown): string[] =>
   Array.isArray(value)
     ? value
-    : typedList(value).map((name) => storedCategory(name, categoryPaths(s)));
+    : typedList(value, categoryPaths(s)).map((name) => storedCategory(name, categoryPaths(s)));
+/** Whether records, schedules, plans or templates need this account. */
+export const accountInUse = (s: Workspace, id: string | null | undefined): boolean =>
+  [...s.transactions, ...s.recurring, ...s.templates.map((t) => t.record)].some(
+    (t) => t.accountId === id || t.toAccountId === id,
+  ) || [...s.subscriptions, ...s.installments].some((p) => p.accountId === id);
 const positive = (value: unknown) => amount(value, true);
 const isBlank = (value: unknown) => value == null || String(value).trim() === "";
 /** A cash or card part of a budget. */
@@ -73,6 +65,20 @@ function budgetPart(value: unknown): number {
   const result = isBlank(value) ? 0 : amount(value);
   if (result < 0) throw Error("Budget amounts cannot be negative.");
   return result;
+}
+/** The days of a cycle that has no budget yet; one that has is refused by the name of its budget. */
+function freeCycle(s: Workspace, key: string) {
+  const taken = cycleBudgetIn(s, key),
+    day = (value: string) =>
+      formatDate(value, { day: "numeric", month: "short", year: "numeric" });
+  if (taken)
+    throw Error(
+      say(
+        "{name} already covers {from} to {to}. Choose another month, or edit that budget instead.",
+        { name: taken.name, from: day(taken.from), to: day(taken.to) },
+      ),
+    );
+  return cycleRange(s, key);
 }
 /** Fields the settings and management forms submit; each command kind reads its own subset. */
 export type FeatureInput = TransactionInput &
@@ -186,8 +192,18 @@ export function featureCommand(
     );
     r.loanInstallment = true;
     r.interest = interest;
+    r.paused = false;
+    delete r.repaid;
     loan.installment = principal;
-  } else if (kind === "editTransaction") saveTransaction(s, data, id, uuid);
+  } else if (kind === "editTransaction")
+    saveTransaction(
+      s,
+      typeof data.name === "string" && !data.name.trim()
+        ? { ...data, name: nameFromCategory(data.category) }
+        : data,
+      id,
+      uuid,
+    );
   else if (kind === "deleteTransaction") deleteTransaction(s, id);
   else if (kind === "template") {
     const source = s.transactions.find((t) => t.id === data.transactionId);
@@ -195,8 +211,22 @@ export function featureCommand(
     s.templates.push({
       id: uuid(),
       name: text(data.name),
-      record: copyTransaction(source),
+      record: templateRecord(source),
     });
+  } else if (kind === "editTemplate") {
+    const template = row(s.templates),
+      { record } = template;
+    template.name = text(data.name);
+    // Not of a transfer: between two currencies its amount belongs to the one that arrives.
+    if (record.type === "income" || record.type === "expense") {
+      const { rewardPoints, ...rest } = record;
+      template.record = {
+        ...rest,
+        // Points that were worked out are worked out again. Ones that were typed stay.
+        ...(rewardPoints === earnedPoints(s, record) ? {} : { rewardPoints }),
+        amount: amount(data.amount),
+      };
+    }
   } else if (kind === "deleteTemplate")
     s.templates = s.templates.filter((t) => t.id !== id);
   else if (kind === "reconcile") {
@@ -210,7 +240,7 @@ export function featureCommand(
           accountId: a.id,
           type: "adjustment",
           amount: difference,
-          name: "Balance reconciliation",
+          name: say("Balance reconciliation"),
           category: "Adjustment",
           date: data.date || bahrainDate(),
         },
@@ -218,7 +248,10 @@ export function featureCommand(
         uuid,
       );
   } else if (kind === "editAccount") {
-    const a = row(s.accounts);
+    const a = row(s.accounts),
+      installmentBefore = a.installment,
+      // Left out, the balance stays as it is by now.
+      target = data.balance === undefined ? a.balance : amount(data.balance);
     if (
       data.currency !== a.currency &&
       [...s.transactions, ...s.recurring].some(
@@ -227,7 +260,7 @@ export function featureCommand(
     )
       throw Error("An account with transactions cannot change currency.");
     Object.assign(a, {
-      ...termDetails(data),
+      ...termDetails({ ...data, balance: target }, a),
       ...accountAppearance(data),
       name: text(data.name),
       type: data.type,
@@ -252,11 +285,12 @@ export function featureCommand(
         throw Error(
           "A linked installment requires a loan with a positive installment.",
         );
+      // A schedule that was given another amount keeps it, unless the installment is changed here.
+      if (installment === installmentBefore) continue;
       r.amount = installment;
       r.received = installment;
     }
     // A balance correction is an explicit adjustment rather than a hidden edit.
-    const target = amount(data.balance);
     if (target !== a.balance)
       saveTransaction(
         s,
@@ -264,7 +298,7 @@ export function featureCommand(
           accountId: id,
           type: "adjustment",
           amount: (toFils(target) - toFils(a.balance)) / 1000,
-          name: "Opening balance correction",
+          name: say("Opening balance correction"),
           category: "Adjustment",
           date: bahrainDate(),
         },
@@ -272,18 +306,10 @@ export function featureCommand(
         uuid,
       );
   } else if (kind === "deleteAccount") {
-    if (
-      s.transactions.some((t) => t.accountId === id || t.toAccountId === id) ||
-      s.recurring.some((r) => r.accountId === id || r.toAccountId === id) ||
-      s.templates.some(
-        (t) => t.record.accountId === id || t.record.toAccountId === id,
-      )
-    )
+    if (accountInUse(s, id))
       throw Error(
         "An account linked to records or schedules cannot be deleted.",
       );
-    if ([...s.subscriptions, ...s.installments].some((p) => p.accountId === id))
-      throw Error("This account has linked commitments.");
     s.accounts = s.accounts.filter((a) => a.id !== id);
     if (s.settings.defaultAccountId === id) s.settings.defaultAccountId = "";
   } else if (kind === "editGoal")
@@ -297,14 +323,18 @@ export function featureCommand(
     s.budgets = s.budgets.filter((r) => r.id !== id);
   else if (kind === "deleteSchedule")
     s.recurring = s.recurring.filter((r) => r.id !== id);
-  else if (kind === "editDebt")
-    Object.assign(row(s.debts), {
+  else if (kind === "editDebt") {
+    const debt = row(s.debts),
+      nextDue = date(data.nextDue);
+    // The same date keeps its anchor: 28 February can stand for the last day of every month.
+    if (nextDue !== debt.nextDue) debt.anchorDay = Number(nextDue.slice(8));
+    Object.assign(debt, {
       name: text(data.name),
       lender: String(data.lender || ""),
       installment: positive(data.installment),
-      nextDue: date(data.nextDue),
+      nextDue,
     });
-  else if (kind === "deleteDebt") {
+  } else if (kind === "deleteDebt") {
     if (s.transactions.some((t) => t.debtId === id))
       throw Error(
         "Keep debts with payment history; mark them settled through repayments instead.",
@@ -318,7 +348,7 @@ export function featureCommand(
       !isOneOf(["light", "dark", "system"], theme)
     )
       throw Error("Choose supported preferences.");
-    const day = Number(data.cycleStartDay);
+    const day = typedNumber(data.cycleStartDay);
     if (!Number.isInteger(day) || day < 1 || day > 31)
       throw Error("Cycle day must be 1–31.");
     Object.assign(s.settings, {
@@ -329,6 +359,7 @@ export function featureCommand(
       motion: data.motion !== "no",
     });
   } else if (kind === "rates") {
+    settlePayments(s);
     delete s.settings.ratesAsOf;
     delete s.settings.ratesSource;
     for (const code of currencyCodes)
@@ -353,6 +384,10 @@ export function featureCommand(
           : value?.startsWith(`${id} / `)
             ? path + value.slice(id.length)
             : value;
+      const named = namedIncome(s),
+        income = named && replace(named);
+      if (income && income !== "Income") s.settings.incomeCategory = income;
+      else if (s.settings.incomeCategory !== "") delete s.settings.incomeCategory;
       s.settings.categories = [...new Set(categoryPaths(s).map(replace))];
       s.settings.hiddenCategories = [
         ...(s.settings.hiddenCategories || []),
@@ -366,6 +401,7 @@ export function featureCommand(
         "installments",
       ] as const)
         for (const r of s[key]) r.category = replace(r.category);
+      for (const item of s.warranties) if (item.category) item.category = replace(item.category);
       for (const style of s.settings.categoryStyles || [])
         style.path = replace(style.path);
       for (const t of s.templates)
@@ -378,25 +414,18 @@ export function featureCommand(
     s.settings.hiddenCategories = (s.settings.hiddenCategories || []).filter(
       (c) => c !== path,
     );
-    if (data.color || data.icon) {
+    // Without a color, and with the first icon, a category looks the way it does by itself.
+    const chosen = !!ownColor(data.color) || (!!data.icon && data.icon !== accountIcons[0]);
+    if (chosen || typeof data.color === "string") {
       const { color, icon } = accountAppearance(data);
       s.settings.categoryStyles = [
-        ...(s.settings.categoryStyles || []).filter(
-          (style) => style.path !== path,
-        ),
-        { path, color, icon },
+        ...(s.settings.categoryStyles || []).filter((style) => style.path !== path),
+        ...(chosen ? [{ path, color, icon }] : []),
       ];
     }
   } else if (kind === "deleteCategory") {
     const used =
-      [
-        ...s.transactions,
-        ...s.recurring,
-        ...s.budgets,
-        ...s.subscriptions,
-        ...s.installments,
-        ...s.templates.map((t) => t.record),
-      ].some((r) => r.category === id || r.category?.startsWith(`${id} / `)) ||
+      categorized(s).some((r) => r.category === id || r.category?.startsWith(`${id} / `)) ||
       s.cycleBudgets.some((b) =>
         [b, ...b.children].some((c) =>
           [...c.include, ...c.exclude].some(
@@ -412,6 +441,7 @@ export function featureCommand(
       throw Error(
         "Only unused categories without subcategories can be deleted.",
       );
+    if (namedIncome(s) === id) s.settings.incomeCategory = "";
     s.settings.categories = s.settings.categories.filter((c) => c !== id);
     s.settings.categoryStyles = (s.settings.categoryStyles || []).filter(
       (style) => style.path !== id,
@@ -429,7 +459,8 @@ export function featureCommand(
     const existing: CycleBudgetEntry | undefined = parent
       ? parent.children.find((c) => c.id === id)
       : main;
-    const limit = positive(data.limit),
+    const called = text(data.name),
+      limit = positive(data.limit),
       typed = [1, 2, 3, 4].map((week) => data[`week${week}`]),
       blank = typed.every(isBlank),
       weeks = splitWeeks(limit).map((even, i) =>
@@ -453,7 +484,7 @@ export function featureCommand(
       ...kept,
       ...(parent && cardLimit !== undefined ? { cardLimit } : {}),
       id: id || uuid(),
-      name: text(data.name),
+      name: called,
       limit,
       weeks,
       categoryMode: data.categoryMode || "all",
@@ -465,7 +496,8 @@ export function featureCommand(
       parent.children.push(record);
       fitWeeks(parent, blank ? record : undefined);
     } else {
-      const key = data.key;
+      // The month of a saved budget stays, whatever a form still sends.
+      const key = main?.key ?? String(data.key);
       const budget = checkedLater<CycleBudget>(
         Object.assign(record, {
           key,
@@ -473,7 +505,7 @@ export function featureCommand(
           currency: main?.currency || data.currency || s.settings.base,
           ...(main
             ? { from: main.from, until: main.until, to: main.to }
-            : cycleRange(s, String(key))),
+            : freeCycle(s, key)),
           children: main?.children || [],
         }),
       );
@@ -548,12 +580,13 @@ export function featureCommand(
     );
   } else if (kind === "copyCycle") {
     const original = row(s.cycleBudgets),
-      copy = clone(original);
+      copy = clone(original),
+      key = String(data.key);
     Object.assign(copy, {
       id: uuid(),
-      key: data.key,
+      key,
       day: s.settings.cycleStartDay,
-      ...cycleRange(s, String(data.key)),
+      ...freeCycle(s, key),
     });
     copy.children = copy.children.map((c) => ({ ...c, id: uuid() }));
     s.cycleBudgets.push(copy);

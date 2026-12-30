@@ -37,6 +37,8 @@ export function validateEnhancements(s: Workspace): Workspace {
     !["dmy", "mdy", "ymd"].includes(s.settings.dateFormat)
   )
     fail("Invalid date format.");
+  if (s.settings.incomeCategory != null && typeof s.settings.incomeCategory !== "string")
+    throw Error("Invalid category settings.");
   if (s.settings.rateHistory != null) {
     if (
       !Array.isArray(s.settings.rateHistory) ||
@@ -187,7 +189,14 @@ export function validateEnhancements(s: Workspace): Workspace {
             fail("Use an HTTPS subscription website.");
         }
       }
-      if (!Array.isArray(p.payments) || p.payments.length > 10000)
+      if (
+        !Array.isArray(p.payments) ||
+        p.payments.length > 10000 ||
+        (p.skipped != null &&
+          (!Array.isArray(p.skipped) ||
+            p.skipped.length > 10000 ||
+            p.skipped.some((index) => !Number.isInteger(index) || index < 0)))
+      )
         fail("Invalid payment history.");
       const seen = new Set();
       for (const payment of p.payments) {

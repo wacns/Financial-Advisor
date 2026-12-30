@@ -11,11 +11,11 @@ try {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await expect(page.getByText("Welcome to FinancialAdvisor.")).toBeVisible();
-  await expect(page.getByText("Explore the demo ↗")).toBeVisible();
+  await expect(page.getByText("Explore the demo")).toBeVisible();
   const context = await page.evaluate(() => ({ node: typeof window.require, bridge: !!window.financialAdvisorDesktop, origin: location.origin }));
   expect(context).toEqual({ node: "undefined", bridge: true, origin: "financialadvisor://app" });
-  await page.getByText("Explore the demo ↗").click();
-  await expect(page.getByText("A clearer picture, Fatima.")).toBeVisible();
+  await page.getByText("Explore the demo").click();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await page.evaluate(() => { location.hash = "/demo/receipts"; });
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas"); canvas.width = 1000; canvas.height = 450;
@@ -27,7 +27,8 @@ try {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose receipt image", exact: true }).click();
   await (await chooser).setFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(must(png, "receipt image data"), "base64") });
-  await expect(page.getByLabel("Recognized receipt text")).toHaveValue(/12\.500/, { timeout: 60000 });
+  await page.getByRole("button", { name: "Show text", exact: true }).click({ timeout: 60000 });
+  await expect(page.getByLabel("Recognized receipt text")).toHaveValue(/12\.500/);
   await page.getByRole("button", { name: "Review expense", exact: true }).click();
   await expect(page.getByLabel("Amount (BHD)", { exact: true })).toHaveValue("12.500");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();

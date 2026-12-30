@@ -7,22 +7,19 @@ import {
 } from "./model.ts";
 import { validateCycleBudgets } from "./cycles.ts";
 import { validateProjects } from "./projects.ts";
-import { saveTransaction } from "./ledger.ts";
+import { fullTime, saveTransaction } from "./ledger.ts";
+import { typedNumber } from "../locale.ts";
 import { say } from "../sentences.ts";
-import { displayLanguage } from "../locale.ts";
-import { field } from "../guards.ts";
+import { errorMessage, field } from "../guards.ts";
+import { backupProblem } from "./file-size.ts";
 import type { Rates, Workspace } from "./types.ts";
 export function backupText(s: Workspace): string {
-  return JSON.stringify(
-    {
-      format: "financial-advisor-partner",
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      data: s,
-    },
-    null,
-    2,
-  );
+  return JSON.stringify({
+    format: "financial-advisor-partner",
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    data: s,
+  });
 }
 // Reference backups (the older FinancialAdvisor format) store amounts as integer thousandths
 // and use their own field names. These types cover the fields the conversion reads; every
@@ -112,15 +109,13 @@ export function parseBackup(content: string): Workspace {
     return readBackup(content);
   } catch (error) {
     // The checks throw a plain Error. Any other, such as a SyntaxError, is the browser's own, met
-    // when a file is cut off or is not a backup, and is always in English.
-    if (displayLanguage() === "ar" && field(error, "name") !== "Error")
-      throw Error("Invalid backup. Nothing was changed.");
+    // when a file is cut off or is not a backup.
+    if (field(error, "name") !== "Error") throw Error("Invalid backup. Nothing was changed.");
     throw error;
   }
 }
 function readBackup(content: string): Workspace {
-  if (content.length > 16000000)
-    throw Error("Backup must be smaller than 16 MB.");
+  if (backupProblem(content)) throw Error("Backup must be smaller than 64 MB.");
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- TS-ESCAPE: backup files are trusted as written while converting; normalizeWorkspace, validateWorkspace, validateCycleBudgets and validateProjects check the result below.
   const raw = JSON.parse(content.replace(/^\uFEFF/, "")) as BackupFile;
   if (
@@ -310,6 +305,7 @@ export function parseCSV(content: string): string[][] {
   if (row.some((v) => v.trim())) rows.push(row);
   return rows;
 }
+/** What makes two rows the same payment. */
 type CsvKeyFields = {
   accountId?: unknown;
   date?: unknown;
@@ -336,7 +332,7 @@ export function importCSV(
       );
   if (!header || !["date", "type", "amount"].every((c) => header.includes(c)))
     throw Error(
-      "CSV requires date,type,amount columns; category,name/note,time are optional.",
+      "The first row must name the columns date, type and amount. Category, name, note and time are optional.",
     );
   if (!rows.length || rows.length > 5000)
     throw Error("Import between 1 and 5,000 rows.");
@@ -349,41 +345,83 @@ export function importCSV(
         t.type,
         Number(t.amount),
         t.category,
-        t.name,
+        String(t.name).trim(),
       ]),
-    known = new Set(next.transactions.map(key));
-  let added = 0;
-  for (const cells of rows) {
-    if (cells.length !== header.length)
-      throw Error("A CSV row has the wrong number of columns.");
+    // Two equal rows are two payments, such as two bus rides on one day. Only what was recorded
+    // before this import can make a row a duplicate, and each record only for one row.
+    before = new Map<string, number>();
+  for (const t of next.transactions) before.set(key(t), (before.get(key(t)) ?? 0) + 1);
+  const nameOf = (id: string) => next.accounts.find((a) => a.id === id)?.name.trim(),
+    chosen = nameOf(accountId),
+    others = new Set(next.accounts.map((a) => a.name.trim()));
+  let added = 0,
+    transfers = 0,
+    elsewhere = 0;
+  function read(cells: string[]) {
+    if (cells.length !== header?.length) throw Error("It does not have as many columns as the first row.");
     const r: Record<string, string | undefined> = Object.fromEntries(
-      header.map((h, i) => [h, cells[i]]),
+      // This app puts an apostrophe before =, +, - and @, so that a spreadsheet takes them for text.
+      header.map((h, i) => [h, cells[i]?.replace(/^\s*'(?=[=+@\-−\t\r])/, "")]),
     );
     const type = (r.type = String(r.type || "")
       .trim()
       .toLowerCase());
     r.date = String(r.date || "").trim();
+    // A file from this app also has transfers, which need the account on the other side as well.
+    if (type === "transfer") {
+      transfers++;
+      return;
+    }
+    // A file from this app has the rows of every account. A bank has its own names for them.
+    const named = (r.account ?? "").trim();
+    if (named && named !== chosen && others.has(named)) {
+      elsewhere++;
+      return;
+    }
     const currency = (r.currency = String(r.currency || "")
       .trim()
       .toUpperCase());
-    if (currency && currency !== accountCurrency(next, accountId))
-      throw Error(
-        "CSV currency must match the destination account. Choose a matching account or convert the amounts explicitly.",
+    if (currency && currency !== accountCurrency(next, accountId)) {
+      // Two accounts can share a name, one for each currency.
+      const other = next.accounts.some(
+        (a) => a.name.trim() === named && accountCurrency(next, a.id) === currency,
       );
-    if (!["expense", "income"].includes(type))
-      throw Error("CSV imports support income and expenses only.");
+      if (other) {
+        elsewhere++;
+        return;
+      }
+      throw Error(
+        "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
+      );
+    }
+    if (!["expense", "income", "adjustment"].includes(type))
+      throw Error("Its type must be expense or income.");
     const t = {
       ...r,
       accountId,
-      amount: Number(r.amount),
-      name: r.name || r.description || r.note || r.category || "Imported entry",
-      category: r.category || "Other",
+      amount: typedNumber((r.amount ?? "").trim()),
+      time: fullTime((r.time ?? "").trim()),
+      name:
+        (r.name || r.description || r.note || r.category || "").trim() || "Imported entry",
+      category: r.category?.trim() || "Other",
     };
-    if (known.has(key(t))) continue;
+    const same = before.get(key(t)) ?? 0;
+    if (same) {
+      before.set(key(t), same - 1);
+      return;
+    }
     saveTransaction(next, t, undefined, uuid);
-    known.add(key(t));
     added++;
   }
+  for (const [index, cells] of rows.entries())
+    try {
+      read(cells);
+    } catch (error) {
+      // The names of the columns are the first row.
+      const row = `Row ${index + 2}`;
+      throw Error(`${row}: ${errorMessage(error)}`);
+    }
   validateWorkspace(next);
-  return { state: next, added, skipped: rows.length - added };
+  const skipped = rows.length - added - transfers - elsewhere;
+  return { state: next, added, skipped, transfers, elsewhere };
 }

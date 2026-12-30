@@ -8,7 +8,7 @@ import {
   accountCurrency,
 } from "./model.ts";
 import { saveTransaction } from "./ledger.ts";
-import { checkedLater } from "../guards.ts";
+import { checkedLater, isOneOf } from "../guards.ts";
 import type {
   CommitmentBase,
   CommitmentKind,
@@ -81,13 +81,59 @@ export function commitmentDue(
     throw Error("Payment date is outside the supported calendar.");
   return result;
 }
-export function nextCommitmentIndex(plan: {
-  payments: CommitmentPayment[];
-}): number {
-  const consumed = new Set(plan.payments.map((p) => p.index));
+type Numbered = { payments: CommitmentPayment[]; skipped?: number[] };
+/** The numbers of the payments that are made, or came up during a pause. */
+export const settledIndexes = (plan: Numbered): Set<number> =>
+  new Set([...plan.payments.map((p) => p.index), ...(plan.skipped ?? [])]);
+export function nextCommitmentIndex(plan: Numbered): number {
+  const settled = settledIndexes(plan);
   let index = 0;
-  while (consumed.has(index)) index++;
+  while (settled.has(index)) index++;
   return index;
+}
+/**
+ * After a pause a plan goes on with its next date. What came up in between is not owed. Every
+ * payment and every other date keeps its number, so that taking one back still asks for its own.
+ */
+function goOn(plan: CommitmentBase, today: string): void {
+  const settled = settledIndexes(plan),
+    missed: number[] = [];
+  for (let index = 0; index < 10000 && commitmentDue(plan, index) < today; index++)
+    if (!settled.has(index)) missed.push(index);
+  if (missed.length) plan.skipped = [...(plan.skipped ?? []), ...missed];
+}
+/** The first date a form shows. Before anything is paid that is the next one. */
+export const shownFirstDue = (plan: CommitmentBase): string =>
+  plan.payments.length ? plan.firstDue : commitmentDue(plan, nextCommitmentIndex(plan));
+/**
+ * The dates of an unpaid plan that gets another rhythm. It goes on from its next date and keeps its
+ * day of the month, and what came up during a pause stays settled.
+ */
+function inRhythm(
+  plan: CommitmentBase,
+  rhythm: Pick<CommitmentBase, "frequency" | "interval">,
+): Pick<CommitmentBase, "firstDue" | "skipped"> {
+  const next = shownFirstDue(plan),
+    day = plan.firstDue.slice(8),
+    lastSkipped = plan.skipped?.length ? commitmentDue(plan, Math.max(...plan.skipped)) : "",
+    skipped: number[] = [];
+  let firstDue = next;
+  // A 28 February that stands for the 31st: the dates begin in the last month before it that has one.
+  if ([rhythm, plan].every(({ frequency }) => ["monthly", "yearly"].includes(frequency))) {
+    const [year = NaN, month = NaN] = next.split("-").map(Number),
+      step = rhythm.interval * (rhythm.frequency === "yearly" ? 12 : 1);
+    for (let back = 0; back < 12 && firstDue.slice(8) !== day; back++) {
+      const months = year * 12 + month - 1 - back * step,
+        date = `${Math.floor(months / 12)}-${String((months % 12) + 1).padStart(2, "0")}-${day}`;
+      if (isCivilDate(date)) firstDue = date;
+    }
+  }
+  for (let index = 0; index < 10000; index++) {
+    const due = commitmentDue({ ...rhythm, firstDue }, index);
+    if (due > next && due > lastSkipped) break;
+    if (due !== next) skipped.push(index);
+  }
+  return { firstDue, ...(skipped.length ? { skipped } : {}) };
 }
 export function installmentAmount(
   plan: Pick<Installment, "total" | "count">,
@@ -110,24 +156,28 @@ function statsFor(ref: CommitmentRef, today: string) {
       : ref.plan.amount;
   const paid = plan.payments.reduce((n, p) => n + toFils(p.amount), 0) / 1000;
   const annual =
-    { daily: 365.25, weekly: 365.25 / 7, monthly: 12, yearly: 1 }[
-      plan.frequency
-    ] / plan.interval;
+      { daily: 365.25, weekly: 365.25 / 7, monthly: 12, yearly: 1 }[
+        plan.frequency
+      ] / plan.interval,
+    remaining =
+      ref.kind === "installment"
+        ? (toFils(ref.plan.total) - toFils(paid)) / 1000
+        : null;
   return {
     index,
+    /** Which payment it is to the person, who never sees the skipped ones. */
+    number: plan.payments.filter((p) => p.index < index).length + 1,
     complete,
     amount,
     due: complete ? "" : commitmentDue(plan, index),
     paid,
-    remaining:
-      ref.kind === "installment"
-        ? (toFils(ref.plan.total) - toFils(paid)) / 1000
-        : null,
-    // Whole fils, like every other amount: convert rejects anything finer.
-    monthly:
-      ref.kind === "subscription"
-        ? Math.round(((ref.plan.amount * annual) / 12) * 1000) / 1000
-        : amount,
+    remaining,
+    // Whole fils, like every other amount: convert rejects anything finer. A month never takes
+    // more than what is left of an installment plan.
+    monthly: Math.min(
+      Math.round(((amount * annual) / 12) * 1000) / 1000,
+      remaining ?? Infinity,
+    ),
     overdue:
       !complete &&
       plan.status === "active" &&
@@ -198,6 +248,8 @@ export function commitmentCommand(
       "pauseSubscription",
       "cancelSubscription",
       "resumeSubscription",
+      "undoSubscriptionPayment",
+      "undoInstallmentPayment",
       "deleteSubscription",
       "deleteInstallment",
     ].includes(kind)
@@ -214,15 +266,15 @@ export function commitmentCommand(
         ),
     old = ref?.plan;
   if (kind === "subscription" || kind === "installment") {
+    if (id && !old) throw Error("This plan no longer exists.");
     const account = s.accounts.find((a) => a.id === data.accountId);
     if (!account) throw Error("Choose a payment account.");
-    if (
-      old?.payments.length &&
-      (old.currency !== account.currency ||
-        old.firstDue !== data.firstDue ||
-        old.frequency !== data.frequency ||
-        old.interval !== Number(data.interval || 1))
-    )
+    const { frequency } = data,
+      interval = Number(data.interval || 1),
+      sameRhythm = old?.frequency === frequency && old?.interval === interval,
+      // Without a date, the plan keeps its own.
+      dated = !old || (data.firstDue !== undefined && data.firstDue !== shownFirstDue(old));
+    if (old?.payments.length && (old.currency !== account.currency || dated || !sameRhythm))
       throw Error(
         "Keep a paid plan's currency and schedule; create a new plan for different terms.",
       );
@@ -236,9 +288,18 @@ export function commitmentCommand(
       currency: account.currency,
       category: data.category || "Utilities",
       payeeId: data.payeeId || "",
-      firstDue: data.firstDue,
-      frequency: data.frequency,
-      interval: Number(data.interval || 1),
+      frequency,
+      interval,
+      ...(dated
+        ? { firstDue: data.firstDue }
+        : // What is no rhythm is refused with the rest of the plan.
+          !sameRhythm &&
+            isOneOf(["daily", "weekly", "monthly", "yearly"], frequency) &&
+            Number.isInteger(interval) &&
+            interval > 0 &&
+            interval <= 120
+          ? inRhythm(old, { frequency, interval })
+          : { firstDue: old.firstDue, ...(old.skipped ? { skipped: old.skipped } : {}) }),
       status: old?.status || "active",
       payments: old?.payments || [],
       note: String(data.note || "").slice(0, 500),
@@ -277,7 +338,14 @@ export function commitmentCommand(
   } else {
     if (!ref) throw Error("This plan no longer exists.");
     const plan = ref.plan;
-    if (kind.startsWith("delete")) {
+    if (kind.startsWith("undo")) {
+      // A payment with a transaction goes when the transaction is deleted.
+      const paid = plan.payments.find(
+        (p) => p.index === Number(data.index) && p.method === "manual",
+      );
+      if (!paid) throw Error("Payment not found.");
+      plan.payments = plan.payments.filter((p) => p !== paid);
+    } else if (kind.startsWith("delete")) {
       if (plan.payments.length)
         throw Error(
           "Plans with payment history must be kept. Pause or cancel the plan instead.",
@@ -285,12 +353,16 @@ export function commitmentCommand(
       if (installment)
         s.installments = s.installments.filter((p) => p.id !== id);
       else s.subscriptions = s.subscriptions.filter((p) => p.id !== id);
-    } else if (kind.endsWith("Subscription"))
+    } else if (kind.endsWith("Subscription")) {
+      // The day it was pressed, also when it reaches the server later.
+      if (kind.startsWith("resume") && plan.status !== "active")
+        goOn(plan, isCivilDate(data.date) ? data.date : bahrainDate());
       plan.status = kind.startsWith("pause")
         ? "paused"
         : kind.startsWith("cancel")
           ? "cancelled"
           : "active";
+    }
     else {
       if (plan.status !== "active")
         throw Error("Resume the plan before recording a payment.");
@@ -303,7 +375,8 @@ export function commitmentCommand(
       if (!isCivilDate(paidOn) || paidOn > bahrainDate())
         throw Error("Use an actual payment date, no later than today.");
       const manual = data.method === "manual";
-      let transactionId: string | null = null;
+      let transactionId: string | null = null,
+        paid = stats.amount;
       if (!manual) {
         if (data.method !== "transaction")
           throw Error("Choose how to record this payment.");
@@ -329,13 +402,18 @@ export function commitmentCommand(
           transactionId,
           uuid,
         );
+        // An installment is a fixed part of its total. A subscription can cost more or less than
+        // planned; the planned price in another currency is still the planned price.
+        const asked = convert(s, stats.amount, plan.currency, account.currency);
+        if (!installment && toFils(data.amount) !== toFils(asked))
+          paid = convert(s, data.amount, account.currency, plan.currency);
       }
       plan.payments.push({
         id: uuid(),
         index: stats.index,
         due: stats.due,
         date: paidOn,
-        amount: stats.amount,
+        amount: paid,
         transactionId,
         method: manual ? "manual" : "transaction",
       });
@@ -375,7 +453,8 @@ export function commitmentCalendar(
           index: p.index,
         });
     if (plan.status !== "active") continue;
-    const next = nextCommitmentIndex(plan);
+    const next = nextCommitmentIndex(plan),
+      settled = settledIndexes(plan);
     for (
       let index = next;
       index < 10000 && (ref.kind !== "installment" || index < ref.plan.count);
@@ -383,7 +462,7 @@ export function commitmentCalendar(
     ) {
       const due = commitmentDue(plan, index);
       if (due.slice(0, 7) > month) break;
-      if (plan.payments.some((payment) => payment.index === index)) continue;
+      if (settled.has(index)) continue;
       if (due.startsWith(month))
         rows.push({
           id: plan.id,

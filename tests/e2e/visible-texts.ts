@@ -61,17 +61,16 @@ export async function visit(page: Page, route: string) {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
+/** Everything that can be pressed, in a page, a sheet or a menu. */
+const pressable = "button, [role=button], [role=menuitem], [role=menuitemradio]",
+  inUse = ":not(:disabled):not([aria-disabled=true])";
+
 /** What each button in use is called. */
 const buttonNames = (scope: Locator) =>
   scope
-    .getByRole("button")
-    .evaluateAll((all) =>
-      all.map((one) =>
-        one.getAttribute("aria-disabled") === "true"
-          ? ""
-          : one.getAttribute("aria-label") || one.textContent || "",
-      ),
-    );
+    .locator(pressable)
+    .and(scope.locator(inUse))
+    .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label") || one.textContent || ""));
 
 /**
  * Collects the texts of one page: as it opens, with every choice made once, and after every button
@@ -105,11 +104,16 @@ export async function everyText(page: Page, route: string, state: Workspace): Pr
     }
   };
   const main = page.locator("#app"),
-    dialog = page.getByTestId("entry-dialog");
+    layers = page.locator('[aria-modal="true"]'),
+    form = page.getByTestId("entry-dialog");
+  /** The sheet or menu on top, or else the page. */
+  const top = async () => ((await layers.count()) ? layers.last() : main);
   page.on("dialog", (one) => {
     found.add(one.message());
     void one.dismiss();
   });
+  // Without fading, so that a sheet on its way out is not taken for one that is open.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await startWith(page, state);
   await visit(page, route);
   await settle(page);
@@ -119,36 +123,44 @@ export async function everyText(page: Page, route: string, state: Workspace): Pr
   const paths: string[][] = [],
     seen = new Set<string>();
   const queue = async (before: string[]) => {
-    for (const name of await buttonNames(main)) {
+    for (const name of await buttonNames(await top())) {
       // The days of a calendar differ only in their numbers; one of them is enough.
       const kind = name.replace(/[\d٠-٩]+/g, "#");
-      if (!name || seen.has(kind)) continue;
+      // The other language would leave no Arabic to read.
+      if (!name || seen.has(kind) || /^\W*English\W*$/.test(name)) continue;
       seen.add(kind);
       paths.push([...before, name]);
     }
   };
-  const press = (name: string) =>
-    main
-      .getByRole("button", { disabled: false })
+  const press = async (name: string) => {
+    const buttons = (await top()).locator(pressable).and(page.locator(inUse));
+    await buttons
       .and(page.locator(`[aria-label=${JSON.stringify(name)}]`))
-      .or(main.getByRole("button", { disabled: false }).filter({ hasText: name }))
+      .or(buttons.filter({ hasText: name }))
       .first()
       .click();
+  };
   await visit(page, route);
   await queue([]);
   for (let next = paths.shift(); next; next = paths.shift()) {
     await visit(page, route);
-    for (const name of next) await press(name);
-    await settle(page);
+    for (const name of next) {
+      await press(name);
+      await settle(page);
+    }
     await read();
-    if (await dialog.count()) {
-      await tryChoices(dialog);
-      await dialog.getByRole("button").last().click();
-      // The form either says what is wrong or closes and leaves a message.
-      await expect(dialog.getByRole("alert").or(page.getByRole("status")).first()).toBeVisible();
+    if (await form.count()) {
+      // Two or fewer optional fields are already on screen.
+      const more = form.locator('[aria-expanded="false"]:not([aria-haspopup])');
+      if (await more.count()) await more.click();
+      await tryChoices(form);
       await read();
-    } else if (next.length < 3 && new URL(page.url()).hash === `#/demo/${route}`) {
-      await tryChoices(main);
+      await form.getByTestId("entry-save").click();
+      // The form either says what is wrong or closes and leaves a message.
+      await expect(form.getByRole("alert").or(page.getByRole("status")).first()).toBeVisible();
+      await read();
+    } else if (next.length < 4 && new URL(page.url()).hash === `#/demo/${route}`) {
+      await tryChoices(await top());
       await queue(next);
     }
   }

@@ -1,3 +1,4 @@
+import { checkFile } from "../domain/file-size.ts";
 import { must } from "../guards.ts";
 import type {
   CaptureRequest,
@@ -21,9 +22,9 @@ export async function pickFile({
       try {
         const file = must(input.files, "selected files")[0];
         if (!file) return resolve(null);
-        if (file.size > 16000000)
-          throw Error("File must be smaller than 16 MB.");
-        const data = await new Promise<string>((yes, no) => {
+        const { backup } = checkFile(file.name, file.size);
+        // A backup is read as text only, which is large enough.
+        const data = backup ? "" : await new Promise<string>((yes, no) => {
           const reader = new FileReader();
           // readAsDataURL always produces a string result.
           reader.onload = () => yes(String(reader.result));
@@ -46,7 +47,9 @@ export async function pickFile({
   });
 }
 // There is no camera on the web; the file picker is used either way.
-export async function scanReceipt(_camera = false): Promise<string | null> {
+export async function scanReceipt(
+  _camera = false,
+): Promise<{ text: string; photo: string } | null> {
   const file = await pickFile({ image: true });
   if (!file) return null;
   const { createWorker } = await import("tesseract.js");
@@ -56,7 +59,7 @@ export async function scanReceipt(_camera = false): Promise<string | null> {
     langPath: "/ocr",
   });
   try {
-    return (await worker.recognize(file.uri)).data.text;
+    return { text: (await worker.recognize(file.uri)).data.text, photo: file.uri };
   } finally {
     await worker.terminate();
   }

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { demoState } from "../../src/finance.ts";
+import { pageAction } from "./menus.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Page } from "@playwright/test";
 import type { Rates, Workspace } from "../../src/domain/types.ts";
@@ -24,9 +25,7 @@ async function openManualRates(page: Page) {
       localStorage.setItem("northline-bh-demo-v1", JSON.stringify(value));
   }, state);
   await page.goto("/#/demo/currency");
-  await page
-    .getByRole("button", { name: "Edit manual rates", exact: true })
-    .click();
+  await pageAction(page, "Edit manual rates");
 }
 const savedRates = (page: Page): Promise<Rates> =>
   page.evaluate(
@@ -57,4 +56,41 @@ test("a manual rate typed with many decimals is saved as typed", async ({
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(await savedRates(p)).toEqual({ ...rates, INR: 0.0044871 });
+});
+test("the converted amount follows what is typed, and a failed update keeps the saved rates", async ({
+  page: p,
+}) => {
+  const state = normalizeWorkspace(demoState());
+  state.settings.rates = { ...rates, USD: 0.376 };
+  await p.addInitScript(
+    (value: Workspace) => localStorage.setItem("northline-bh-demo-v1", JSON.stringify(value)),
+    state,
+  );
+  await p.route("https://open.er-api.com/**", (route) => route.abort());
+  await p.goto("/#/demo/currency");
+  const converted = p.getByTestId("converted-amount"),
+    amount = p.getByLabel("Convert amount", { exact: true });
+  await amount.fill("37.6");
+  await expect(converted).toHaveText("USD 100.000");
+  await p.getByRole("button", { name: "Swap currencies", exact: true }).click();
+  await expect(converted).toHaveText("BHD 14.138");
+  // An empty field is no mistake; a fourth decimal is.
+  await amount.fill("");
+  await expect(converted).toHaveText("BHD 0.000");
+  await expect(p.getByRole("alert")).toHaveCount(0);
+  await amount.fill("1.2345");
+  await expect(p.getByRole("alert")).toContainText("three decimal places");
+  // Arabic digits are read as they are, and never turned into another amount.
+  await amount.fill("١٢٫٥");
+  await expect(converted).toHaveText("BHD 4.700");
+  await expect(p.getByRole("alert")).toHaveCount(0);
+  // What is no number gives no amount, and the field says so once it is left.
+  await amount.fill("1,250");
+  await expect(converted).toHaveText("—");
+  await amount.blur();
+  await expect(p.getByRole("alert")).toHaveText("Enter a number, such as 12.500.");
+  await amount.fill("1");
+  await p.getByRole("button", { name: "Update rates", exact: true }).click();
+  await expect(p.getByRole("alert")).toContainText("Check your connection");
+  await expect(p.getByTestId("saved-rates")).toContainText("BHD 0.3760");
 });

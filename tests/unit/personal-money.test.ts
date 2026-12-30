@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import { entryForm } from "../../src/application/forms.ts";
-import { categoryPaths } from "../../src/domain/commands.ts";
+import { categoryPaths } from "../../src/domain/categories.ts";
 import {
   budgetParts,
   budgetStats,

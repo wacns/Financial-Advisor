@@ -38,17 +38,8 @@ const everyYear: Counted = {
  */
 export const sentences = {
   // Rows and lists
-  "Pin {name}": "تثبيت {name}",
-  "Unpin {name}": "إلغاء تثبيت {name}",
   "Edit {name}": "تعديل {name}",
-  "Copy {name}": "نسخ {name}",
-  "Template {name}": "حفظ {name} كقالب",
-  "Delete {name}": "حذف {name}",
-  "Rename {name}": "إعادة تسمية {name}",
   "Update {name} progress": "تحديث تقدم {name}",
-  "Pause {name}": "إيقاف {name} مؤقتاً",
-  "Resume {name}": "استئناف {name}",
-  "Archive {name}": "أرشفة {name}",
   "Reopen {name}": "إعادة فتح {name}",
   "Receipt for {name}": "إيصال {name}",
   "{count} transactions": {
@@ -57,6 +48,23 @@ export const sentences = {
     few: "{count} حركات",
     many: "{count} حركة",
   },
+  "In {some} of {all} accounts": "في {some} من {all} حسابات",
+  "All {count} transactions": {
+    one: "الحركة الوحيدة",
+    two: "الحركتان",
+    few: "كل الحركات وعددها {count}",
+    many: "كل الحركات وعددها {count}",
+    other: "كل الحركات وعددها {count}",
+  },
+  "{count} accounts": {
+    one: "حساب واحد",
+    two: "حسابان",
+    few: "{count} حسابات",
+    many: "{count} حساباً",
+    other: "{count} حساب",
+  },
+  "Savings rate: {percent}%": "معدل الادخار: {percent}٪",
+  "{spent} of {limit}": "{spent} من {limit}",
   "{count} transactions · {currency}": {
     one: "حركة واحدة · {currency}",
     two: "حركتان · {currency}",
@@ -88,15 +96,15 @@ export const sentences = {
 
   // Overview and reports
   "Net this month: {amount}": "صافي الشهر: {amount}",
-  "Budget remaining: {amount}": "المتبقي من الميزانية: {amount}",
-  "{percent}% less spending than the previous month.":
-    "إنفاق أقل بنسبة {percent}٪ من الشهر السابق.",
-  "{percent}% more spending than the previous month.":
-    "إنفاق أكثر بنسبة {percent}٪ من الشهر السابق.",
-  "{percent}% less than the previous month": "أقل بنسبة {percent}٪ من الشهر السابق",
-  "{percent}% more than the previous month": "أكثر بنسبة {percent}٪ من الشهر السابق",
-  "{amount} in next scheduled payments this month":
-    "{amount} للدفعات المجدولة القادمة هذا الشهر",
+  "{percent}% less spent than last month": "إنفاق أقل بنسبة {percent}٪ من الشهر الماضي",
+  "{percent}% more spent than last month": "إنفاق أكثر بنسبة {percent}٪ من الشهر الماضي",
+  "Was {amount}": "كان {amount}",
+  "{percent}% less": "أقل بنسبة {percent}٪",
+  "{percent}% more": "أكثر بنسبة {percent}٪",
+  "{percent}% of spending": "{percent}٪ من المصروفات",
+  "{percent}% of income": "{percent}٪ من الدخل",
+  "{amount}K": "{amount} ألف",
+  "{amount}M": "{amount} مليون",
   "{count} category is over budget.": "تجاوز تصنيف واحد ميزانيته.",
   "{count} categories are over budget.": {
     two: "تجاوز تصنيفان ميزانيتهما.",
@@ -105,20 +113,11 @@ export const sentences = {
     other: "تجاوز {count} تصنيف ميزانياتها.",
   },
   "In {income} · Out {expenses}": "الدخل {income} · المصروفات {expenses}",
-  "Income {income} · Expenses {expenses} · Net {net}":
-    "الدخل {income} · المصروفات {expenses} · الصافي {net}",
-  "{range} (end exclusive)": "{range} (لا يشمل يوم النهاية)",
-  "Reporting currency: {currency}": "عملة التقارير: {currency}",
-  "Reporting cycle starts on day {day}": "تبدأ دورة التقارير في اليوم {day}",
+  "Day {day}": "اليوم {day}",
 
   // Accounts
-  "{rate} reward points per currency unit · {points} earned points":
-    "{rate} نقطة مكافأة لكل وحدة عملة · النقاط المكتسبة: {points}",
-  "APR: {rate}% · Estimated annual interest: {amount}":
-    "معدل الفائدة السنوي: {rate}٪ · الفائدة السنوية المقدرة: {amount}",
   "Credit utilization: {percent}% of {amount}":
     "المستخدم من حد الائتمان: {percent}٪ من {amount}",
-  "Cost basis: {cost} · Gain: {gain}": "تكلفة الاستثمار: {cost} · الربح: {gain}",
   "Maturity: {date} · {count} days": {
     one: "الاستحقاق: {date} · يوم واحد",
     two: "الاستحقاق: {date} · يومان",
@@ -126,16 +125,12 @@ export const sentences = {
     many: "الاستحقاق: {date} · {count} يوماً",
     other: "الاستحقاق: {date} · {count} يوم",
   },
-  "Term completed: {percent}% · Estimated maturity: {amount}":
-    "المنقضي من المدة: {percent}٪ · المبلغ المقدر عند الاستحقاق: {amount}",
   "Original loan: {amount} · {count} estimated payments remaining": {
     one: "القرض الأصلي: {amount} · المتبقي تقريباً: دفعة واحدة",
     two: "القرض الأصلي: {amount} · المتبقي تقريباً: دفعتان",
     few: "القرض الأصلي: {amount} · المتبقي تقريباً: {count} دفعات",
     many: "القرض الأصلي: {amount} · المتبقي تقريباً: {count} دفعة",
   },
-  "Choose Search all dates to search outside the selected reporting month. Amount limits use {currency}.":
-    "اختر «البحث في كل التواريخ» للبحث خارج شهر التقرير المحدد. حدود المبلغ بعملة {currency}.",
 
   // Budgets, goals, debts and projects
   "{count} days left · {amount} per day available": {
@@ -146,27 +141,12 @@ export const sentences = {
     many: "بقي {count} يوماً · المتاح يومياً {amount}",
     other: "بقي {count} يوم · المتاح يومياً {amount}",
   },
-  "{amount} remaining · {percent}% used":
-    "المتبقي {amount} · المستخدم {percent}٪",
   "of {amount} · {percent}%": "من {amount} · {percent}٪",
+  "{amount} · {percent}%": "{amount} · {percent}٪",
+  "Converted to {currency} at your saved exchange rates":
+    "محوّل إلى {currency} بأسعارك المحفوظة",
+  "{amount} is not in a category yet.": "{amount} غير موزعة على التصنيفات بعد.",
   "Progress: {name}": "التقدم: {name}",
-  "outstanding · {amount} planned monthly":
-    "الأصل المتبقي · الدفعة الشهرية المخططة {amount}",
-  "{name}: {amount} principal · {date}": "{name}: {amount} من الأصل · {date}",
-  "of {budget} · {amount} remaining": "من {budget} · المتبقي {amount}",
-  "Target: {date}": "الموعد المستهدف: {date}",
-  "Contracted: {contracted} · Paid: {paid}":
-    "قيمة العقود: {contracted} · المدفوع: {paid}",
-  "Contract balance: {owed} · Forecast: {forecast}":
-    "المتبقي من العقود: {owed} · المتوقع: {forecast}",
-  "Contingency: {reserve} · Unallocated: {unallocated}":
-    "الاحتياطي: {reserve} · غير الموزع: {unallocated}",
-  "Original {original} · Current {current}":
-    "القيمة الأصلية {original} · الحالية {current}",
-  "Daily room: {amount}": "المتاح يومياً: {amount}",
-  "Week {number} · {date}": "الأسبوع {number} · {date}",
-  "Included: {included} · Excluded: {excluded}":
-    "المشمول: {included} · المستثنى: {excluded}",
   "{amount} left": "المتبقي {amount}",
   "Over by {amount}": "تجاوز بمقدار {amount}",
   "Cash: {amount} left of {limit}": "نقداً: المتبقي {amount} من {limit}",
@@ -176,9 +156,38 @@ export const sentences = {
     "بطاقة الائتمان: المتبقي {amount} من {limit}",
   "Credit card: over by {amount} (limit {limit})":
     "بطاقة الائتمان: تجاوز بمقدار {amount} (الحد {limit})",
-  "Spent in cash: {cash} · On the credit card: {card}":
-    "المنفق نقداً: {cash} · ببطاقة الائتمان: {card}",
   "Add spending for {name}": "إضافة إنفاق: {name}",
+  "From {date}": "من {date}",
+  "Until {date}": "حتى {date}",
+  "One day left": "بقي يوم واحد",
+  "{count} days left": {
+    one: "بقي يوم واحد",
+    two: "بقي يومان",
+    few: "بقيت {count} أيام",
+    many: "بقي {count} يوماً",
+    other: "بقي {count} يوم",
+  },
+  "Expired on {date}": "انتهى في {date}",
+  "Covered until {date}": "مشمول حتى {date}",
+  "Received for {month}": "المستلم لشهر {month}",
+  "{now} → {after}": "{now} إلى {after}",
+  "Exported on {date}": "صُدّرت في {date}",
+  "One record you have now is not in this backup. Restoring removes it.":
+    "سجل واحد لديك الآن غير موجود في هذه النسخة. الاستعادة تحذفه.",
+  "{count} records you have now are not in this backup. Restoring removes them.": {
+    one: "سجل واحد لديك الآن غير موجود في هذه النسخة. الاستعادة تحذفه.",
+    two: "سجلان لديك الآن غير موجودين في هذه النسخة. الاستعادة تحذفهما.",
+    few: "{count} سجلات لديك الآن غير موجودة في هذه النسخة. الاستعادة تحذفها.",
+    many: "{count} سجلاً لديك الآن غير موجود في هذه النسخة. الاستعادة تحذفها.",
+    other: "{count} سجل لديك الآن غير موجود في هذه النسخة. الاستعادة تحذفها.",
+  },
+  "Left in {name}": "المتبقي في {name}",
+  "{name} is over by": "تجاوزت {name} بمقدار",
+  "of {amount}": "من {amount}",
+  "Week {number}": "الأسبوع {number}",
+  "{amount} spent": "المنفق {amount}",
+  "{amount} left of {limit}": "المتبقي {amount} من {limit}",
+  "{amount} over {limit}": "تجاوز بمقدار {amount} للحد {limit}",
   "{amount} of this budget is free. Choose the person's name as the category when you record their spending. A credit card account uses the card amount; every other account uses the cash amount.":
     "المتاح من هذه الميزانية {amount}. اختر اسم الشخص كتصنيف عند تسجيل إنفاقه. يُخصم الإنفاق من حساب بطاقة الائتمان من مبلغ البطاقة، ومن أي حساب آخر من المبلغ النقدي.",
   "Only {amount} of this budget is free. Raise its total limit first, under Edit cycle budget.":
@@ -187,11 +196,8 @@ export const sentences = {
     "هذه الميزانية تستثني {category}. أزله من التصنيفات المستثناة أولاً.",
   "{name} already covers {category}. Edit that sub-budget instead.":
     "{name} تشمل {category} بالفعل. عدّل تلك الميزانية الفرعية بدلاً من ذلك.",
-  "Allocated: {amount}": "الموزع: {amount}",
-  "Covered recorded spending: {amount}": "الإنفاق المسجل المشمول: {amount}",
-  "Unallocated budget: {amount}": "الميزانية غير الموزعة: {amount}",
-  "Leave all weekly fields empty to distribute evenly. Week 4 includes the remaining days. Category paths: {paths}. Sub-budgets must fit their parent and cannot overlap categories.":
-    "اترك كل حقول الأسابيع فارغة للتوزيع بالتساوي. يشمل الأسبوع 4 الأيام المتبقية. اكتب التصنيفات بهذه الأسماء: {paths}. يجب ألا تتجاوز الميزانيات الفرعية الميزانية الرئيسية وألا تتداخل تصنيفاتها.",
+  "{name} already covers {from} to {to}. Choose another month, or edit that budget instead.":
+    "{name} تغطي الفترة من {from} إلى {to} بالفعل. اختر شهراً آخر، أو عدّل تلك الميزانية بدلاً من ذلك.",
 
   // Schedules, subscriptions and installments
   "{date}, {count} payment": "{date}، دفعة واحدة",
@@ -200,39 +206,63 @@ export const sentences = {
     few: "{date}، {count} دفعات",
     many: "{date}، {count} دفعة",
   },
+  "Today, {day}": "اليوم، {day}",
   "Next due: {date}": "الاستحقاق القادم: {date}",
-  "Every {count} daily": everyDay,
-  "Every {count} weekly": everyWeek,
-  "Every {count} monthly": everyMonth,
-  "Every {count} yearly": everyYear,
-  "every {count} daily": everyDay,
-  "every {count} weekly": everyWeek,
-  "every {count} monthly": everyMonth,
-  "every {count} yearly": everyYear,
-  "{repeat} · {amount} / month equivalent": "{repeat} · ما يعادل {amount} شهرياً",
+  "Including {amount} overdue": "منها {amount} متأخرة",
+  "Every {count} days": everyDay,
+  "Every {count} weeks": everyWeek,
+  "Every {count} months": everyMonth,
+  "Every {count} years": everyYear,
+  "Due in {count} days": {
+    one: "مستحق خلال يوم",
+    two: "مستحق خلال يومين",
+    few: "مستحق خلال {count} أيام",
+    many: "مستحق خلال {count} يوماً",
+    other: "مستحق خلال {count} يوم",
+  },
+  "{count} active subscriptions": {
+    zero: "لا توجد اشتراكات سارية",
+    one: "اشتراك واحد سارٍ",
+    two: "اشتراكان ساريان",
+    few: "{count} اشتراكات سارية",
+    many: "{count} اشتراكاً سارياً",
+    other: "{count} اشتراك سارٍ",
+  },
+  "{count} active plans": {
+    zero: "لا توجد خطط سارية",
+    one: "خطة واحدة سارية",
+    two: "خطتان ساريتان",
+    few: "{count} خطط سارية",
+    many: "{count} خطة سارية",
+  },
+  "{number} of {count} paid": {
+    one: "سُددت {number} من دفعة واحدة",
+    two: "سُددت {number} من دفعتين",
+    few: "سُددت {number} من {count} دفعات",
+    many: "سُددت {number} من {count} دفعة",
+  },
+  "Cancel {name}?": "هل تريد إلغاء {name}؟",
+  "Delete {name}?": "هل تريد حذف {name}؟",
+  "left of {amount}": "المتبقي من {amount}",
+  "Payment {number}": "الدفعة {number}",
   "{number} / {count} paid · {paid} paid · {remaining} remaining": {
     one: "سُددت {number} من دفعة واحدة · المدفوع {paid} · المتبقي {remaining}",
     two: "سُددت {number} من دفعتين · المدفوع {paid} · المتبقي {remaining}",
     few: "سُددت {number} من {count} دفعات · المدفوع {paid} · المتبقي {remaining}",
     many: "سُددت {number} من {count} دفعة · المدفوع {paid} · المتبقي {remaining}",
   },
-  "Overdue: {date} · {amount}": "متأخر: {date} · {amount}",
-  "Next payment: {date} · {amount}": "الدفعة القادمة: {date} · {amount}",
   "Trial ends: {date}": "تنتهي الفترة التجريبية: {date}",
-  "Record {name}": "تسجيل دفعة {name}",
-  "Occurrence {number}, due {date}. Mark paid only updates this tracker, without changing balances or creating an expense. Use it for payments already recorded elsewhere.":
-    "الدفعة رقم {number}، تستحق في {date}. التحديد كمدفوع يحدّث هذا المتتبع فقط دون تغيير الأرصدة أو إنشاء مصروف. استخدمه للدفعات المسجلة في مكان آخر.",
+  "Payment {number}, due {date}. Choose Mark paid only for a payment that is already recorded somewhere else: it changes no balance and adds no expense.":
+    "الدفعة رقم {number}، تستحق في {date}. اختر «تحديد كمدفوع فقط» لدفعة مسجلة في مكان آخر: لا يتغير أي رصيد ولا يُضاف مصروف.",
   "Paid: {amount}": "المدفوع: {amount}",
-  "Received: {amount}": "المستلم: {amount}",
-  "Serial: {serial}": "الرقم التسلسلي: {serial}",
 
   // Currency tools
-  "{source} · Quote date {date}": "{source} · تاريخ السعر {date}",
+  "{source} · Quote date {date}": "\u200f{source} · تاريخ السعر {date}",
+  "{name} · {date}": "\u200f{name} · {date}",
   "Quote date: {date}": "تاريخ السعر: {date}",
   // An equation keeps its direction from left to right.
-  "1 {code} = {rate} BHD": "\u2066١ {code} = {rate} BHD\u2069",
-  "{date} · {source} · 1 USD = {rate} BHD":
-    "{date} · {source} · \u2066١ USD = {rate} BHD\u2069",
+  // An equation reads from the left in Arabic too.
+  "1 {from} = {rate} {to}": "\u20661 {from} = {rate} {to}\u2069",
 
   // Capture and assistant
   "Review entry {number}": "مراجعة الإدخال {number}",
@@ -272,12 +302,20 @@ export const sentences = {
   "Shared amount ({currency})": "المبلغ المشترك ({currency})",
   "Change access: {name}": "تغيير الصلاحية: {name}",
   "Remove {name}": "إزالة {name}",
+  "Ended on {date}": "انتهت في {date}",
+  "Can be used until {date}": "صالحة حتى {date}",
   "{role} access · Expires {date}. Keep this code private. Revoking it prevents further use.":
     "الصلاحية: {role} · تنتهي في {date}. احتفظ بهذا الرمز لنفسك. إلغاؤه يمنع استخدامه بعد ذلك.",
 
   // Data, updates and problems
   "{added} records imported; {skipped} duplicates skipped.":
     "السجلات المستوردة: {added}، والمكررة التي تم تخطيها: {skipped}.",
+  "{transfers} transfers were left out: record them between your accounts.":
+    "لم تُستورد التحويلات وعددها {transfers}، فسجّلها بين حساباتك.",
+  "{rows} rows of other accounts were left out: choose their account to import them.":
+    "لم تُستورد صفوف الحسابات الأخرى وعددها {rows}، فاختر حسابها لاستيرادها.",
+  "Use at most {max} characters.": "استخدم {max} حرفاً كحد أقصى.",
+  "Deleted. The next due date is still {date}.": "تم الحذف. ما زال تاريخ الاستحقاق التالي {date}.",
   "Version {version}": "الإصدار {version}",
   "Unable to load your workspace: {problem}": "تعذر تحميل مساحة عملك: {problem}",
 
@@ -301,9 +339,23 @@ export const sentences = {
   "{name} installment": "قسط {name}",
   "Imported entry": "إدخال مستورد",
   "Account transfer": "تحويل بين الحسابات",
+  "Balance reconciliation": "مطابقة الرصيد",
+  "Opening balance correction": "تصحيح الرصيد الافتتاحي",
   "Manama, Bahrain": "المنامة، البحرين",
   "Review captured transaction": "راجع الحركة الملتقطة",
   "Captured expense": "مصروف ملتقط",
+  // Names a form starts with
+  "Bank account": "الحساب البنكي",
+  Cash: "نقد",
+  "Credit card": "بطاقة ائتمان",
+  Salary: "الراتب",
+  Rent: "الإيجار",
+  "Electricity & water": "الكهرباء والماء",
+  Internet: "الإنترنت",
+  "Emergency fund": "صندوق الطوارئ",
+  Holiday: "إجازة",
+  "New car": "سيارة جديدة",
+  // Questions of the phone
   "Reset demo?": "إعادة بيانات التجربة؟",
   "Restore the sample workspace and remove your demo changes.":
     "استعادة مساحة العمل التجريبية وحذف تغييراتك.",
@@ -357,7 +409,7 @@ function valueText(value: SentenceValue): string {
   const { number, decimals } =
     typeof value === "number" ? { number: value, decimals: undefined } : value;
   if (!inArabic())
-    return decimals === undefined ? String(number) : number.toFixed(decimals);
+    return (decimals === undefined ? String(number) : number.toFixed(decimals)).replace("-", "−");
   return number.toLocaleString("ar-BH", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals ?? 3,
@@ -386,6 +438,8 @@ export function say<Text extends keyof Sentences>(
     valueText(given.get(name) ?? ""),
   );
 }
+/** A number on its own, in the digits of the language on screen. */
+export const numeral = (number: number | ReturnType<typeof fixed>) => valueText(number);
 /** A name someone typed. In Arabic it is marked, so it is never taken for a text of the app. */
 export const asTyped = (name: string) => (inArabic() && name ? isolate(name) : name);
 /** A category as shown: the ones every workspace has are translated, added ones stay as typed. */
@@ -414,11 +468,25 @@ export const recordProblem = (message: string) =>
     : undefined;
 /** Text for a record or an input, without the marks that only matter on screen. */
 export const unmarked = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
-/** The names typed into one field, such as tags. An Arabic keyboard types its own comma. */
-export const typedList = (value: unknown): string[] =>
-  String(value || "")
-    .split(inArabic() ? /[,،]/ : ",")
-    .map((name) => name.trim())
-    .filter(Boolean);
+/**
+ * The names typed into one field, such as tags. An Arabic keyboard types its own comma. A known name
+ * that has a comma of its own stays whole.
+ */
+export function typedList(value: unknown, known: readonly string[] = []): string[] {
+  const comma = inArabic() ? /[,،]/ : ",",
+    parts = (text: string) => text.split(comma).map((part) => part.trim()),
+    typed = parts(String(value || "")),
+    whole = known
+      .map((name) => ({ name, is: parts(name) }))
+      .filter(({ is }) => is.length > 1)
+      .sort((a, b) => b.is.length - a.is.length),
+    names: string[] = [];
+  for (let at = 0; at < typed.length; ) {
+    const found = whole.find(({ is }) => is.every((part, i) => part === typed[at + i]));
+    names.push(found?.name ?? typed[at] ?? "");
+    at += found?.is.length ?? 1;
+  }
+  return names.filter(Boolean);
+}
 /** Several names in a row. */
 export const listed = (names: readonly string[]) => names.join(inArabic() ? "، " : ", ");

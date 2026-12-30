@@ -1,5 +1,6 @@
 import { convert, recordValue } from "./domain/model.ts";
 import { cycleRange } from "./domain/cycles.ts";
+import { earnedPoints, receivedAmount } from "./domain/ledger.ts";
 import {
   bahrainDate,
   CURRENCY,
@@ -108,12 +109,15 @@ export function addTransaction(
     1000;
   const rewardPoints =
     transaction.rewardPoints == null || transaction.rewardPoints === ""
-      ? transaction.type === "expense"
-        ? Math.round(amount * (account.rewardRate || 0) * 1000) / 1000
-        : 0
+      ? earnedPoints(state, { ...transaction, amount })
       : transaction.rewardPoints;
   state.transactions.unshift(
-    checkedLater<Transaction>({ ...transaction, amount, rewardPoints }),
+    checkedLater<Transaction>({
+      ...transaction,
+      amount,
+      rewardPoints,
+      currency: account.currency || "BHD",
+    }),
   );
   return state;
 }
@@ -135,18 +139,8 @@ export function addTransfer(
   if (!name || name.length > 80)
     throw Error("Enter a description between 1 and 80 characters.");
   const sourceBalance = toFils(source.balance) - fils;
-  const received =
-    transfer.received === "" || transfer.received == null
-      ? convert(
-          state,
-          transfer.amount,
-          source.currency || "BHD",
-          destination.currency || "BHD",
-        )
-      : Number(transfer.received);
-  const receivedFils = toFils(received);
-  if (receivedFils <= 0) throw Error("Enter a valid amount received.");
-  const destinationBalance = toFils(destination.balance) + receivedFils;
+  const received = receivedAmount(state, transfer);
+  const destinationBalance = toFils(destination.balance) + toFils(received);
   // Validate both resulting balances before changing either account.
   toFils(sourceBalance / 1000);
   toFils(destinationBalance / 1000);
@@ -232,7 +226,7 @@ export function demoState(): StoredWorkspace {
     ],
     transactions: [
       tx("1", "Alosra supermarket", "Food & drink", 32.475, 15),
-      tx("2", "Monthly salary", "Income", 1800, 14, "income"),
+      { ...tx("2", "Monthly salary", "Income", 1800, 14, "income"), salaryMonth: month },
       tx("3", "Batelco mobile bill", "Utilities", 11, 14),
       tx("4", "Coffee in Adliya", "Food & drink", 2.85, 13),
       tx("5", "City Centre Bahrain", "Shopping", 24.9, 12),
@@ -272,6 +266,7 @@ export function demoState(): StoredWorkspace {
         return rows.map(([name, category, amount, day, type], j) => ({
           ...tx(`history-${i}-${j}`, name, category, amount, day, type),
           date: `${period}-${String(day).padStart(2, "0")}`,
+          ...(type === "income" ? { salaryMonth: period } : {}),
         }));
       }).flat(),
     ],
@@ -286,6 +281,7 @@ export function demoState(): StoredWorkspace {
         id: "salary-plan",
         name: "Monthly salary",
         type: "income",
+        isSalary: true,
         category: "Income",
         amount: 1800,
         accountId: "current",

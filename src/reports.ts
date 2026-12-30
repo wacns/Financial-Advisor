@@ -1,9 +1,9 @@
 import { basicBudgetStats } from "./domain/reports.ts";
-import { recordValue } from "./domain/model.ts";
-import { cycleRange } from "./domain/cycles.ts";
+import { accountCurrency, recordValue } from "./domain/model.ts";
+import { addDays, cycleKey, cycleRange } from "./domain/cycles.ts";
 import { categorySpend, summary } from "./finance.ts";
-import { toFils, isCivilDate } from "./locale.ts";
-import { nextOccurrence, upcomingPayments } from "./planning.ts";
+import { bahrainDate, toFils, isCivilDate } from "./locale.ts";
+import { nextOccurrence, scheduledAmount, upcomingPayments } from "./planning.ts";
 import { commitmentCalendar } from "./domain/commitments.ts";
 import type { CalendarRow } from "./domain/commitments.ts";
 import type { Recurring, Transaction, Workspace } from "./domain/types.ts";
@@ -27,9 +27,9 @@ export function accountReport(state: Workspace, accountId = "all"): Workspace {
 }
 
 export function spendingBreakdown(state: Workspace, month: string) {
-  const totals = new Map<string, number>();
+  const totals = new Map<string, number>(),
+    { from, until } = cycleRange(state, month);
   for (const t of state.transactions) {
-    const { from, until } = cycleRange(state, month);
     if (!(t.type === "expense") || t.date < from || t.date >= until) continue;
     totals.set(
       t.category,
@@ -48,11 +48,13 @@ export function monthlyTrend(state: Workspace, month: string) {
   });
 }
 
+/** The monthly budgets together. A yearly one has its own days, so it is left out of a month. */
 export function budgetHealth(state: Workspace, month: string) {
   let limit = 0,
     spent = 0,
     exceeded = 0;
   for (const budget of state.budgets) {
+    if (budget.period === "Yearly") continue;
     const stats = basicBudgetStats(state, budget, month),
       amount = toFils(stats.spent);
     limit += toFils(stats.limit);
@@ -87,7 +89,15 @@ export type CalendarEntry =
       status: "recorded";
       actionable: false;
     });
-export function calendarEntries(state: Workspace, month: string): CalendarEntry[] {
+/**
+ * What was paid and what is planned in a month. A date that was missed counts once, as a plan moves
+ * on only when it is recorded: until then, the dates that followed it have no entry.
+ */
+export function calendarEntries(
+  state: Workspace,
+  month: string,
+  today: string = bahrainDate(),
+): CalendarEntry[] {
   if (!isCivilDate(`${month}-01`)) throw Error("Choose a valid month.");
   const start = `${month}-01`;
   const end = `${shiftMonth(month, 1)}-01`;
@@ -121,9 +131,11 @@ export function calendarEntries(state: Workspace, month: string): CalendarEntry[
       }
     }
     while (date < end) {
-      if (date >= start)
+      const amount = scheduledAmount(state, r, date);
+      if (date >= start && amount > 0)
         entries.push({
           ...r,
+          amount,
           date,
           kind: "recurring",
           status: date === r.nextDue ? "due" : "projected",
@@ -142,12 +154,29 @@ export function calendarEntries(state: Workspace, month: string): CalendarEntry[
     if ((t.recurringId || t.debtId) && t.date >= start && t.date < end)
       entries.push({
         ...t,
+        currency: t.currency || accountCurrency(state, t.accountId),
         kind: "transaction",
         status: "recorded",
         actionable: false,
       });
   }
-  return entries.sort(
-    (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
-  );
+  return entries
+    .filter((entry) => entry.status !== "projected" || entry.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+}
+/**
+ * What is planned in a reporting month, which can start on any day, and is not recorded yet. The
+ * current one also has what was due before it.
+ */
+export function plannedInCycle(state: Workspace, month: string, today: string = bahrainDate()) {
+  const { from, until } = cycleRange(state, month),
+    months = new Set([from.slice(0, 7), addDays(until, -1).slice(0, 7)]),
+    due = [...months]
+      .flatMap((one) => calendarEntries(state, one, today))
+      .filter((entry) => entry.status !== "recorded" && entry.date >= from && entry.date < until),
+    late =
+      month === cycleKey(state, today)
+        ? upcomingPayments(state).filter((row) => row.nextDue < from)
+        : [];
+  return { late, due };
 }
