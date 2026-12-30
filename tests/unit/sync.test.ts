@@ -1056,6 +1056,9 @@ test("a delete that was undone without a connection does not go alone after a re
   phone.sync.save(undoStep(change, before, phone.shown()));
   await idle();
   assert.deepEqual([phone.sync.snapshot().unsaved, values.size], [0, 0]);
+  assert.ok(sameData(phone.seen.at(-1)?.workspace, before), "on screen");
+  // It was said that a change waits, and now none does.
+  assert.deepEqual(phone.reports, [{ type: "waiting", kept: true }, { type: "saved" }]);
   assert.ok(sameData(phone.shown(), before));
   // The app closes here, and starts with a connection.
   cloud.offline = false;
@@ -1063,6 +1066,40 @@ test("a delete that was undone without a connection does not go alone after a re
   await idle();
   assert.ok(sameData(again.shown().transactions, before.transactions));
   assert.deepEqual([cloud.writes, again.reports.filter(({ type }) => type === "lost")], [0, []]);
+});
+test("what was saved between a delete and its undo, and needs the delete, stays", async () => {
+  const cloud = fakeServer(),
+    { store } = memory(),
+    phone = device(cloud.server, { keep: keepChanges(store, "me") }),
+    project = () => must(cloud.saved().projects[0], "project"),
+    projectId = project().id,
+    due = "2026-12-01";
+  cloud.other("projectCategory", { projectId, name: "Works", budget: 90 });
+  const categoryId = must(project().categories.at(-1), "category").id;
+  cloud.other("projectContract", { projectId, name: "Painter", original: 50, categoryId });
+  const contractId = must(project().contracts.at(-1), "contract").id,
+    milestone = { projectId, contractId, name: "Deposit", due };
+  cloud.other("projectMilestone", { ...milestone, amount: 20 });
+  const deposit = () => must(project().milestones.at(-1), "milestone"),
+    accountId = must(cloud.saved().accounts[0], "account").id;
+  cloud.other("projectPayment", { projectId, milestoneId: deposit().id, accountId, amount: 10, date: due });
+  const paid = () => cloud.saved().transactions.filter(({ milestoneId }) => milestoneId === deposit().id);
+  await phone.open();
+  cloud.offline = true;
+  const before = phone.shown(),
+    change = phone.save("deleteTransaction", {}, must(paid()[0], "payment").id),
+    after = phone.shown();
+  // Less than the payment, so this only fits without it.
+  phone.save("projectMilestone", { ...milestone, amount: 5 }, deposit().id);
+  phone.sync.save(undoStep(change, before, after));
+  await idle();
+  // The app closes here, and starts with a connection.
+  cloud.offline = false;
+  const again = device(cloud.server, { keep: keepChanges(store, "me") });
+  await again.open();
+  await idle();
+  assert.deepEqual([deposit().amount, paid().length], [5, 1]);
+  assert.deepEqual(again.reports.filter(({ type }) => type === "dropped"), []);
 });
 test("an undo still goes when the delete had arrived and only its answer was lost", async () => {
   const cloud = fakeServer(),

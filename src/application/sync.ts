@@ -281,19 +281,24 @@ export function createSync({
     say = false;
     void reportWaiting();
   }
+  /** Whether a step is the undo of a change. */
+  const takesBack = (step: Step, change: Change) => step.type === "undo" && step.of === change.id;
+  /** Lets go of pending changes that will not be written. */
+  function leaveOut(changes: Change[]) {
+    pending = pending.filter((change) => !changes.includes(change));
+    forget(changes);
+  }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace) {
     // What was deleted and brought back before the server knew of it never went. Doing both again
-    // would put an old copy over what another device saved.
-    const undone = pending.filter(({ id, step }) =>
-      pending.some((other) =>
-        step.type === "undo"
-          ? step.of === other.id
-          : other.step.type === "undo" && other.step.of === id,
-      ),
+    // would put an old copy over what another device saved. Something saved in between can need the
+    // delete, so then both are done.
+    leaveOut(
+      pending.flatMap((change, at) => {
+        const last = pending[at - 1];
+        return last && takesBack(change.step, last) ? [last, change] : [];
+      }),
     );
-    pending = pending.filter((change) => !undone.includes(change));
-    forget(undone);
     let next = from;
     const dropped: { change: Change; problem: string }[] = [];
     for (const change of pending)
@@ -307,12 +312,16 @@ export function createSync({
           base = null;
           throw new Refused(problemOf(error));
         }
+        // Without its undo, the delete would go alone.
+        const deleted = pending.find((other) => takesBack(change.step, other));
+        if (deleted) {
+          leaveOut([deleted, change]);
+          return rebuild(from);
+        }
         dropped.push({ change, problem: problemOf(error) });
       }
     if (dropped.length) {
-      const gone = dropped.map(({ change }) => change);
-      pending = pending.filter((change) => !gone.includes(change));
-      forget(gone);
+      leaveOut(dropped.map(({ change }) => change));
       report({
         type: "dropped",
         changes: dropped.map(({ change, problem }) => ({ change: named(change), problem })),
@@ -481,10 +490,14 @@ export function createSync({
         return false;
       }
     }
+    allSaved();
+    return true;
+  }
+  /** Nothing waits any more, which is said when it was said that something did. */
+  function allSaved() {
     if (behind && !closed) report({ type: "saved" });
     behind = false;
     say = true;
-    return true;
   }
   function run(): Promise<void> {
     if (closed || resting || !shown || (!pending.length && confirmed)) return running ?? Promise.resolve();
@@ -680,22 +693,20 @@ export function createSync({
       if (step.type === "replace") forget(pending.splice(0));
       shown = next;
       turn++;
-      // A delete that never left goes with its undo. That one can be too large to keep on the device,
-      // and after a restart the delete would go alone.
-      const deleted = pending.find(
-        ({ id }) => step.type === "undo" && id === step.of && !tried.has(id),
-      );
-      if (deleted) {
-        pending = pending.filter((other) => other !== deleted);
-        forget([deleted]);
+      const last = pending.at(-1);
+      if (last && takesBack(step, last) && !tried.has(last.id)) {
+        // The delete never left, so it goes with its undo. That one can be too large to keep on the
+        // device, and after a restart the delete would go alone.
+        leaveOut([last]);
+        if (!pending.length && confirmed) allSaved();
       } else {
         pending.push(change);
         remember(change);
+        say = true;
+        if (unreached) sayNow();
       }
-      say = true;
-      if (unreached) sayNow();
-      if (running) announce();
-      else void run();
+      void run();
+      announce();
       return change;
     },
     refresh,
