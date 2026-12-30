@@ -54,8 +54,8 @@ jobs:
   # flow in turn on the same Mac. The app and the build caches are saved before the flows, so a
   # rerun after a failed flow doesn't build again.
   ios:
-    # The same kind of Mac as ios-build.yml ends up on: Expo SDK 58 needs Xcode 26.4 or newer, and
-    # macos-15 stops at 26.3 (expo/expo issue 52754).
+    # The same system as ios-build.yml gets from macos-latest. macos-15 stops at Xcode 26.3, which
+    # can't compile Expo's newer iOS parts (expo/expo issue 52754); Xcode 26.6 can.
     runs-on: macos-26
     # About 20 minutes with a warm compiler cache, and longer without one.
     timeout-minutes: 90
