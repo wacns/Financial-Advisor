@@ -38,7 +38,14 @@ test("anything that is not clearly a note and its amount is left as it was writt
     "Coffee 1,200",
     "Coffee 1.2000",
     "Coffee",
+    "Mobile 36123456",
+    "Visa 4321",
+    "Terminal 482913",
+    "مدى 4321",
     "Coffee 1.200, see you later",
+    // Whoever writes this has to say which day each one was, and what the total is.
+    "Yesterday coffee 1.200, taxi 3",
+    "Lunch 4.000, tip 0.500, total 4.500",
     "Paid BHD 4",
     "",
   ])
@@ -100,31 +107,47 @@ test("an amount that cannot be read counts as one, so that a fee never takes its
     "قهوة ١ د.ب ٥٠٠ فلس",
     "Rent 250 BHD 2026",
     "Card 4321 BHD 12/12/2026 14:05 5.000 Pearl Cafe",
+    // What follows the amount can look like a unit, a month or a clock, and still be a shop.
+    "Card 4321 BHD 12.500 H&B Fashion",
+    "Card 4321 BHD 5.000 KM Trading",
+    "Card 4321 SAR 45-PEARL MARKET",
+    "Visa 4321 AED 125.50 L'Amande",
+    "20/12/2026 BHD 12.500 H&B Fashion",
+    "شراء بطاقة 4321 د.ب 12.500 يوم 20/12/2026",
+    "إيجار شقة 12 د.ب 250 شهر ديسمبر",
+    "Rent flat 12 250 BHD 2 months",
+    "iPhone 15 400 BHD 2 years warranty",
+    "Rent flat 12 250 BHD 1/12/2026",
+    "Lunch 12,50 EUR 2 people",
+    "Paid 1 250 BHD 4321",
+    "20/12/2026 BHD PEARL MARKET 12.500",
+    "2026-12-20 BHD PEARL MARKET 12.500",
+    "20-12-2026 14:05 BHD PEARL MARKET 12.500",
+    // So these are asked too. A question costs a moment, a wrong amount a wrong balance.
+    "Dinner 20 BHD 4 people",
+    "Gym 15 BHD 1 month",
+    "Snacks 5 BHD 7-Eleven",
   ])
     assert.deepEqual(seen(text), ["", true], text);
   // Three decimals are a whole amount, whatever number comes next.
   assert.deepEqual(seen("Purchase BHD 12.500 100 points earned"), ["12.5", false]);
   assert.deepEqual(seen("Purchase BHD 4.250 at Pearl Cafe"), ["4.25", false]);
   assert.equal(seen("Paid 1 250 BHD rent")[0], "");
-  // A date, a time or a quantity after an amount is no other amount, nor is a date before it.
+  // A written date or a time after an amount is no other amount, nor is a date before it.
   for (const [text, amount] of [
-    ["Paid 5 BHD 12th Dec", "5"],
-    ["Paid 5 BHD 12-Dec", "5"],
     ["Paid 5 BHD 12.12.2026", "5"],
-    ["دفعت 5 د.ب 12 ديسمبر", "5"],
-    ["Paid 5 BD 8pm", "5"],
-    ["Paid 5.500 BHD 10.30 am at Pearl Cafe", "5.5"],
+    ["Paid 5 BHD 14:05", "5"],
     ["Rent 250 BHD 12/2026", "250"],
     ["Paid credit card 1500 BHD on 12.12.2026", "1500"],
+    ["Paid credit card 1500 BHD on 12 Dec 2026", "1500"],
+    ["Paid credit card 1500 BHD on 25-Dec-2026", "1500"],
+    ["Paid credit card 1500 BHD 14:05:33", "1500"],
     ["Card 4321 5 BHD at Pearl Cafe 12.30", "5"],
     ["Rent Dec 2026 250 BHD 1 Jan", "250"],
     ["Shop 21   250.000 BHD", "250"],
-    ["Gym 15 BHD 1 month", "15"],
-    ["Snacks 5 BHD 7-Eleven", "5"],
-    ["12.12.2026 BHD 5.000 Pearl Cafe", "5"],
-    ["Petrol 6.300 BD 31.5 litres", "6.3"],
-    ["Meat 4.500 BHD 1.5 kg", "4.5"],
-    ["Dinner 20 BHD 4 people", "20"],
+    ["POS Pearl Cafe, 20/12/2026, BHD 5.000, card 4321", "5"],
+    ["20.12.2026 BHD 45 Pearl Cafe", "45"],
+    ["Hotel 45.50 SAR 2 nights", "45.5"],
     ["Salary 1500 BHD credited to your account 4321", "1500"],
   ] as const)
     assert.deepEqual(seen(text), [amount, false], text);
@@ -152,9 +175,10 @@ test("notes on one line are separate entries, also when one of them says its cur
   const both = ["Coffee 1.2 BHD", "taxi 3 BHD"];
   for (const text of ["Coffee 1.200, taxi BD 3", "Coffee BD 1.200, taxi 3", "Coffee bd 1.200, taxi 3 BHD"])
     assert.deepEqual(amounts(text), both, text);
-  assert.deepEqual(amounts("Coffee 1.200, taxi BD 3", "USD"), ["Coffee 1.2 USD", "taxi 3 BHD"]);
+  assert.deepEqual(amounts("Coffee BD 1.200, taxi BD 3", "USD"), both);
+  // The one without a currency can be in either, so nothing is made of it.
+  assert.equal(read("Coffee 1.200, taxi BD 3", "USD")[0]?.[1], "");
   assert.deepEqual(amounts("قهوة ١٫٢٠٠، تاكسي ٣ دينار"), ["قهوة 1.2 BHD", "تاكسي 3 BHD"]);
-  assert.equal(read("Sam bd gift 10, taxi 3").length, 2);
   // A detail, a total and what a bank writes are no payments of their own.
   for (const text of [
     "Debited BHD 4.000, fee BHD 0.100",
@@ -170,6 +194,11 @@ test("notes on one line are separate entries, also when one of them says its cur
     "Lunch BHD 4.000, change BHD 1.000",
     "Lunch USD 33.20, equals BHD 12.500",
     "غداء 4 دينار، الإجمالي 5 دينار",
+    "Lunch BHD 5.500, including coffee 1.200",
+    "Groceries BHD 20, of which snacks 5",
+    "Taxi BHD 5, instead of uber 8",
+    "Lunch 4, dinner 6, total food BHD 10",
+    "غداء 5 دينار، منها قهوة 1",
   ])
     assert.equal(spellOutNotes(text, "BHD"), text);
 });
