@@ -113,16 +113,9 @@ export default function PrivacyGate({ children }: { children?: ReactNode }) {
     </View>
   );
 }
-// React Native 0.88 no longer has StyleSheet.absoluteFillObject, so this spread adds nothing and
-// the cover is not stretched over the screen (see typescript-findings.md). It is read the same way
-// here so behavior is unchanged until that is fixed on purpose.
-const legacyFill = (() => {
-  const value: unknown = Reflect.get(StyleSheet, "absoluteFillObject");
-  return typeof value === "object" && value !== null ? value : undefined;
-})();
 const styles = StyleSheet.create({
   cover: {
-    ...legacyFill,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "#193b35",
     justifyContent: "center",
     alignItems: "center",

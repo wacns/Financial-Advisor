@@ -105,8 +105,8 @@ export default function EntryModal({
                 ),
                 value: values[field.name],
                 disabled: busy,
-                // FileField passes a file name; the native picker passes an option index here.
-                onChange: (value: string, fileName?: string | number) =>
+                // Only FileField passes a file name.
+                onChange: (value: string, fileName?: string) =>
                   setValues((previous) => ({
                     ...previous,
                     [field.name]: value,

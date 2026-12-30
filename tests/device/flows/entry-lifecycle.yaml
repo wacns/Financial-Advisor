@@ -1,9 +1,9 @@
 # Checklist: add an expense and the balance changes by the exact amount; it survives a
 # restart; editing then deleting it returns the balance to where it was.
 #
-# The page-header "Add transaction" button is not used: on phones the next section of the
-# page overlaps it and takes the tap (v1.7.1 too; see typescript-findings.md). Settings'
-# "Quick expense" opens the same transaction form.
+# Opens the form with the page-header "Add transaction" button on Home, and checks the same
+# button on Activity. In v1.7.1 the next section of the page covered that button and took the
+# tap (see typescript-findings.md), so this flow is expected to fail on the v1.7.1 APK.
 # Each form field shows a label above its input, and the input carries the same
 # accessibility label, so `index: 1` targets the input.
 appId: com.wacns.financialadvisor
@@ -12,11 +12,7 @@ name: Add, keep, edit and delete an expense
 - runFlow: start-app.yaml
 - runFlow: open-demo.yaml
 - assertVisible: '.*7,826\.500.*'
-- runFlow: open-settings.yaml
-- scrollUntilVisible:
-    element: "Quick expense"
-    timeout: 60000
-- tapOn: "Quick expense"
+- tapOn: "Add transaction"
 - extendedWaitUntil:
     visible: "A new money moment"
     timeout: 20000
@@ -47,6 +43,20 @@ name: Add, keep, edit and delete an expense
 - runFlow: open-demo.yaml
 - assertVisible: '.*7,825\.250.*'
 - tapOn: "Activity"
+- extendedWaitUntil:
+    visible: "Every little money moment."
+    timeout: 20000
+- tapOn: "Add transaction"
+- extendedWaitUntil:
+    visible: "A new money moment"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Cancel"
+    timeout: 20000
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "A new money moment"
+    timeout: 20000
 - scrollUntilVisible:
     element: "Edit CI coffee"
     timeout: 30000

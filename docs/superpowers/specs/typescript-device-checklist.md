@@ -4,7 +4,7 @@ The `typescript-conversion` branch passes every automated check. Those checks
 can't show how the app behaves on a real phone or an installed desktop app, so
 the branch merges only after the owner works through this list and signs it off.
 Behavior should match v1.7.1 exactly. Anything different is a conversion bug,
-except the lock cover noted under Android.
+except the lock cover noted under the steps.
 
 ## Automated results on the branch
 
@@ -100,9 +100,9 @@ Do these on Android, on iOS and on the desktop app, and tick each one.
 | Phones only: with device lock on, background the app and return; the lock appears and unlocking works | [ ] | [ ] | n/a |
 | Desktop only: Settings → App updates → **Check for updates** shows the version and no error | n/a | n/a | [ ] |
 
-For the lock step: the lock cover doesn't fill the whole screen. This was already
-true on v1.7.1 and is listed in `typescript-findings.md`. App content is still
-hidden. Only report it if it looks different from v1.7.1.
+For the lock step: on v1.7.1 the lock cover doesn't fill the whole screen (see
+`typescript-findings.md`). That is now fixed, so the dark green cover should reach
+every edge.
 
 ## Sign-off
 

@@ -467,7 +467,12 @@ function WorkspaceApp({
                       "calendar",
                       "insights",
                     ].includes(page) ? (
-                      <MonthSelector month={month} setMonth={setMonth} />
+                      // The row keeps the field's flex: 1 horizontal. Directly in this column, a
+                      // phone stretches the field downwards when the header wraps, which pushes the
+                      // button below under the next section, where it can't be tapped.
+                      <View style={{ flexDirection: "row" }}>
+                        <MonthSelector month={month} setMonth={setMonth} />
+                      </View>
                     ) : null}
                     {(() => {
                       const action = actions[page];
