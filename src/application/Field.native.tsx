@@ -136,7 +136,10 @@ export default function Field({
       );
     const long = type === "textarea",
       secret = type === "password",
-      plain = secret || type === "email";
+      plain = secret || type === "email",
+      // The iPhone's number keyboard has no key for it. React Native would add a second bar with
+      // its own Done, which saves the form, right under the one that only closes the keyboard.
+      done = onSubmit && !(ios && type === "number" && !signed);
     return (
       <TextInput
         ref={box}
@@ -172,7 +175,7 @@ export default function Field({
         }
         submitBehavior={long ? "newline" : "submit"}
         returnKeyType={
-          type === "search" ? "search" : type === "email" ? "next" : onSubmit ? "done" : "default"
+          type === "search" ? "search" : type === "email" ? "next" : done ? "done" : "default"
         }
         clearButtonMode={type === "search" ? "while-editing" : "never"}
         keyboardAppearance={colors === darkColors ? "dark" : "light"}
