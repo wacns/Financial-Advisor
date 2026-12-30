@@ -523,6 +523,8 @@ export function createSync({
       cancel();
     }
   }
+  /** An earlier try can have arrived all the same, so then it is not said that nothing changed. */
+  const notReached = () => new NotReached(unknown ? notKnown : noConnection);
   /**
    * Writes a step on the row the server has now, and shows it only once it is there. Null when that
    * row is not what the person saw.
@@ -541,18 +543,19 @@ export function createSync({
       if (error instanceof Refused) throw error;
     });
     open();
-    if (!found) throw new NotReached(noConnection);
+    if (!found) throw notReached();
     receive(found.row);
     announce();
     const before = open();
     // A device with an older copy saved over some changes. They go first.
     if (pending.length) throw new NotReached(notSaved);
-    // The person asks again for one that had arrived after all.
+    // The person asks again for one that had arrived after all, and that still stands.
     const earlier = unknown;
     unknown = null;
     if (
       earlier &&
       done.includes(earlier.change.id) &&
+      before.settings.freshStart?.id === earlier.after.settings.freshStart?.id &&
       sameData(earlier.change.step, step) &&
       (!seen || sameData(earlier.before, seen))
     ) {
@@ -570,15 +573,15 @@ export function createSync({
       arrived = true;
     } catch (error) {
       if (error instanceof Refused) throw error;
-      // Only the answer can be lost, so the server is asked what it has.
+      // Only the answer can be lost, so the server is asked what it has. Even then it can still
+      // arrive a moment later.
+      unknown = { change, before, after: next };
       const again = await read().catch(() => undefined);
-      if (!again) {
-        unknown = { change, before, after: next };
-        throw new NotReached(notKnown);
-      }
+      if (!again) throw new NotReached(notKnown);
       arrived = again.row !== null && openRow(again.row).done.includes(change.id);
     }
     if (!arrived) throw new NotReached(noConnection);
+    unknown = null;
     if (closed || resting) return { change, before, after: next };
     // Nothing from before it goes again.
     written = [];
@@ -703,7 +706,7 @@ export function createSync({
       // What is on its way goes first.
       if (running || pending.length || !confirmed) await within(limit, run());
       if (pending.length || making) throw new NotReached(notSaved);
-      if (running || !confirmed) throw new NotReached(noConnection);
+      if (running || !confirmed) throw notReached();
       const work = writeNow(step, limit, seen);
       cancelPause();
       turn++;

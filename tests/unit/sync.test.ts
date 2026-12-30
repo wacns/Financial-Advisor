@@ -772,6 +772,8 @@ test("one whose answer was lost can be asked for again, and still be undone", as
         cut = () => ((cloud.trouble = ["lost"]), (cloud.beforeWrite = () => (cloud.offline = true)));
       cut();
       await assert.rejects(fresh(phone, kind, seen), /not known whether/);
+      // Still without a connection, it is still not known.
+      await assert.rejects(fresh(phone, kind, seen), /not known whether/);
       cloud.offline = false;
       if (back) await phone.sync.wake();
       const made = must(await fresh(phone, kind, seen), "written"),
@@ -786,6 +788,46 @@ test("one whose answer was lost can be asked for again, and still be undone", as
       for (const state of [cloud.saved(), phone.shown()])
         assert.equal(state.transactions.length, start().transactions.length);
     }
+});
+test("one that arrives only after the server was asked again is recognized too", async () => {
+  const cloud = fakeServer(),
+    late: (() => Promise<unknown>)[] = [],
+    phone = device({
+      ...cloud.server,
+      write: async (next, row) => {
+        if (late.length) return cloud.server.write(next, row);
+        late.push(() => cloud.server.write(next, row));
+        throw Error("Failed to fetch");
+      },
+    });
+  await phone.open();
+  const seen = phone.shown();
+  await assert.rejects(fresh(phone, "clearAll", seen), /no connection/);
+  await must(late[0], "write")();
+  const made = must(await fresh(phone, "clearAll", seen), "written");
+  assert.deepEqual([cloud.writes, phone.shown().accounts], [1, []]);
+  await phone.sync.now(undoStep(made.change, made.before, made.after), 4000);
+  assert.ok(sameData(phone.shown(), seen));
+});
+test("one whose answer was lost is made again after a backup was restored", async () => {
+  for (const by of ["phone", "laptop"]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server),
+      laptop = device(cloud.server);
+    await phone.open();
+    const seen = phone.shown();
+    cloud.trouble = ["lost"];
+    cloud.beforeWrite = () => (cloud.offline = true);
+    await assert.rejects(fresh(phone), /not known whether/);
+    cloud.offline = false;
+    await phone.sync.wake();
+    await laptop.open();
+    (by === "phone" ? phone : laptop).sync.save({ type: "replace", workspace: structuredClone(seen) });
+    await idle();
+    assert.equal(cloud.saved().transactions.length, seen.transactions.length);
+    assert.ok(await fresh(phone, "newStart", seen));
+    assert.deepEqual([cloud.saved().transactions, phone.shown().transactions], [[], []]);
+  }
 });
 test("signing out waits for a fresh start or its undo that is on its way", async () => {
   const cloud = fakeServer(),
