@@ -21,7 +21,7 @@ const config: { expo: ExpoConfig } = {
     owner: "financial-advisor",
     icon: "./assets/app-icon.png",
     slug: "financial-advisor",
-    version: "1.8.0",
+    version: "1.9.0",
     runtimeVersion: { policy: "fingerprint" },
     updates: easProjectId
       ? {
@@ -38,7 +38,7 @@ const config: { expo: ExpoConfig } = {
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.wacns.financialadvisor",
-      buildNumber: "8",
+      buildNumber: "9",
       supportsTablet: true,
       ...(iosFirebase ? { googleServicesFile: iosFirebaseFile } : {}),
       infoPlist: {
@@ -50,7 +50,7 @@ const config: { expo: ExpoConfig } = {
     },
     android: {
       package: "com.wacns.financialadvisor",
-      versionCode: 8,
+      versionCode: 9,
       ...(androidFirebase ? { googleServicesFile: androidFirebaseFile } : {}),
       permissions: ["POST_NOTIFICATIONS", "RECORD_AUDIO"],
       // `cream` in src/application/theme.ts. The plugin below adds the dark one.

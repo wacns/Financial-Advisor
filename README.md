@@ -14,6 +14,8 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **New in 1.8.0:** the whole app in Arabic, starting in the language used last, a tidier layout on every page, a message instead of a blank app when a page fails, and fixes for subscriptions and manual exchange rates. See the [1.8.0 notes](docs/releases/1.8.0.md).
 
+**New in 1.9.0:** personal money for each person inside the budget, every page redesigned for phones in light and dark, Undo after a delete, phones that keep working with a poor connection, and a change that could be lost while saving is fixed. See the [1.9.0 notes](docs/releases/1.9.0.md).
+
 ## Quick start
 
 The repository root is the application root. Use Node.js 26 (`nvm use` reads `.nvmrc`).
