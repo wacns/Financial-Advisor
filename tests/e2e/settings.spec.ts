@@ -45,6 +45,7 @@ test("changing one setting leaves the ones saved with it as they are", async ({ 
 
   await choose(page, "Default account", "BBK savings");
   await choose(page, "Date format", "Year / month / day");
+  await expect.poll(() => saved(page)).toMatchObject({ dateFormat: "ymd" });
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Default account: BBK savings", exact: true }),
