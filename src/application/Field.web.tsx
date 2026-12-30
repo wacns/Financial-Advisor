@@ -50,7 +50,10 @@ export default function Field({
     border = `1px solid ${problem ? colors.danger : colors.field}`;
   // Whoever just pressed Save is taken to what has to change.
   useEffect(() => {
-    if (error) box.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    if (!error) return;
+    box.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    // With the message below it, which the focus alone leaves out of sight.
+    box.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
   return (
     <label

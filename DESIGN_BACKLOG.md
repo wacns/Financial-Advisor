@@ -21,6 +21,9 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | --- | --- | --- | --- | --- | --- |
 | L3 | medium | Logic | `sync.ts` | Two devices that write in the same instant can still overwrite each other, and the same record changed on two devices keeps the later change. | Needs a database change, so it waits for the owner. |
 | L10 | low | Logic | Salary | With a month that does not start on day 1, salaries recorded by version 1.8.0 or older keep the calendar month they were given. The first one recorded after the update counts for the following month, so one month in between can show no salary. | "Change salary month" corrects each one. Changing them all by itself could undo a month someone chose, so it belongs in the release notes. |
+| L11 | low | Logic | Transactions, templates | A copy of a transfer, or a transfer made from a template, loses its tags, note, time and place. | Carry them over in `ledger.ts`. |
+| A8 | low | Accessibility | Sheets on phones | Nobody has checked where a screen reader goes when a sheet opens and closes, or its gesture for going back. | The emulator has no TalkBack. Try it on a phone. |
+| L12 | low | Speed | Long lists | Every save draws all visible rows again. | Not measurable so far. Look again if a phone drops frames. |
 | V2 | low | Visual | Android, with a keyboard attached | The focus highlight on round buttons is square. | React Native draws it; look again after an update. |
 
 ## Shipped
@@ -64,6 +67,14 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | 3 | F13 | Reminders are set with switches in Settings instead of a form with "yes" and "no". | Browser test, emulator |
 | 3 | V3 | Smaller day headings with the weekday, one month control in the same place on every page, a line under a sheet's bar only while content passes under it, and forms named after the button that opens them. | Emulator, browser |
 | 3 | V4 | In Arabic on Android, filter rows begin at their first chip. A field low on a page rises above the keyboard. | Emulator |
+| 4 | L13 | Money rules corrected after a third review: loan repayments and project milestones, subscriptions that go on after a pause, missed bills counted once in the calendar, the forecast, and records in another currency. | Unit tests |
+| 4 | L14 | Nothing typed is lost: long notes, templates, categories with parts, plans, and backups up to 64 MB. Rows of another account are left out of a CSV import, and the message says so. | Unit tests |
+| 4 | F15 | The second half of a double press no longer reaches what is behind a closing sheet, and someone who keeps pressing Delete deletes one record. | Browser tests |
+| 4 | F16 | Undo can be reached with the keyboard. A problem without a field of its own is always in view. | Browser tests |
+| 4 | F17 | A correction in the middle of a number stays where it was typed. Back and a dragged sheet no longer disagree. Reduce Motion is followed while the app is open. | Unit tests, emulator |
+| 4 | F18 | The month control of Transactions names the dates in the list, and a month takes their place. | Browser tests, browser |
+| 4 | F19 | A warranty starts with one year. A credit card shows what is used, its limit and what is left. "Record income" is a short form with the salary month. The backup is a labeled button, and has one name. | Unit tests, browser |
+| 4 | V5 | Overdue plans have a heading of their own. Amounts stay in their column. The same thing has one name and one icon: Edit, Type, Repeats, Overdue. | Browser |
 
 ## Not tested yet
 

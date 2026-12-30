@@ -30,7 +30,7 @@ export default function Sheet({
     if (!locked) onRequestClose();
   };
   const arrived = useEarlyEscape(open, leave);
-  useOnePress(open);
+  const leaveBeside = useOnePress(open, leave);
   useCover(open);
   // While it leaves, a second press of Enter would do the same thing again.
   const panel = useRef<React.ComponentRef<typeof View>>(null);
@@ -63,7 +63,7 @@ export default function Sheet({
         <Pressable
           // A pointer's way out. The keyboard has Escape and the Cancel button.
           {...{ tabIndex: -1, "aria-hidden": true }}
-          onPress={leave}
+          onPress={leaveBeside}
           style={{
             position: "absolute",
             top: 0,

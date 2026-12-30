@@ -88,7 +88,6 @@ export function Forecast({ workspace: w, open }: Pick<ScreenProps, "workspace" |
           value={money(row.value)}
           tone={row.type === "income" ? "income" : undefined}
           says="Edit"
-          chevron
           onPress={() => open(form, row.id)}
         />
       );
@@ -163,7 +162,7 @@ export function Salary({
   month,
   setMonth,
 }: Pick<ScreenProps, "workspace" | "open" | "month" | "setMonth">) {
-  const { colors } = useAppearance(),
+  const { colors, t } = useAppearance(),
     { state } = w,
     today = bahrainDate();
   const { months, without } = useMemo(() => salaryMonths(state), [state]),
@@ -218,7 +217,7 @@ export function Salary({
               <Button
                 quiet
                 icon="add"
-                label="Record other income"
+                label="Record income"
                 onPress={() =>
                   open("transaction", null, {
                     draft: { type: "income", category: "Income", salaryMonth: month },
@@ -274,9 +273,9 @@ export function Salary({
                       <Muted style={late && { color: colors.attention, fontWeight: "600" }}>
                         {r.paused
                           ? "Paused"
-                          : say(late ? "Was due {date}" : "Next due: {date}", {
-                              date: fullDate(r.nextDue),
-                            })}
+                          : late
+                            ? `${t("Overdue")} · ${fullDate(r.nextDue)}`
+                            : say("Next due: {date}", { date: fullDate(r.nextDue) })}
                       </Muted>
                     }
                     value={money(r.amount, r.currency || "BHD")}

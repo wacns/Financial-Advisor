@@ -10,6 +10,12 @@ import Menu from "./kit/Menu";
 import { radius, space, touch, type } from "./theme.ts";
 export const monthName = (month: string) =>
   formatDate(`${month}-01`, { month: "long", year: "numeric" });
+type Shown = {
+  month: string;
+  /** What the page shows now, when that is not the month. */
+  instead?: string;
+  setMonth: (month: string) => void;
+};
 /** The months a menu offers: from five ahead to a year back, and the one in use. */
 export function monthsAround(now: string, chosen: string): string[] {
   const near = Array.from({ length: 18 }, (_, index) => shiftPeriod(now, 5 - index));
@@ -19,7 +25,7 @@ export function monthsAround(now: string, chosen: string): string[] {
  * A browser has its own month field, which also takes typing. It names the month in the browser's
  * language, so the app's own name for it lies on top until the field is in use.
  */
-function MonthField({ month, setMonth }: { month: string; setMonth: (month: string) => void }) {
+function MonthField({ month, instead, setMonth }: Shown) {
   const { colors, t } = useAppearance(),
     [draft, setDraft] = useState(month);
   useEffect(() => setDraft(month), [month]);
@@ -54,21 +60,16 @@ function MonthField({ month, setMonth }: { month: string; setMonth: (month: stri
     <View style={styles.middle} {...{ dataSet: { month: "" } }}>
       <View style={styles.over}>
         <Label aria-hidden numberOfLines={2} style={[type.headline, ui.amount, styles.words]}>
-          {monthName(month)}
+          {instead ?? monthName(month)}
         </Label>
+        <Icon name="expand" size={18} color={colors.muted} />
       </View>
       {field}
     </View>
   );
 }
 /** The month a page shows: one step back or ahead, or any of the months around it from a menu. */
-export default function MonthPicker({
-  month,
-  setMonth,
-}: {
-  month: string;
-  setMonth: (month: string) => void;
-}) {
+export default function MonthPicker({ month, instead, setMonth }: Shown) {
   const { colors, t } = useAppearance(),
     now = bahrainDate().slice(0, 7);
   return (
@@ -80,21 +81,21 @@ export default function MonthPicker({
         onPress={() => setMonth(shiftPeriod(month, -1))}
       />
       {Platform.OS === "web" ? (
-        <MonthField month={month} setMonth={setMonth} />
+        <MonthField {...{ month, instead, setMonth }} />
       ) : (
         <Menu
-          label={`${t("Selected month")}: ${monthName(month)}`}
+          label={`${t("Selected month")}: ${instead ?? monthName(month)}`}
           style={styles.middle}
           items={monthsAround(now, month).map((one) => ({
             id: one,
             label: monthName(one),
-            chosen: one === month,
+            chosen: !instead && one === month,
             onPress: () => setMonth(one),
           }))}
         >
           <View style={styles.name}>
             <Label numberOfLines={2} style={[type.headline, ui.amount, styles.words]}>
-              {monthName(month)}
+              {instead ?? monthName(month)}
             </Label>
             <Icon name="expand" size={18} color={colors.muted} />
           </View>
@@ -122,6 +123,8 @@ const styles = StyleSheet.create({
   words: { textAlign: "center", flexShrink: 1 },
   over: {
     ...StyleSheet.absoluteFill,
+    flexDirection: "row",
+    gap: space.xxs,
     alignItems: "center",
     justifyContent: "center",
     pointerEvents: "none",

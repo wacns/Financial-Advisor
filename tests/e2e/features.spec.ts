@@ -215,7 +215,7 @@ test("warranty, CSV import and full backup restore require explicit review", asy
   ).toBeVisible();
   const pending = p.waitForEvent("download");
   await p
-    .getByRole("button", { name: "Export full backup", exact: true })
+    .getByRole("button", { name: /^Export full backup/ })
     .click();
   const download = await pending,
     stream = await download.createReadStream();

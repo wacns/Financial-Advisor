@@ -191,36 +191,39 @@ export default function EntryModal({
       locked={busy}
       testID="entry-dialog"
       bar={
-        <View style={styles.bar}>
-          <View style={styles.side}>
-            <Button quiet disabled={busy} onPress={cancel}>
-              Cancel
-            </Button>
+        <>
+          <View style={styles.bar}>
+            <View style={styles.side}>
+              <Button quiet disabled={busy} onPress={cancel}>
+                Cancel
+              </Button>
+            </View>
+            <Heading style={styles.title}>{form.title}</Heading>
+            <View style={[styles.side, styles.end]}>
+              <Button
+                busy={busy}
+                // It is felt once the change is saved.
+                feel="none"
+                onPress={submit}
+                testID="entry-save"
+                style={styles.save}
+              >
+                {busy ? "Saving…" : form.submitLabel || "Save"}
+              </Button>
+            </View>
           </View>
-          <Heading style={styles.title}>{form.title}</Heading>
-          <View style={[styles.side, styles.end]}>
-            <Button
-              busy={busy}
-              // It is felt once the change is saved.
-              feel="none"
-              onPress={submit}
-              testID="entry-save"
-              style={styles.save}
-            >
-              {busy ? "Saving…" : form.submitLabel || "Save"}
-            </Button>
-          </View>
-        </View>
+          {/* Beside the button that was pressed, so it is in view wherever the form was scrolled to. */}
+          {failure && !failure.field ? (
+            <View style={[styles.error, { backgroundColor: colors.dangerSoft }]}>
+              <Icon name="error" size={20} color={colors.danger} />
+              <Label accessibilityRole="alert" style={[type.subhead, { color: colors.danger, flex: 1 }]}>
+                {failure.text}
+              </Label>
+            </View>
+          ) : null}
+        </>
       }
     >
-      {failure && !failure.field ? (
-        <View style={[styles.error, { backgroundColor: colors.dangerSoft }]}>
-          <Icon name="error" size={20} color={colors.danger} />
-          <Label accessibilityRole="alert" style={[type.subhead, { color: colors.danger, flex: 1 }]}>
-            {failure.text}
-          </Label>
-        </View>
-      ) : null}
       {draft ? (
         <View style={[styles.draft, { backgroundColor: colors.soft }]}>
           <Muted style={styles.draftText}>Picked up where you left off.</Muted>
@@ -282,6 +285,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
+    marginHorizontal: space.l,
+    marginBottom: space.xs,
     padding: space.s,
     borderRadius: 12,
   },

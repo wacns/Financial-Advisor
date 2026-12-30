@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Linking, useWindowDimensions } from "react-native";
+import { Linking } from "react-native";
 import { useAppearance } from "./appearance.tsx";
 import { Body, Button, Chip, Columns, Empty, Hero, Muted, Progress, Section } from "./ui.tsx";
 import ConfirmSheet from "./ConfirmSheet.tsx";
@@ -171,9 +171,10 @@ const planFacts = (
 type SubscriptionRow = {
   plan: Subscription;
   stats: CommitmentStats;
-  group: "soon" | "active" | "paused" | "cancelled";
+  group: "late" | "soon" | "active" | "paused" | "cancelled";
 };
 const subscriptionGroups = [
+  { group: "late", title: "Overdue" },
   { group: "soon", title: "Due soon" },
   { group: "active", title: "Active" },
   { group: "paused", title: "Paused" },
@@ -191,7 +192,14 @@ function subscriptionRows(state: Workspace, today: string): SubscriptionRow[] {
       return {
         plan,
         stats,
-        group: plan.status === "active" ? (soon ? "soon" : "active") : plan.status,
+        group:
+          plan.status !== "active"
+            ? plan.status
+            : stats.overdue
+              ? "late"
+              : soon
+                ? "soon"
+                : "active",
       };
     })
     .sort(
@@ -283,7 +291,7 @@ export function Subscriptions({ workspace: w, open }: PlanProps) {
   ];
   const when = ({ plan, stats, group }: SubscriptionRow) => {
     if (group === "paused" || group === "cancelled") return "";
-    if (stats.overdue) return `${t("Overdue")} · ${fullDate(stats.due)}`;
+    if (group === "late") return fullDate(stats.due);
     if (stats.due <= addDays(today, 7)) return dueSoon(t, stats.due, today);
     if (group === "soon" && plan.trialEnds)
       return say("Trial ends: {date}", { date: fullDate(plan.trialEnds) });
@@ -301,7 +309,7 @@ export function Subscriptions({ workspace: w, open }: PlanProps) {
           numberOfLines={2}
           style={stats.overdue && { color: colors.danger, fontWeight: "600" }}
         >
-          {[when({ plan, stats, group }), stats.overdue ? "" : repeats(t, plan)]
+          {[when({ plan, stats, group }), repeats(t, plan)]
             .filter(Boolean)
             .join(" · ")}
         </Muted>
@@ -477,10 +485,11 @@ const NoMatch = ({ clear }: { clear: () => void }) => (
 type InstallmentRow = {
   plan: Installment;
   stats: CommitmentStats;
-  group: "active" | "paused" | "finished" | "cancelled";
+  group: "late" | "active" | "paused" | "finished" | "cancelled";
 };
 // Only imported plans can be paused or cancelled, as the app has no such action for them.
 const installmentGroups = [
+  { group: "late", title: "Overdue" },
   { group: "active", title: "Active" },
   { group: "paused", title: "Paused" },
   { group: "finished", title: "Finished" },
@@ -491,7 +500,11 @@ function installmentRows(state: Workspace, today: string): InstallmentRow[] {
   return state.installments
     .map((plan): InstallmentRow => {
       const stats = commitmentStats(state, plan, "installment", today);
-      return { plan, stats, group: stats.complete ? "finished" : plan.status };
+      return {
+        plan,
+        stats,
+        group: stats.complete ? "finished" : stats.overdue ? "late" : plan.status,
+      };
     })
     .sort(
       (a, b) =>
@@ -509,9 +522,6 @@ export function Installments({ workspace: w, open }: PlanProps) {
     rows = all.filter(({ plan }) => matching(words, plan)),
     shown = rows.slice(0, useGrowing(rows.length)),
     detail = useDetail(state.installments);
-  // Where the amount stands under the name, its note would end up away from it.
-  const { width, fontScale } = useWindowDimensions(),
-    roomy = width >= 360 && fontScale < 1.5;
   if (!all.length)
     return (
       <Section>
@@ -524,7 +534,8 @@ export function Installments({ workspace: w, open }: PlanProps) {
         </Empty>
       </Section>
     );
-  const active = all.filter(({ group }) => group === "active");
+  const going = ({ group }: Pick<InstallmentRow, "group">) => group === "late" || group === "active",
+    active = all.filter(going);
   const actions = (plan: Installment): MenuItem[] => [
     {
       id: "edit",
@@ -552,7 +563,7 @@ export function Installments({ workspace: w, open }: PlanProps) {
       key={plan.id}
       testID="installment-card"
       icon="installments"
-      color={group === "active" ? undefined : colors.muted}
+      color={going({ group }) ? undefined : colors.muted}
       title={asTyped(plan.name)}
       subtitle={
         <Muted
@@ -562,7 +573,7 @@ export function Installments({ workspace: w, open }: PlanProps) {
           {group === "finished"
             ? t("All installments paid")
             : [
-                stats.overdue ? t("Overdue") : group === "active" && fullDate(stats.due),
+                going({ group }) && fullDate(stats.due),
                 paidParts(plan),
               ]
                 .filter(Boolean)
@@ -570,16 +581,12 @@ export function Installments({ workspace: w, open }: PlanProps) {
         </Muted>
       }
       value={
-        group === "finished"
-          ? money(plan.total, plan.currency)
-          : roomy
-            ? money(stats.remaining ?? 0, plan.currency)
-            : say("{amount} left", { amount: money(stats.remaining ?? 0, plan.currency) })
+        money(group === "finished" ? plan.total : (stats.remaining ?? 0), plan.currency)
       }
-      tone={group === "active" ? undefined : "muted"}
-      note={group === "finished" || !roomy ? undefined : "left"}
+      tone={going({ group }) ? undefined : "muted"}
+      note={group === "finished" ? undefined : "left"}
       after={
-        group === "active" ? (
+        going({ group }) ? (
           <Progress
             tone="good"
             label={asTyped(plan.name)}
@@ -592,7 +599,7 @@ export function Installments({ workspace: w, open }: PlanProps) {
       onPress={() => detail.show(plan.id)}
       name={asTyped(plan.name)}
       menu={[
-        ...(group === "active"
+        ...(going({ group })
           ? [
               {
                 id: "pay",

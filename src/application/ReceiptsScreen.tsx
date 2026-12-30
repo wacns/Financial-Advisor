@@ -63,17 +63,21 @@ export function Receipts({ workspace: w, open }: Pick<ScreenProps, "workspace" |
               />
             </View>
           ) : (
-            <View style={styles.start}>
-              <Empty icon="receipts" title="Scan a receipt" action={main}>
-                The total, the shop and the date are read on this device, and you check them before
-                anything is saved. Printed receipts in English work best.
-              </Empty>
-              {native ? (
-                <Button quiet icon="photo" onPress={choose.onPress}>
-                  {choose.label}
-                </Button>
-              ) : null}
-            </View>
+            <Empty
+              icon="receipts"
+              title="Scan a receipt"
+              action={main}
+              after={
+                native ? (
+                  <Button quiet icon="photo" onPress={choose.onPress}>
+                    {choose.label}
+                  </Button>
+                ) : null
+              }
+            >
+              The total, the shop and the date are read on this device, and you check them before
+              anything is saved. Printed receipts in English work best.
+            </Empty>
           )}
         </Section>
       ) : (
@@ -165,7 +169,6 @@ function Found({
   );
 }
 const styles = StyleSheet.create({
-  start: { paddingBottom: native ? space.l : 0 },
   box: { padding: space.l, gap: space.s },
   // To compare what was read with what is printed.
   photo: { width: "100%", height: 220 },

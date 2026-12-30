@@ -92,6 +92,11 @@ export default function ListRow({
         {value}
       </Label>
     );
+  // A short name keeps the amount beside it. A long one takes two lines before it gives way.
+  const room = [
+    styles.name,
+    { flexBasis: typeof title === "string" ? Math.min(90, title.length * 9 * fontScale) : 90 },
+  ];
   const name1 =
       typeof title === "string" ? (
         <Label numberOfLines={2} style={type.headline}>
@@ -102,19 +107,26 @@ export default function ListRow({
       ),
     // A line of its own, so it can use the room under the amount as well.
     below = typeof subtitle === "string" ? <Muted numberOfLines={3}>{subtitle}</Muted> : subtitle;
+  const beside = typeof note === "string" ? <Muted>{note}</Muted> : note;
   const texts = (
     <>
       {lead ?? (icon ? <IconTile icon={icon} color={color} /> : null)}
       <View style={styles.texts}>
         <View style={styles.names}>
           <View style={tall ? null : styles.line}>
-            <View style={tall ? null : styles.name}>{name1}</View>
-            {amount}
+            <View style={tall ? null : room}>{name1}</View>
+            {tall ? null : amount}
           </View>
-          {below || note ? (
+          {tall ? (
+            <View style={[styles.line, { columnGap: space.xxs }]}>
+              {amount}
+              {beside}
+            </View>
+          ) : null}
+          {below || (beside && !tall) ? (
             <View style={tall ? null : styles.line}>
               <View style={tall ? null : styles.name}>{below}</View>
-              {typeof note === "string" ? <Muted>{note}</Muted> : note}
+              {tall ? null : beside}
             </View>
           ) : null}
         </View>
@@ -191,8 +203,8 @@ const styles = StyleSheet.create({
   texts: { flex: 1, minWidth: 0, gap: space.xs },
   names: { gap: 1 },
   // An amount that leaves too little room for the name goes under it.
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", columnGap: space.s },
-  name: { flexGrow: 1, flexShrink: 1, flexBasis: 100, minWidth: 0 },
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.s },
+  name: { flexGrow: 1, flexShrink: 1, flexBasis: 90, minWidth: 0 },
   // The arrow is narrower than its box, so the box reaches a little into the room around it.
   chevron: { marginHorizontal: -6 },
   // It reaches a little under the empty end of the row, which leaves the texts their room.

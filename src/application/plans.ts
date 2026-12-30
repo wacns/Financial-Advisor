@@ -5,6 +5,13 @@ import { recordValue } from "../domain/model.ts";
 import type { Recurring, Workspace } from "../domain/types.ts";
 export const fullDate = (date: string) =>
   formatDate(date, { day: "numeric", month: "short", year: "numeric" });
+/** Under a category, a tag or a contact: how often it is on a transaction. */
+export const transactionCount = (count: number) =>
+  count === 0
+    ? "Not used yet"
+    : count === 1
+      ? "1 transaction"
+      : say("{count} transactions", { count });
 type Planned = {
   type: string;
   amount: number;

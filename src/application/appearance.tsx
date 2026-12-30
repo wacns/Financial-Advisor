@@ -121,8 +121,6 @@ const ar: Record<string, string> = {
   "From account": "من الحساب",
   "To account": "إلى الحساب",
   "Received amount (optional)": "المبلغ المستلم (اختياري)",
-  "Move money between accounts":
-    "تحويل بين حساباتك",
   "Edit account": "تعديل الحساب",
   "Reconcile balance": "تسوية الرصيد",
   "Delete account": "حذف الحساب",
@@ -194,8 +192,7 @@ const ar: Record<string, string> = {
   "Hide text": "إخفاء النص",
   "New category": "تصنيف جديد",
   "Add category": "إضافة تصنيف",
-  Rename: "إعادة تسمية",
-  "Rename category": "إعادة تسمية التصنيف",
+  "Edit category": "تعديل التصنيف",
   "Category name": "اسم التصنيف",
   "Parent category (optional)": "التصنيف الرئيسي (اختياري)",
   "No parent": "بلا تصنيف رئيسي",
@@ -292,8 +289,6 @@ const ar: Record<string, string> = {
   "Update progress": "تحديث التقدم",
   "New schedule": "جدول جديد",
   "Schedule name": "اسم الجدول",
-  Direction: "الاتجاه",
-  Repeat: "التكرار",
   "Next due date": "تاريخ الاستحقاق القادم",
   "Salary schedule": "جدول راتب",
   "Edit schedule": "تعديل الجدول",
@@ -346,7 +341,6 @@ const ar: Record<string, string> = {
   "Other income": "دخل آخر",
   "Press one to count it as the salary of a month. Balances stay the same.":
     "اضغط على أحدها لاحتسابه راتباً لشهر معين. تبقى الأرصدة كما هي.",
-  "Record other income": "تسجيل دخل آخر",
   "Record salary": "تسجيل الراتب",
   "Assign month": "تعيين الشهر",
   "Assign salary month": "تعيين شهر الراتب",
@@ -556,7 +550,6 @@ const ar: Record<string, string> = {
     "راجع بريدك الإلكتروني لتأكيد حسابك. افتح رابط التأكيد على هذا الجهاز.",
   // Overview and accounts
   "In all your accounts": "في كل حساباتك",
-  Dates: "التواريخ",
   "Nothing was spent last month":
     "لا يوجد إنفاق في الشهر السابق للمقارنة.",
   "Explore goals": "استكشف الأهداف",
@@ -648,7 +641,6 @@ const ar: Record<string, string> = {
   "New tag": "وسم جديد",
   "Edit tag": "تعديل الوسم",
   "Delete tag": "حذف الوسم",
-  "Customize tag": "تخصيص الوسم",
   "Create tags for trips, households, work or any purpose that matters to you.":
     "أنشئ وسوماً للرحلات أو المنزل أو العمل أو أي غرض يهمك.",
   // Subscriptions and installments
@@ -961,9 +953,9 @@ const ar: Record<string, string> = {
   "Investment cost basis": "تكلفة الاستثمار",
   "Balances are tracked manually in the selected account currency. Never enter bank credentials.":
     "تُتابع الأرصدة يدوياً بعملة الحساب المحددة. لا تدخل بيانات الدخول إلى البنك أبداً.",
-  "Monthly spending limit (BHD)": "حد الإنفاق الشهري (د.ب.)",
-  "Budgets repeat each month. Saving an existing category updates its limit.":
-    "تتكرر الميزانيات كل شهر. حفظ تصنيف له ميزانية يحدّث حدها.",
+  "Spending limit (BHD)": "حد الإنفاق (د.ب.)",
+  "A budget starts again each month, or each year. Saving a category that has a budget changes its limit.":
+    "تبدأ الميزانية من جديد كل شهر أو كل سنة. حفظ تصنيف له ميزانية يغيّر حدها.",
   "Target amount (BHD)": "المبلغ المستهدف (د.ب.)",
   "Already saved (BHD)": "المدخر حتى الآن (د.ب.)",
   "Total saved so far (BHD)": "إجمالي المدخر حتى الآن (د.ب.)",
@@ -1024,7 +1016,6 @@ const ar: Record<string, string> = {
   "Total purchase amount": "إجمالي مبلغ الشراء",
   "Number of installments": "عدد الأقساط",
   "First due date": "تاريخ أول استحقاق",
-  "Payment frequency": "تكرار الدفع",
   "Repeat every (frequency units)": "التكرار كل (عدد مرات وحدة التكرار)",
   "Trial end date (optional)": "تاريخ انتهاء الفترة التجريبية (اختياري)",
   "Provider website (HTTPS, optional)": "موقع المزود (HTTPS، اختياري)",
@@ -1346,6 +1337,10 @@ const ar: Record<string, string> = {
   "This backup would be larger than 64 MB and could not be restored. Remove some receipts or documents first.":
     "ستكون هذه النسخة الاحتياطية أكبر من 64 ميغابايت ولن يمكن استعادتها. احذف بعض الإيصالات أو المستندات أولاً.",
   "This amount is too large.": "هذا المبلغ كبير جداً.",
+  "Enter a name.": "أدخل اسماً.",
+  "Enter a description.": "أدخل وصفاً.",
+  "Enter a category.": "أدخل تصنيفاً.",
+  "Enter a tag.": "أدخل وسماً.",
   "Unsupported backup format.": "صيغة النسخة الاحتياطية غير مدعومة.",
   "Unsupported backup version.": "إصدار النسخة الاحتياطية غير مدعوم.",
   "Unsupported reference backup version.":
@@ -1588,9 +1583,8 @@ const ar: Record<string, string> = {
   "Back up": "النسخ الاحتياطي",
   "The file is not locked. Keep it somewhere private.":
     "الملف غير محمي بكلمة مرور. احفظه في مكان خاص.",
-  "Everything in one file": "كل شيء في ملف واحد",
-  "Your records, settings and attachments. Export it now and then, and before a big change.":
-    "سجلاتك وإعداداتك ومرفقاتك. صدّره من حين إلى آخر وقبل أي تغيير كبير.",
+  "Your records, settings and attachments in one file. Export it now and then, and before a big change.":
+    "سجلاتك وإعداداتك ومرفقاتك في ملف واحد. صدّره من حين إلى آخر وقبل أي تغيير كبير.",
   Restore: "الاستعادة",
   "Choose backup file": "اختيار ملف نسخة احتياطية",
   "You see what changes before anything is replaced.": "ترى ما سيتغير قبل استبدال أي شيء.",
@@ -1628,7 +1622,6 @@ const ar: Record<string, string> = {
   "Enable notifications": "تفعيل الإشعارات",
   "Send test notification": "إرسال إشعار تجريبي",
   "Mobile app feature": "ميزة تطبيق الهاتف",
-  "Download backup": "تنزيل نسخة احتياطية",
   "Reset demo data": "إعادة بيانات التجربة",
   "Personal account": "الحساب الشخصي",
   "Demo workspace": "مساحة تجريبية",
@@ -1687,6 +1680,7 @@ const ar: Record<string, string> = {
   Default: "الافتراضي",
   "Not in total": "غير محسوب في الإجمالي",
   "Credit used": "المستخدم من الحد",
+  "Credit left": "المتبقي من الحد",
   "Term completed": "المنقضي من المدة",
   "Loan repaid": "المسدد من القرض",
   "Yearly interest rate": "نسبة الفائدة السنوية",

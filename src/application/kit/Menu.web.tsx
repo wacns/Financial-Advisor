@@ -6,7 +6,7 @@ import { space } from "../theme.ts";
 import type { MenuModule, MenuProps } from "./contracts.ts";
 import Icon from "./Icon";
 import Press from "./Press";
-import { returnFocus, useEarlyEscape } from "./dialogs.web.ts";
+import { returnFocus, useEarlyEscape, useOnePress } from "./dialogs.web.ts";
 import { useStill } from "./motion";
 import type * as Self from "./Menu.web.tsx";
 const rowHeight = 44,
@@ -22,7 +22,8 @@ export default function Menu({ label, items, children, disabled, style, testID, 
     picked = useRef<(() => void) | null>(null),
     [leaving, setLeaving] = useState(false),
     close = () => setPlace(null),
-    arrived = useEarlyEscape(Boolean(place), close);
+    arrived = useEarlyEscape(Boolean(place), close),
+    closeBeside = useOnePress(Boolean(place), close);
   const open = () =>
     button.current?.measureInWindow((x, y, w, h) => {
       setLeaving(false);
@@ -79,7 +80,7 @@ export default function Menu({ label, items, children, disabled, style, testID, 
           returnFocus();
         }}
       >
-        <div aria-hidden onClick={close} style={{ position: "fixed", inset: 0 }} />
+        <div aria-hidden onClick={closeBeside} style={{ position: "fixed", inset: 0 }} />
         <div
           role="menu"
           aria-label={t(label)}

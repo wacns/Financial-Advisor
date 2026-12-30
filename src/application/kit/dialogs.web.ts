@@ -3,37 +3,73 @@ const dialog = '[aria-modal="true"]';
 /** What had the focus last in the page itself, for when the sheet or menu over it has closed. */
 let last: HTMLElement | null = null;
 document.addEventListener("focusin", ({ target }) => {
-  if (target instanceof HTMLElement && !target.closest(dialog)) last = target;
+  if (target instanceof HTMLElement && !target.closest(`${dialog}, [data-toast]`)) last = target;
 });
-/** Puts the focus back where it was, unless something else has it by now. */
-export function returnFocus() {
+/** Puts the focus back where it was, unless something else has it by now or it is to be moved anyway. */
+export function returnFocus(anyway = false) {
   setTimeout(() => {
-    if (document.activeElement !== document.body || document.querySelector(dialog)) return;
+    if (document.querySelector(dialog)) return;
+    if (document.activeElement !== document.body && !anyway) return;
     const place = last?.isConnected ? last : document.getElementById("main");
     place?.focus({ preventScroll: true });
   }, 30);
 }
-let left = 0;
+/** The last press, and when the first of the presses in that place was. */
+let pressed = { x: -100, y: -100, at: -Infinity, since: -Infinity },
+  /** When a sheet or menu last came up or closed. */
+  changed = -Infinity,
+  /** Whether someone only wanted to be rid of the last one. */
+  dropped = false;
 /**
- * The second press of a double click on Save lands on whatever was behind the dialog, such as the
- * Close button of the details it was opened from. That press was not meant for it.
+ * The second half of a double press on Save, or on what opens a menu, lands on whatever is there by
+ * then: a row behind the dialog, or the first thing in the menu. It was not meant for that.
  */
 document.addEventListener(
   "click",
   (event) => {
-    if (event.detail < 2 || event.timeStamp - left > 600) return;
+    // Enter and the space bar press what has the focus, wherever that is.
+    if (!event.detail) return;
+    const { clientX: x, clientY: y, timeStamp: at, detail } = event,
+      wait = at - pressed.at,
+      again = wait < 700 && Math.hypot(x - pressed.x, y - pressed.y) < 24;
+    pressed = { x, y, at, since: again ? pressed.since : at };
+    if (!again || changed < pressed.since) return;
+    // A mouse says itself what belongs to a double click. A finger does not.
+    const finger = event instanceof PointerEvent && event.pointerType !== "mouse";
+    // Whoever pressed beside a menu may well mean what is there now.
+    if (detail < 2 && (!finger || wait > 500 || dropped)) return;
     event.stopPropagation();
     event.preventDefault();
   },
   true,
 );
-export const useOnePress = (open: boolean) =>
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key === "Escape") dropped = true;
+  },
+  true,
+);
+/**
+ * Keeps presses that repeat from doing more than the first one did. Returns what a press beside the
+ * dialog does: it closes it, unless the dialog has only just come up under the finger.
+ */
+export function useOnePress(open: boolean, leave: () => void): () => void {
+  const since = useRef(0);
   useEffect(() => {
     if (!open) return;
+    since.current = changed = performance.now();
+    dropped = false;
     return () => {
-      left = performance.now();
+      changed = performance.now();
     };
   }, [open]);
+  return () => {
+    if (performance.now() - since.current < 500) return;
+    dropped = true;
+    leave();
+  };
+}
 /** The dialogs that are open, the one on top last. */
 const stack: object[] = [];
 /**

@@ -13,7 +13,7 @@ import type {
   FormField,
   FormSpec,
 } from "./enhancementForms.ts";
-import { featureForm, hasExchange, projectChoices } from "./featureForms.ts";
+import { featureForm, hasExchange, projectChoices, yearAfter } from "./featureForms.ts";
 import { categoryPaths } from "../domain/commands.ts";
 import {
   accountCurrency,
@@ -83,6 +83,8 @@ export function followChange(
       next[name] = String(Math.min(share.most, Math.floor(paid * rate * 1000 + 1e-6) / 1000));
     else next[name] = form.values[name];
   }
+  if (form.kind === "warranty" && changed === "purchased" && follows("expires"))
+    next.expires = yearAfter(String(next.purchased));
   const exchange = ["amount", "accountId", "toAccountId"];
   // Empty, it is worked out by the saved rates. Back at the first amount, the first one fits again.
   if (exchange.includes(changed) && follows("received"))
@@ -213,7 +215,12 @@ export function entryForm(
       id || "",
       projectChoices(state),
     );
-    title = "Add transaction";
+    const salaryMonth = when(
+      "type",
+      ["income"],
+      field("Salary month (optional)", "salaryMonth", "month", ""),
+    );
+    title = draft.salaryMonth && !draft.name ? "Record income" : "Add transaction";
     fields = [
       field("Type", "type", "select", "expense", [
         "expense",
@@ -225,16 +232,14 @@ export function entryForm(
       field("Description", "name"),
       account(),
       date(),
+      // Whoever came from a salary month sees which one it is.
+      ...(draft.salaryMonth ? [salaryMonth] : []),
       id ? project : extra(project),
       ...[
         field("Time (optional)", "time"),
         field("Tags (separated by commas, optional)", "labels"),
         field("Note (optional)", "note"),
-        when(
-          "type",
-          ["income"],
-          field("Salary month (optional)", "salaryMonth", "month", ""),
-        ),
+        ...(draft.salaryMonth ? [] : [salaryMonth]),
         ...contactFields(state),
       ].map(extra),
     ];
@@ -242,7 +247,7 @@ export function entryForm(
   } else if (kind === "transfer") {
     // What arrived belongs to the transfer that was copied.
     delete draft.received;
-    title = "Move money between accounts";
+    title = "Record transfer";
     fields = [
       account("From account"),
       account(
@@ -306,16 +311,11 @@ export function entryForm(
           categoryPaths(state).filter((c) => c !== "Income"),
         ),
       },
-      amount("Monthly spending limit (BHD)", "limit"),
+      field("Budget period", "period", "select", "Monthly", ["Monthly", "Yearly"]),
+      amount("Spending limit (BHD)", "limit"),
     ];
-    fields.push(
-      field("Budget period", "period", "select", "Monthly", [
-        "Monthly",
-        "Yearly",
-      ]),
-    );
     note =
-      "Budgets repeat each month. Saving an existing category updates its limit.";
+      "A budget starts again each month, or each year. Saving a category that has a budget changes its limit.";
   } else if (kind === "goal") {
     title = "New goal";
     fields = [
@@ -335,7 +335,7 @@ export function entryForm(
     title = row ? "Edit schedule" : "New schedule";
     fields = [
       field("Schedule name", "name"),
-      field("Direction", "type", "select", "expense", [
+      field("Type", "type", "select", "expense", [
         "expense",
         "income",
         "transfer",
@@ -357,7 +357,7 @@ export function entryForm(
         field("Salary schedule", "isSalary", "select", "no", ["no", "yes"]),
       ),
       field(
-        "Repeat",
+        "Repeats",
         "frequency",
         "select",
         "monthly",

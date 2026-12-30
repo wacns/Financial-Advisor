@@ -9,7 +9,7 @@ import { TransactionList } from "./TransactionList.tsx";
 import { useMore } from "./useMore.tsx";
 import { useGrowing } from "./kit/growing.ts";
 import type { MenuItem } from "./kit/contracts.ts";
-import { fullDate, total } from "./plans.ts";
+import { fullDate, total, transactionCount } from "./plans.ts";
 import { savedColor } from "./theme.ts";
 import { recordValue } from "../domain/model.ts";
 import { formatMoney as money, toFils } from "../locale.ts";
@@ -53,12 +53,7 @@ const mainAmount = ({ paid, received }: Use) =>
     : received > paid
       ? { value: `+${money(received)}`, tone: "income" as const }
       : { value: money(paid) };
-const timesUsed = ({ transactions: { length: count } }: Use) =>
-  count === 0
-    ? "Not used yet"
-    : count === 1
-      ? "1 transaction"
-      : say("{count} transactions", { count });
+const timesUsed = ({ transactions: { length } }: Use) => transactionCount(length);
 /** What the amount above it is, such as "Paid · 3 transactions". */
 const aboutAmount = (t: (text: string) => string, use: Use) =>
   [use.received > use.paid ? t("Received") : use.paid ? t("Paid") : "", t(timesUsed(use))]
@@ -253,8 +248,8 @@ export function Tags({ workspace: w, open }: OrganizingProps) {
       : [
           {
             id: "customize",
-            label: "Customize tag",
-            icon: "theme",
+            label: "Edit tag",
+            icon: "edit",
             onPress: () => open("tag", null, { name }),
           },
         ];

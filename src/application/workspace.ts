@@ -80,7 +80,8 @@ const nonnegative = (value: unknown) => {
 };
 function name(value: unknown, max = 80): string {
   const text = String(value || "").trim();
-  if (!text || text.length > max)
+  if (!text) throw Error("Enter a name.");
+  if (text.length > max)
     throw Error(
       say("Enter a name between 1 and {limit} characters.", { limit: max }),
     );

@@ -17,7 +17,8 @@ import { accountCurrency, convert, currencyCodes } from "../domain/model.ts";
 import { categoryPaths } from "../domain/commands.ts";
 import { cycleKey, evenWeeks, freeCycleKey } from "../domain/cycles.ts";
 import { earnedPoints } from "../domain/ledger.ts";
-import { bahrainDate, formatMoney, toFils } from "../locale.ts";
+import { bahrainDate, formatMoney, isCivilDate, toFils } from "../locale.ts";
+import { nextOccurrence } from "../domain/schedules.ts";
 import {
   asTyped,
   categoryChoices,
@@ -45,6 +46,9 @@ const n = (label: string, name: string, value: unknown = "") =>
   f(label, name, value, "number");
 const d = (label: string, name: string, value: unknown = bahrainDate()) =>
   f(label, name, value, "date");
+/** The most usual length of a warranty. */
+export const yearAfter = (date: string) =>
+  isCivilDate(date) ? nextOccurrence(date, "yearly") : "";
 const firstValue = (options: readonly FieldOption[]) => {
   const first = options[0];
   return typeof first === "string" ? first : first?.value || "";
@@ -296,7 +300,7 @@ export function featureForm(
     note =
       "Illustrative defaults are not live quotes. Enter your own rates; changing rates changes converted reports, never account balances.";
   } else if (kind === "category") {
-    title = id ? "Rename category" : "New category";
+    title = id ? "Edit category" : "New category";
     // Of a category in a category in a category, too.
     const parent = id?.split(" / ").slice(0, -1).join(" / ") ?? "";
     fields = [
@@ -319,8 +323,9 @@ export function featureForm(
         parent,
       ),
     ];
-    note =
-      "Renaming updates linked transactions, plans, templates and budget rules. Only unused categories can be deleted.";
+    if (id)
+      note =
+        "Renaming updates linked transactions, plans, templates and budget rules. Only unused categories can be deleted.";
     fields.push(
       ...accountAppearanceFields()
         .slice(0, 2)
@@ -451,7 +456,7 @@ export function featureForm(
     fields = [
       f("Item name", "name"),
       d("Purchase date", "purchased"),
-      d("Warranty expiry", "expires"),
+      d("Warranty expiry", "expires", yearAfter(bahrainDate())),
       f("Receipt image (optional)", "receipt", "", "image"),
       ...[
         category(s.warranties.find((w) => w.id === id)?.category),

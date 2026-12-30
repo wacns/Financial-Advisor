@@ -55,7 +55,7 @@ test("protected route redirects; demo entry, transaction persistence, budgets, g
   await page.getByRole("link", { name: "Budgets", exact: true }).click();
   await page.getByRole("button", { name: "Set a budget" }).click();
   await page.getByLabel("Category", { exact: true }).selectOption("Health");
-  await page.getByLabel("Monthly spending limit (BHD)").fill("300");
+  await page.getByLabel("Spending limit (BHD)").fill("300");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("wide-budget").filter({ hasText: "Health" })).toContainText(
     "BHD 300.000",

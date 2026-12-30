@@ -41,7 +41,8 @@ function NotificationSettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
       await w.notifications[action]();
       if (action === "test") w.setMessage("Test notification sent.");
     } catch (error) {
-      w.tellProblem(error);
+      // Why they stay off is written under the switch.
+      if (action !== "enable") w.tellProblem(error);
     }
   }
   return (
@@ -163,7 +164,7 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
           </Section>
         ) : null}
         <Section title="Data">
-          <SettingRow icon="share" title="Download backup" onPress={download} />
+          <SettingRow icon="share" title="Export full backup" onPress={download} />
           <SettingRow
             icon="import"
             title="Import & restore"

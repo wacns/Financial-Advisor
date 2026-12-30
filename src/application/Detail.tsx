@@ -6,6 +6,7 @@ import { Amount, Heading, IconButton, IconTile, Label, Muted, Section } from "./
 import Icon from "./kit/Icon";
 import Press from "./kit/Press";
 import Sheet from "./kit/Sheet";
+import { useSettled } from "./kit/settled.ts";
 import type { MenuItem } from "./kit/contracts.ts";
 import type { IconName } from "./kit/iconNames.ts";
 import SheetBar from "./SheetBar.tsx";
@@ -81,6 +82,8 @@ export default function Detail({
   testID?: string;
 }) {
   const { colors, t } = useAppearance(),
+    // Someone who keeps pressing Delete opens the next record with it. That one stays.
+    settled = useSettled(open, 800),
     known = facts.filter(
       ([, shown]) => shown !== undefined && shown !== null && shown !== false && shown !== "",
     );
@@ -121,6 +124,7 @@ export default function Detail({
                 accessibilityRole="button"
                 accessibilityLabel={t(action.label)}
                 give={1}
+                disabled={action.danger && !settled}
                 onPress={action.onPress}
                 style={({ hovered, pressed }) => [
                   styles.action,

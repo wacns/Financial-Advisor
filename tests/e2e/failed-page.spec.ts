@@ -40,9 +40,9 @@ const pageFailed = "This page could not be shown.",
   appFailed = "FinancialAdvisor could not be shown.";
 
 /** Exports the backup from the page that is open and returns what is in the file. */
-async function exportBackup(page: Page, button: string) {
+async function exportBackup(page: Page) {
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: button, exact: true }).click();
+  await page.getByRole("button", { name: /^Export full backup/ }).click();
   return readFile(await (await download).path(), "utf8");
 }
 
@@ -71,7 +71,7 @@ test("the message on a failed page leads to a backup of the records", async ({ p
   await page.getByRole("button", { name: "Go to backup", exact: true }).click();
   await expect(page).toHaveURL(/demo\/data$/);
   await expect(failure(page)).toHaveCount(0);
-  expect(await exportBackup(page, "Export full backup")).toContain("Huge daily plan");
+  expect(await exportBackup(page)).toContain("Huge daily plan");
 });
 
 test("a failed backup page leads to the backup in the settings", async ({ page }) => {
@@ -83,7 +83,7 @@ test("a failed backup page leads to the backup in the settings", async ({ page }
   await expect(failure(page)).toContainText(pageFailed);
   await page.getByRole("button", { name: "Go to backup", exact: true }).click();
   await expect(page).toHaveURL(/demo\/settings$/);
-  expect(await exportBackup(page, "Download backup")).toContain("BBK savings");
+  expect(await exportBackup(page)).toContain("BBK savings");
 });
 
 test("trying again draws the page once the cause is gone", async ({ page }) => {
@@ -148,7 +148,7 @@ test("a form that cannot be drawn shows a message that leads to a backup", async
   await openDamagedForm();
   await page.getByRole("button", { name: "Go to backup", exact: true }).click();
   await expect(page).toHaveURL(/demo\/data$/);
-  expect(await exportBackup(page, "Export full backup")).toContain("damaged");
+  expect(await exportBackup(page)).toContain("damaged");
 });
 
 test("an app that cannot be drawn shows a message instead of a blank page", async ({ page }) => {

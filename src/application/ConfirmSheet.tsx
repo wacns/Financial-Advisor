@@ -4,6 +4,7 @@ import { Button, Label } from "./ui.tsx";
 import Problem from "./Problem.tsx";
 import TitledSheet from "./TitledSheet.tsx";
 import type { SheetState } from "./TitledSheet.tsx";
+import { useSettled } from "./kit/settled.ts";
 import type { IconName } from "./kit/iconNames.ts";
 import { errorMessage } from "../guards.ts";
 import { space } from "./theme.ts";
@@ -31,14 +32,10 @@ export default function ConfirmSheet({
 }) {
   const [busy, setBusy] = useState(false),
     [problem, setProblem] = useState<string>();
-  const [ready, setReady] = useState(false),
+  const ready = useSettled(sheet.open, pause),
     answering = useRef(false);
   useEffect(() => {
-    if (!sheet.open) return;
-    setProblem(undefined);
-    setReady(false);
-    const timer = setTimeout(() => setReady(true), pause);
-    return () => clearTimeout(timer);
+    if (sheet.open) setProblem(undefined);
   }, [sheet.open]);
   async function answer() {
     if (answering.current || !ready || !sheet.open) return;

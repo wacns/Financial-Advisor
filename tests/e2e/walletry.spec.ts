@@ -236,7 +236,7 @@ test("payees and tags show how much they are used, and lead to their transaction
   await expect(p.getByTestId("tag-row")).toHaveText([/^Trip 2026.*1 transaction/, /Not used yet/]);
   await p.getByRole("button", { name: /^Details, Trip 2026/ }).click();
   await expect(detail).toContainText(must(first, "demo expense").name);
-  await detail.getByRole("button", { name: "Customize tag", exact: true }).click();
+  await detail.getByRole("button", { name: "Edit tag", exact: true }).click();
   await expect(p.getByLabel("Tag name", { exact: true })).toHaveValue("Trip 2026");
   expect(errors).toEqual([]);
 });
@@ -276,7 +276,8 @@ test("subscription manual payment updates its calendar and history without posti
   await expect(detail).toContainText("30 Apr 2026");
   await expect(p.getByTestId("subscriptions-monthly")).toContainText("2.000");
   await p.reload();
-  await expect(p.getByTestId("subscription-card")).toContainText("Overdue · 30 Apr 2026");
+  await expect(p.getByRole("heading", { name: "Overdue", exact: true })).toBeVisible();
+  await expect(p.getByTestId("subscription-card")).toContainText("30 Apr 2026");
   // A payment that was only marked can be taken back, after a question.
   await p.getByRole("button", { name: /^Details, Quarterly storage/ }).click();
   await expect(detail).toContainText("Every 3 months");
@@ -301,7 +302,7 @@ test("a weekly subscription keeps the subscriptions and forecast pages working",
     .fill("Weekly magazine");
   await p.getByLabel("Payment amount", { exact: true }).fill("1");
   await p
-    .getByLabel("Payment frequency", { exact: true })
+    .getByLabel("Repeats", { exact: true })
     .selectOption("weekly");
   await p.getByLabel("First due date").fill("2026-01-31");
   await save(p);

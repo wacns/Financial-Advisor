@@ -9,7 +9,8 @@ import type { IconName } from "./kit/iconNames.ts";
 import { categoryPaths } from "../domain/commands.ts";
 import { fromTemplate } from "../domain/ledger.ts";
 import { bahrainDate, formatMoney as money } from "../locale.ts";
-import { asTyped, categoryName, say } from "../sentences.ts";
+import { asTyped, categoryName } from "../sentences.ts";
+import { transactionCount } from "./plans.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import type { CategoryStyle, Template, Workspace } from "../domain/types.ts";
 import { savedColor } from "./theme.ts";
@@ -70,7 +71,7 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
   const list = (rows: Category[]) =>
     rows.map(({ path, count, nested, look }) => {
       const name = categoryName(path),
-        rename = () => open("category", path),
+        edit = () => open("category", path),
         // Records whose category is gone go to "Other", so it always stays.
         fixed = path === "Other";
       return (
@@ -93,17 +94,13 @@ export function Categories({ workspace: w, open }: Pick<ScreenProps, "workspace"
           color={look?.color ? savedColor(look.color, colors) : undefined}
           title={nested ? asTyped(path.split(" / ").slice(1).join(" / ")) : name}
           name={name}
-          subtitle={
-            count === 0
-              ? "Not used yet"
-              : say(count === 1 ? "One transaction" : "{count} transactions", { count })
-          }
-          says={fixed ? undefined : "Rename"}
-          onPress={fixed ? undefined : rename}
+          subtitle={transactionCount(count)}
+          says={fixed ? undefined : "Edit"}
+          onPress={fixed ? undefined : edit}
           menu={[
             ...(fixed
               ? []
-              : [{ id: "rename", label: "Rename", icon: "edit" as const, onPress: rename }]),
+              : [{ id: "edit", label: "Edit category", icon: "edit" as const, onPress: edit }]),
             ...(nested
               ? []
               : [

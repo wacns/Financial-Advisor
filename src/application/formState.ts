@@ -43,7 +43,7 @@ const about: [message: RegExp, ...fields: string[]][] = [
   [/^Interest cannot/, "interest"],
   [/^Reward rate must/, "rewardRate"],
   [/^Cycle day must/, "cycleStartDay"],
-  [/^Enter the name without|already exists\.$|^Tag must/, "name"],
+  [/^Enter the name without|already exists\.$|^Tag must|^Enter a tag/, "name"],
   [/^Spending limit/, "limit"],
   [/^Target must/, "target"],
   [/^Budget must/, "budget"],

@@ -37,7 +37,14 @@ import type { PageId } from "./pages.ts";
 import { THEME_STORAGE_KEY, sidebar, space, touch } from "./theme.ts";
 import { isDelete, useWorkspace } from "./useWorkspace.ts";
 import { entryForm } from "./forms.ts";
-import { Overview, Accounts, Transactions, Budgets, Goals } from "./FinancialScreens.tsx";
+import {
+  Overview,
+  Accounts,
+  Transactions,
+  TransactionDates,
+  Budgets,
+  Goals,
+} from "./FinancialScreens.tsx";
 import { Bills } from "./BillsScreen.tsx";
 import { Calendar } from "./CalendarScreen.tsx";
 import { Debts } from "./DebtsScreen.tsx";
@@ -345,7 +352,11 @@ function WorkspaceApp({
         actions={w.loading ? null : actionsOf(id)}
         accessory={
           monthly.includes(id) && !w.loading ? (
-            <MonthPicker month={monthOf(id)} setMonth={setMonth} />
+            id === "transactions" ? (
+              <TransactionDates month={monthOf(id)} setMonth={setMonth} />
+            ) : (
+              <MonthPicker month={monthOf(id)} setMonth={setMonth} />
+            )
           ) : null
         }
       >

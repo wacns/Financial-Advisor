@@ -196,7 +196,8 @@ export function enhancementForm(
         ? row
           ? "Edit contact"
           : "New payee or payer"
-        : row
+        : // One that only stands on a transaction so far is no new one either.
+          row || context.name
           ? "Edit tag"
           : "New tag";
     fields =
@@ -220,7 +221,7 @@ export function enhancementForm(
             { ...select("Tag color", "color", colorChoices), type: "color" },
           ];
     if (row) values = { ...row };
-    if (kind === "tag")
+    if (kind === "tag" && row)
       note =
         "Renaming a tag updates its linked transactions and templates without changing any amounts.";
   } else if (kind === "defaultAccount") {
@@ -288,7 +289,7 @@ export function enhancementForm(
       ),
       f("First due date", "firstDue", bahrainDate(), "date"),
       select(
-        "Payment frequency",
+        "Repeats",
         "frequency",
         ["monthly", "yearly", "weekly", "daily"],
         "monthly",
@@ -332,7 +333,7 @@ export function enhancementForm(
       isInstallment ? "installment" : "subscription",
     );
     if (stats.complete) throw Error("All installments are already paid.");
-    title = say("Record {name}", { name: plan.name });
+    title = "Record payment";
     const draft = paymentDraft(
       s,
       plan,

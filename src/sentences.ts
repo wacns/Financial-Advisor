@@ -157,7 +157,8 @@ export const sentences = {
   "Credit card: over by {amount} (limit {limit})":
     "بطاقة الائتمان: تجاوز بمقدار {amount} (الحد {limit})",
   "Add spending for {name}": "إضافة إنفاق: {name}",
-  "One transaction": "حركة واحدة",
+  "From {date}": "من {date}",
+  "Until {date}": "حتى {date}",
   "One day left": "بقي يوم واحد",
   "{count} days left": {
     one: "بقي يوم واحد",
@@ -169,7 +170,6 @@ export const sentences = {
   "Expired on {date}": "انتهى في {date}",
   "Covered until {date}": "مشمول حتى {date}",
   "Received for {month}": "المستلم لشهر {month}",
-  "Was due {date}": "كان مستحقاً في {date}",
   "{now} → {after}": "{now} إلى {after}",
   "Exported on {date}": "صُدّرت في {date}",
   "One record you have now is not in this backup. Restoring removes it.":
@@ -252,13 +252,13 @@ export const sentences = {
     many: "سُددت {number} من {count} دفعة · المدفوع {paid} · المتبقي {remaining}",
   },
   "Trial ends: {date}": "تنتهي الفترة التجريبية: {date}",
-  "Record {name}": "تسجيل دفعة {name}",
   "Payment {number}, due {date}. Choose Mark paid only for a payment that is already recorded somewhere else: it changes no balance and adds no expense.":
     "الدفعة رقم {number}، تستحق في {date}. اختر «تحديد كمدفوع فقط» لدفعة مسجلة في مكان آخر: لا يتغير أي رصيد ولا يُضاف مصروف.",
   "Paid: {amount}": "المدفوع: {amount}",
 
   // Currency tools
-  "{source} · Quote date {date}": "{source} · تاريخ السعر {date}",
+  "{source} · Quote date {date}": "\u200f{source} · تاريخ السعر {date}",
+  "{name} · {date}": "\u200f{name} · {date}",
   "Quote date: {date}": "تاريخ السعر: {date}",
   // An equation keeps its direction from left to right.
   // An equation reads from the left in Arabic too.
@@ -407,7 +407,7 @@ function valueText(value: SentenceValue): string {
   const { number, decimals } =
     typeof value === "number" ? { number: value, decimals: undefined } : value;
   if (!inArabic())
-    return decimals === undefined ? String(number) : number.toFixed(decimals);
+    return (decimals === undefined ? String(number) : number.toFixed(decimals)).replace("-", "−");
   return number.toLocaleString("ar-BH", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals ?? 3,

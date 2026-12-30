@@ -46,7 +46,7 @@ test("bills and salary can be scheduled, recorded, paused, edited and restored o
   await page.getByRole("link", { name: "Bills & salary", exact: true }).click();
   await page.getByRole("button", { name: "New schedule", exact: true }).click();
   await page.getByLabel("Schedule name").fill("Test salary");
-  await page.getByLabel("Direction").selectOption("income");
+  await page.getByLabel("Type", { exact: true }).selectOption("income");
   await page.getByLabel("Amount (BHD)", { exact: true }).fill("1000.001");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const salary = page.getByTestId("schedule-row").filter({ hasText: "Test salary" });

@@ -13,8 +13,8 @@ const named = (label: string, icon: IconName, draft: Record<string, unknown>): S
   draft: { name: unmarked(label), ...draft },
 });
 export const accountStarters = (): Starter[] => [
-  named(say("Bank account"), "wallet", { type: "Current account" }),
-  named(say("Cash"), "savings", { type: "Cash" }),
+  named(say("Bank account"), "accounts", { type: "Current account" }),
+  named(say("Cash"), "wallet", { type: "Cash" }),
   named(say("Credit card"), "card", { type: "Credit card" }),
 ];
 export const billStarters = (): Starter[] => [

@@ -70,14 +70,14 @@ test("a transaction without a description is called by its category", () => {
   assert.equal(add({ name: "" }), "المنزل");
   assert.equal(add({ name: "", category: "Pets" }), "Pets");
   setDisplayPreferences();
-  assert.throws(() => add({ name: "", category: "" }), /between 1 and 80/);
+  assert.throws(() => add({ name: "", category: "" }), /Enter a name/);
   for (const [kind, data] of [
     ["goal", { target: 5, saved: 0 }],
     ["project", { budget: 5 }],
     ["account", { type: "Cash", balance: 0 }],
     ["debt", { balance: 5, installment: 1, nextDue: "2026-10-15" }],
   ] satisfies [string, EntryInput][])
-    assert.throws(() => save(base(), kind, { ...data, name: "" }), /name between 1/, kind);
+    assert.throws(() => save(base(), kind, { ...data, name: "" }), /Enter a name|name between 1/, kind);
 });
 
 test("the category follows the type of a new transaction until someone chooses one", () => {

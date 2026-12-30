@@ -8,7 +8,7 @@ name: Settings, backup and app updates
 - runFlow: open-settings.yaml
 - takeScreenshot: settings-top
 - scrollUntilVisible:
-    element: "Download backup"
+    element: "Export full backup"
     timeout: 60000
 - takeScreenshot: settings-backup
 - scrollUntilVisible:

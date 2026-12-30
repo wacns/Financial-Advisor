@@ -32,7 +32,7 @@ import { useGrowing } from "./kit/growing.ts";
 import { AccountChoices } from "./AccountChoices.tsx";
 import { TransactionList } from "./TransactionList.tsx";
 import { accountNames } from "./accountNames.ts";
-import { monthName } from "./MonthPicker.tsx";
+import MonthPicker, { monthName } from "./MonthPicker.tsx";
 import { accountInUse } from "../domain/commands.ts";
 import { paymentForm, planIcon } from "./planKinds.ts";
 import { accountIcon, categoryIcon } from "./accountIcon.ts";
@@ -464,11 +464,13 @@ function AccountSheet({
         ) : null
       }
       facts={[
-        [
-          "Credit used",
-          d.utilization !== null &&
-            `${say("{percent}%", { percent: fixed(d.utilization, 1) })} · ${money(a.limit ?? 0, a.currency)}`,
-        ],
+        ...(d.utilization === null
+          ? []
+          : [
+              ["Credit used", money(Math.max(0, -a.balance), a.currency)],
+              ["Credit limit", money(a.limit ?? 0, a.currency)],
+              ["Credit left", money((a.limit ?? 0) + a.balance, a.currency)],
+            ]),
         ["Yearly interest rate", (a.apr ?? 0) > 0 && say("{percent}%", { percent: a.apr ?? 0 })],
         [
           "Estimated yearly interest",
@@ -490,7 +492,7 @@ function AccountSheet({
           a.type === "Loan" && original > 0 && d.paymentsRemaining !== null &&
             numeral(d.paymentsRemaining),
         ],
-        ["Reward points", (a.rewardRate ?? 0) > 0 && numeral(fixed(points, 3))],
+        ["Reward points", (a.rewardRate ?? 0) > 0 && numeral(Math.round(points * 1000) / 1000)],
         ["Points per unit spent", (a.rewardRate ?? 0) > 0 && numeral(a.rewardRate ?? 0)],
       ].flatMap(([label, value]): [string, string][] =>
         label && value ? [[String(label), String(value)]] : [],
@@ -564,6 +566,37 @@ const everything: {
   allDates: boolean;
 } = { search: "", type: "all", accounts: [], filters: noFilters, allDates: false };
 const useView = remembered(everything);
+/** The month control of Transactions. It names the dates in the list, and a month takes their place. */
+export function TransactionDates({
+  month,
+  setMonth,
+}: {
+  month: string;
+  setMonth: (month: string) => void;
+}) {
+  const { t } = useAppearance(),
+    [{ allDates, filters }, setView] = useView(),
+    { from, to } = filters;
+  const instead = allDates
+    ? t("All dates")
+    : from && to
+      ? `${fullDate(from)} – ${fullDate(to)}`
+      : from
+        ? say("From {date}", { date: fullDate(from) })
+        : to
+          ? say("Until {date}", { date: fullDate(to) })
+          : undefined;
+  return (
+    <MonthPicker
+      month={month}
+      instead={instead}
+      setMonth={(chosen) => {
+        if (instead) setView({ allDates: false, filters: { ...filters, from: "", to: "" } });
+        setMonth(chosen);
+      }}
+    />
+  );
+}
 export function Transactions({
   workspace: w,
   month,
@@ -676,16 +709,14 @@ export function Transactions({
               ...state.accounts.map((a) => ({ value: a.id, label: named(a) })),
             ]}
           />
-          <ChoiceChip
-            label="Dates"
-            value={allDates ? "every" : "month"}
-            all="month"
-            onChange={(dates) => setView({ allDates: dates === "every" })}
-            options={[
-              { value: "month", label: monthName(month) },
-              { value: "every", label: "All dates" },
-            ]}
-          />
+          <PressChip
+            icon="calendar"
+            active={allDates}
+            toggles
+            onPress={() => setView({ allDates: !allDates })}
+          >
+            All dates
+          </PressChip>
           <PressChip
             icon="filter"
             active={extra > 0}

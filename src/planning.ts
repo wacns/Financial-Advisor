@@ -29,7 +29,8 @@ function positive(value: unknown, label: string): number {
 }
 function name(value: unknown): string {
   const text = String(value || "").trim();
-  if (!text || text.length > 80)
+  if (!text) throw Error("Enter a name.");
+  if (text.length > 80)
     throw Error("Enter a name between 1 and 80 characters.");
   return text;
 }

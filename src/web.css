@@ -288,3 +288,16 @@ html[data-motion="false"] [data-shimmer]::after {
 [data-month]:focus-within > :first-child {
   visibility: hidden;
 }
+[data-month] input {
+  position: relative;
+}
+/* The whole field opens the calendar of the browser, whose own icon is black in every theme. */
+[data-month] input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}

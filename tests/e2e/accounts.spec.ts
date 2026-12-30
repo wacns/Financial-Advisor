@@ -15,7 +15,7 @@ test("an account with records says why it stays, and leads to all of them", asyn
   await p.getByRole("button", { name: "All 43 transactions", exact: true }).click();
   await expect(p.getByRole("heading", { name: "Transactions", level: 1 })).toBeVisible();
   await expect(p.getByRole("button", { name: "Transaction account: NBB current account" })).toBeVisible();
-  await expect(p.getByRole("button", { name: "Dates: All dates" })).toBeVisible();
+  await expect(p.getByRole("button", { name: "All dates", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(errors).toEqual([]);
 });
 test("an account without records is deleted after a question, and can come back", async ({
@@ -58,7 +58,7 @@ test("a question about a delete goes with the page it was asked on", async ({ pa
 test("the first digit of an amount can be corrected", async ({ page: p }) => {
   await p.goto("/#/demo/budgets");
   await p.getByRole("button", { name: "Set a budget", exact: true }).first().click();
-  const limit = p.getByLabel(/spending limit/);
+  const limit = p.getByLabel(/^Spending limit/);
   await limit.fill("100.500");
   await limit.press("Home");
   await limit.press("Delete");

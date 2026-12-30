@@ -101,7 +101,7 @@ export function Warranties({ workspace: w, open }: Pick<ScreenProps, "workspace"
         <Hero
           label="Next to expire"
           value={daysLeft(daysUntil(first.expires, today))}
-          note={`${asTyped(first.name)} · ${fullDate(first.expires)}`}
+          note={say("{name} · {date}", { name: first.name, date: fullDate(first.expires) })}
           facts={[
             { label: "Covered now", value: numeral(covered.length) },
             ...(expired.length

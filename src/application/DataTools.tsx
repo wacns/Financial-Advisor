@@ -126,14 +126,15 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
       });
   return (
     <Body>
-      <PageAction label="Export full backup" icon="share" onPress={exportAll} />
       <Columns>
         <Body>
           <Section title="Back up" footer="The file is not locked. Keep it somewhere private.">
             <ListRow
-              icon="data"
-              title="Everything in one file"
-              subtitle="Your records, settings and attachments. Export it now and then, and before a big change."
+              icon="share"
+              title="Export full backup"
+              subtitle="Your records, settings and attachments in one file. Export it now and then, and before a big change."
+              chevron
+              onPress={exportAll}
             />
           </Section>
           <Problem>{problemOf("backup")}</Problem>

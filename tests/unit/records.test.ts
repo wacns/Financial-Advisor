@@ -89,6 +89,13 @@ test("saving a category unchanged leaves it where it is and as it looks", () => 
   assert.equal(green.settings.categoryStyles?.[0]?.color, "#214b39");
   assert.equal(submit(green, "category", "Transport").settings.categoryStyles?.length, 1);
 });
+test("a warranty runs for a year until someone says otherwise", () => {
+  const made = (typed: Record<string, string>) =>
+    submit(base(), "warranty", undefined, { name: "Phone", ...typed }).warranties[0]?.expires;
+  assert.equal(made({}), `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`);
+  assert.equal(made({ purchased: "2026-03-01" }), "2027-03-01");
+  assert.equal(made({ expires: "2030-01-01", purchased: "2026-03-01" }), "2030-01-01");
+});
 test("a transaction keeps a category that is no longer in the list", () => {
   const s = spend(base());
   s.settings.hiddenCategories = ["Food & drink"];

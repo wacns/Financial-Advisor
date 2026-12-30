@@ -167,9 +167,16 @@ export const recordValue = (
   to: string = s.settings?.base || "BHD",
 ): number =>
   convert(s, t.amount, t.currency || accountCurrency(s, t.accountId), to);
-export function text(value: unknown, label = "Name", max = 80): string {
+const missing = {
+  Name: "Enter a name.",
+  Description: "Enter a description.",
+  Category: "Enter a category.",
+  Tag: "Enter a tag.",
+};
+export function text(value: unknown, label: keyof typeof missing = "Name", max = 80): string {
   const result = String(value || "").trim();
-  if (!result || result.length > max)
+  if (!result) throw Error(missing[label]);
+  if (result.length > max)
     throw Error(`${label} must contain 1–${max} characters.`);
   return result;
 }
