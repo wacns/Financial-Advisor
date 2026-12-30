@@ -256,7 +256,7 @@ test("subscription manual payment updates its calendar and history without posti
     "Utilities",
   );
   await moreDetails(p);
-  await p.getByLabel("Repeat every (frequency units)").fill("3");
+  await p.getByLabel("Repeat every (3 = every third time)").fill("3");
   await p.getByLabel("First due date").fill("2026-01-31");
   await save(p);
   const before = await p.evaluate(() =>

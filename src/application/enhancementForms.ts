@@ -257,7 +257,7 @@ export function enhancementForm(
       kind === "subscription"
         ? s.subscriptions.find((p) => p.id === id)
         : s.installments.find((p) => p.id === id);
-    const interval = n("Repeat every (frequency units)", "interval", 1);
+    const interval = n("Repeat every (3 = every third time)", "interval", 1);
     title =
       kind === "subscription"
         ? row

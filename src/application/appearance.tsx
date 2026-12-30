@@ -1020,7 +1020,7 @@ const ar: Record<string, string> = {
   "Total purchase amount": "إجمالي مبلغ الشراء",
   "Number of installments": "عدد الأقساط",
   "First due date": "تاريخ أول استحقاق",
-  "Repeat every (frequency units)": "التكرار كل (عدد مرات وحدة التكرار)",
+  "Repeat every (3 = every third time)": "التكرار كل (3 = كل ثالث مرة)",
   "Trial end date (optional)": "تاريخ انتهاء الفترة التجريبية (اختياري)",
   "Provider website (HTTPS, optional)": "موقع المزود (HTTPS، اختياري)",
   "Plan note (optional)": "ملاحظة عن الخطة (اختياري)",
