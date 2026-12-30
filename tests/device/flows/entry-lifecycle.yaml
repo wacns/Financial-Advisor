@@ -30,6 +30,10 @@ name: Add, keep, edit and delete an expense
     when:
       platform: iOS
     commands:
+      # Only one: React Native's own would save the form.
+      - assertNotVisible:
+          text: "Done"
+          index: 1
       - tapOn:
           id: "keyboard.toolbar.done"
 - tapOn:
