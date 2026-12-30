@@ -1,6 +1,5 @@
 // Decides which Mac builds the iPhone file: one of GitHub's, or Codemagic's when GitHub has none free.
 // scripts/iphone-file.ts connects this to the real services; the unit tests use stand-ins.
-import crypto from "node:crypto";
 import { trusted } from "./trusted.ts";
 /** How long GitHub may look for a free Mac. It asks at once, after 5 and after 10 minutes, and gives up after 15. */
 export const macPatience = 11 * 60_000;
@@ -63,7 +62,6 @@ export async function buildFile(mac: MacBuild, fallback: Fallback | null, clock:
     await clock.sleep(pause);
   }
 }
-const sha256 = (file: Uint8Array) => crypto.createHash("sha256").update(file).digest("hex");
 const repositoryOf = (url: string) => url.match(/github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1]?.toLowerCase();
 type Artifact = { name: string; size_in_bytes: number; short_lived_download_url: string };
 type Build = { status: string; artifacts: Artifact[]; commit: { hash?: string | null } | null };
@@ -135,15 +133,11 @@ export function codemagic(wanted: CodemagicBuild, clock: Clock, log: (line: stri
             await clock.sleep(pause);
           }
           if (build.status !== "finished") throw Error(`The build on Codemagic ended as "${build.status}": ${url}`);
-          if (build.commit?.hash && build.commit.hash !== wanted.commit) throw Error(`Codemagic built ${build.commit.hash} instead of ${wanted.commit}: ${url}`);
-          const named = (name: string) => {
-            const found = build.artifacts.find(artifact => artifact.name === name);
-            if (!found) throw Error(`The build on Codemagic has no ${name}: ${url}`);
-            return download(found);
-          };
-          const [file, list] = [await named(wanted.fileName), new TextDecoder().decode(await named("IOS-SHA256SUMS.txt"))];
-          if (list.trim() !== `${sha256(file)}  ${wanted.fileName}`) throw Error(`${wanted.fileName} does not match its checksum: ${url}`);
-          return file;
+          if (build.commit?.hash !== wanted.commit) throw Error(`Codemagic built ${build.commit?.hash ?? "an unknown commit"} instead of ${wanted.commit}: ${url}`);
+          // Only app files are listed by name. Codemagic packs the rest, such as the checksum list, into a zip.
+          const found = build.artifacts.find(artifact => artifact.name === wanted.fileName);
+          if (!found) throw Error(`The build on Codemagic has no ${wanted.fileName}, only ${build.artifacts.map(artifact => artifact.name).join(", ") || "nothing"}: ${url}`);
+          return download(found);
         },
       };
     },

@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { Refused, buildFile, codemagic, macPatience, macState, stopCodemagic } from "../../scripts/iphone-builds.ts";
 import type { Fallback, MacState } from "../../scripts/iphone-builds.ts";
 
@@ -89,11 +88,11 @@ test("a fault in the app is not tried again on Codemagic, and a short network fa
 });
 
 const wanted = { token: "test-token", repository: "wacns/Financial-Advisor", tag: "v1.9.0", commit: "a".repeat(40), fileName: "FinancialAdvisor-1.9.0-ios-unsigned.ipa" };
-type Answers = { repository?: string; start?: number; statuses?: (string | number)[]; commit?: string; sum?: string; size?: number; faults?: number };
-/** Codemagic's API as its schema describes it. */
-function service({ repository = "https://github.com/wacns/Financial-Advisor.git", start = 202, statuses = ["queued", "building", "finished"], commit = wanted.commit, sum, size, faults = 0 }: Answers = {}) {
+type Answers = { repository?: string; start?: number; statuses?: (string | number)[]; commit?: string | null; name?: string; size?: number; faults?: number };
+/** Codemagic's API as its schema describes it, with the files a real build had. */
+function service({ repository = "https://github.com/wacns/Financial-Advisor.git", start = 202, statuses = ["queued", "building", "finished"], commit = wanted.commit, name = wanted.fileName, size, faults = 0 }: Answers = {}) {
   const calls: { method: string; url: string; token: string | null; body: string }[] = [];
-  const ipa = bytes("the app"), list = bytes(`${sum ?? crypto.createHash("sha256").update(ipa).digest("hex")}  ${wanted.fileName}\n`);
+  const ipa = bytes("the app");
   const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status });
   let at = 0;
   const request: typeof fetch = async (input, init) => {
@@ -109,11 +108,11 @@ function service({ repository = "https://github.com/wacns/Financial-Advisor.git"
     if (url.endsWith("/builds/b1")) {
       const status = statuses[Math.min(at++, statuses.length - 1)];
       return typeof status === "number" ? json(null, status) : json({ status, commit: { hash: commit }, artifacts: status === "finished" ? [
-        { name: wanted.fileName, size_in_bytes: size ?? ipa.length, short_lived_download_url: "https://files.test/ipa?key=secret" },
-        { name: "IOS-SHA256SUMS.txt", size_in_bytes: list.length, short_lived_download_url: "https://files.test/list?key=secret" },
+        { name, size_in_bytes: size ?? ipa.length, short_lived_download_url: "https://files.test/ipa?key=secret" },
+        { name: "Financial-Advisor_2_artifacts.zip", size_in_bytes: 403, short_lived_download_url: "https://files.test/zip?key=secret" },
       ] : [] });
     }
-    if (url.startsWith("https://files.test/")) return new Response(url.includes("ipa") ? ipa : list);
+    if (url.startsWith("https://files.test/")) return new Response(url.includes("ipa") ? ipa : null);
     return json(null, 404);
   };
   return { calls, request };
@@ -156,7 +155,8 @@ test("a file from Codemagic is refused unless it is whole and made from the rele
   const file = async (answers: Answers) => (await codemagic(wanted, clock(), quiet, service(answers).request).start()).file();
   await assert.rejects(file({ statuses: ["building", "failed"] }), /ended as "failed"/);
   await assert.rejects(file({ commit: "b".repeat(40) }), /instead of a{40}/);
-  await assert.rejects(file({ sum: "0".repeat(64) }), /does not match its checksum/);
+  await assert.rejects(file({ commit: null }), /an unknown commit instead of/);
+  await assert.rejects(file({ name: "FinancialAdvisor-1.8.0-ios-unsigned.ipa" }), /has no FinancialAdvisor-1\.9\.0-ios-unsigned\.ipa, only FinancialAdvisor-1\.8\.0/);
   await assert.rejects(file({ size: 999 }), /7 bytes instead of 999/);
   await assert.rejects(file({ statuses: ["building"] }), /did not finish in two hours/);
 });

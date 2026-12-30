@@ -81,7 +81,7 @@ For this app's managed Expo build, prebuild now verifies that every app-owned Xc
 
 [`codemagic.yaml`](../codemagic.yaml) builds the same unsigned IPA on [Codemagic](https://codemagic.io), which has its own Macs. It uses the same Xcode version and commands as `ios-build.yml`, so change both files together. It publishes nothing and needs no secrets or variables.
 
-The **iPhone file** workflow starts it by itself (`scripts/iphone-file.ts`): GitHub gets 11 minutes to find a free Mac, then Codemagic builds the release's tag, and the workflow checks the file's checksum and commit before it adds the file to the release. A build that fails on GitHub's Mac is not tried again on Codemagic, because the fault is in the app.
+The **iPhone file** workflow starts it by itself (`scripts/iphone-file.ts`): GitHub gets 11 minutes to find a free Mac, then Codemagic builds the release's tag, and the workflow checks the file's commit and size before it adds the file to the release. A build that fails on GitHub's Mac is not tried again on Codemagic, because the fault is in the app.
 
 Set it up once:
 
