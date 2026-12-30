@@ -68,10 +68,21 @@ test("rows of a file from before a new start are not counted twice without askin
   await page.getByRole("button", { name: "Check and import", exact: true }).click();
   await expect(page.getByText(/^2 rows are from .*, the day of your new start, or earlier\./)).toBeVisible();
   expect((await saved(page)).transactions).toHaveLength(state.transactions.length);
+  // The question is about that text, so it goes when a file takes its place.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /^Choose backup file/ }).click();
+  await (await chooser).setFiles({
+    name: "bank.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("date,type,amount,name\n2026-09-28,expense,4,Old rent\n2026-09-29,expense,4,Old bus\n2026-10-01,expense,5,Old food\n2026-10-02,expense,6,New taxi"),
+  });
+  await expect(page.getByRole("button", { name: "Import all rows", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Check and import", exact: true }).click();
+  await expect(page.getByText(/^3 rows are from /)).toBeVisible();
   await page.getByRole("button", { name: "Leave them out", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("1 records imported; 0 duplicates skipped. 2 earlier rows were left out.");
+  await expect(page.getByRole("status")).toContainText("1 records imported; 0 duplicates skipped. 3 earlier rows were left out.");
   const names = (await saved(page)).transactions.map(({ name }) => name);
-  expect(names.filter((name) => ["Old rent", "Old food", "New taxi"].includes(name))).toEqual(["New taxi"]);
+  expect(names.filter((name) => /^(Old|New) /.test(name))).toEqual(["New taxi"]);
   expect(errors).toEqual([]);
 });
 

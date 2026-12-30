@@ -73,8 +73,10 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
         const name = file.name.toLowerCase();
         if (name.endsWith(".json") || (part === "restore" && !name.endsWith(".csv")))
           setBackup(readBackup(file.text ?? ""));
-        else if (file.text) setCSV(file.text);
-        else throw Error("There is no text in this file. Choose a CSV file.");
+        else if (file.text) {
+          setCSV(file.text);
+          setOlder(0);
+        } else throw Error("There is no text in this file. Choose a CSV file.");
       }),
     restore = (chosen: Backup) =>
       run("restore", async () => {
@@ -86,7 +88,8 @@ export function DataTools({ workspace: w, open }: Pick<ScreenProps, "workspace" 
         const leaveOut = answer === "leaveOut",
           result = importCSV(w.state, csv, account, undefined, leaveOut),
           { added, skipped, transfers, elsewhere } = result;
-        if (!answer && result.older) return setOlder(result.older);
+        // The answer is about the number that was shown, and that can be another one by now.
+        if (result.older && (!answer || result.older !== older)) return setOlder(result.older);
         // With nothing new to save, what other devices saved in the meantime must stay.
         if (added) await w.replace(result.state);
         w.setMessage(

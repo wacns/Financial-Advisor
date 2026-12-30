@@ -1004,6 +1004,84 @@ test("what another device still had waiting for a removed transaction is said, a
   assert.equal(balance(added.cloud.saved()), opening - 15);
   assert.deepEqual([added.cloud.saved().transactions.map(({ name }) => name), added.dropped], [["Taxi home"], []]);
 });
+test("what was deleted and brought back without a connection takes nothing from another device", async () => {
+  /** What is saved after the laptop deletes and undoes offline, while something else changes. */
+  const away = async (id: string, meanwhile: (cloud: ReturnType<typeof fakeServer>) => void) => {
+      const cloud = fakeServer(),
+        { values, store } = memory(),
+        laptop = device(cloud.server, { keep: keepChanges(store, "me") });
+      await laptop.open();
+      cloud.offline = true;
+      const before = laptop.shown(),
+        change = laptop.save("deleteGoal", {}, id);
+      laptop.sync.save(undoStep(change, before, laptop.shown()));
+      laptop.save("transaction", coffee("Karak", "1"));
+      await idle();
+      cloud.offline = false;
+      meanwhile(cloud);
+      await laptop.sync.wake();
+      await idle();
+      assert.deepEqual([laptop.sync.snapshot().unsaved, values.size], [0, 0]);
+      return {
+        state: cloud.saved(),
+        dropped: laptop.reports.filter(({ type }) => type === "dropped").length,
+      };
+    },
+    { id, saved } = must(start().goals[0], "goal"),
+    raised = await away(id, (cloud) => cloud.other("fund", { saved: String(saved + 100) }, id));
+  assert.equal(must(raised.state.goals.find((goal) => goal.id === id), "goal").saved, saved + 100);
+  assert.deepEqual([called(raised.state, "Karak").length, raised.dropped], [1, 0]);
+  // Cleared on the phone, it stays cleared. The coffee was for an account that is gone.
+  const cleared = await away(id, (cloud) => cloud.other("clearAll", {}));
+  assert.deepEqual([cleared.state.goals, cleared.state.transactions, cleared.dropped], [[], [], 1]);
+});
+test("a delete that was undone without a connection does not go alone after a restart", async () => {
+  const cloud = fakeServer(),
+    { values, store } = memory(),
+    open = async () => {
+      const phone = device(cloud.server, { keep: keepChanges(store, "me") });
+      await phone.open();
+      return phone;
+    },
+    receipt = `data:image/png;base64,${"A".repeat(250_000)}`;
+  cloud.other("transaction", { ...coffee("Laptop", "1"), receipt });
+  const { id, receipt: kept } = must(called(cloud.saved(), "Laptop")[0], "laptop");
+  assert.equal(kept, receipt);
+  const phone = await open(),
+    before = phone.shown();
+  cloud.offline = true;
+  const change = phone.save("deleteTransaction", {}, id);
+  await idle();
+  assert.equal(phone.shown().transactions.length, before.transactions.length - 1);
+  phone.sync.save(undoStep(change, before, phone.shown()));
+  await idle();
+  assert.deepEqual([phone.sync.snapshot().unsaved, values.size], [0, 0]);
+  assert.ok(sameData(phone.shown(), before));
+  // The app closes here, and starts with a connection.
+  cloud.offline = false;
+  const again = await open();
+  await idle();
+  assert.ok(sameData(again.shown().transactions, before.transactions));
+  assert.deepEqual([cloud.writes, again.reports.filter(({ type }) => type === "lost")], [0, []]);
+});
+test("an undo still goes when the delete had arrived and only its answer was lost", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const before = phone.shown();
+  cloud.trouble = ["lost"];
+  cloud.beforeWrite = () => (cloud.offline = true);
+  const change = phone.save("deleteGoal", {}, before.goals[0]?.id);
+  await idle();
+  assert.equal(cloud.saved().goals.length, before.goals.length - 1);
+  phone.sync.save(undoStep(change, before, phone.shown()));
+  await idle();
+  cloud.offline = false;
+  await phone.sync.wake();
+  await idle();
+  assert.ok(sameData(cloud.saved().goals, before.goals));
+  assert.ok(sameData(phone.shown(), before));
+});
 test("a form that was open for a removed transaction does not record it again", async () => {
   const cloud = fakeServer(),
     phone = device(cloud.server),

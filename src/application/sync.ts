@@ -161,6 +161,8 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
+    // The changes that were sent, so they can have arrived.
+    tried = new Set<string>(),
     // Counts saves and writes, to tell an answer that is out of date.
     turn = 0,
     failures = 0,
@@ -280,7 +282,18 @@ export function createSync({
     void reportWaiting();
   }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
-  function rebuild(from: Workspace): void {
+  function rebuild(from: Workspace) {
+    // What was deleted and brought back before the server knew of it never went. Doing both again
+    // would put an old copy over what another device saved.
+    const undone = pending.filter(({ id, step }) =>
+      pending.some((other) =>
+        step.type === "undo"
+          ? step.of === other.id
+          : other.step.type === "undo" && other.step.of === id,
+      ),
+    );
+    pending = pending.filter((change) => !undone.includes(change));
+    forget(undone);
     let next = from;
     const dropped: { change: Change; problem: string }[] = [];
     for (const change of pending)
@@ -293,15 +306,6 @@ export function createSync({
           // So the next try builds it again, instead of writing what is on screen.
           base = null;
           throw new Refused(problemOf(error));
-        }
-        // What was deleted and brought back before the server knew of it never went.
-        const { step } = change,
-          deleted = step.type === "undo" && pending.find(({ id }) => id === step.of);
-        if (deleted) {
-          const both = [deleted, change];
-          pending = pending.filter((one) => !both.includes(one));
-          forget(both);
-          return rebuild(from);
         }
         dropped.push({ change, problem: problemOf(error) });
       }
@@ -431,6 +435,7 @@ export function createSync({
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
+      for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
@@ -605,6 +610,7 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
+      for (const { id } of kept.changes) tried.add(id);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
@@ -672,11 +678,21 @@ export function createSync({
       check(next);
       // Nothing from before a restore is left in it.
       if (step.type === "replace") forget(pending.splice(0));
-      pending.push(change);
       shown = next;
       turn++;
+      // A delete that never left goes with its undo. That one can be too large to keep on the device,
+      // and after a restart the delete would go alone.
+      const deleted = pending.find(
+        ({ id }) => step.type === "undo" && id === step.of && !tried.has(id),
+      );
+      if (deleted) {
+        pending = pending.filter((other) => other !== deleted);
+        forget([deleted]);
+      } else {
+        pending.push(change);
+        remember(change);
+      }
       say = true;
-      remember(change);
       if (unreached) sayNow();
       if (running) announce();
       else void run();
