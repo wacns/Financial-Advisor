@@ -25,7 +25,8 @@ try {
     return canvas.toDataURL("image/png").split(",")[1];
   });
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose receipt image", exact: true }).click();
+  // One is in the header, one on the empty page.
+  await page.getByRole("button", { name: "Choose receipt image", exact: true }).first().click();
   await (await chooser).setFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(must(png, "receipt image data"), "base64") });
   await page.getByRole("button", { name: "Show text", exact: true }).click({ timeout: 60000 });
   await expect(page.getByLabel("Recognized receipt text")).toHaveValue(/12\.500/);
