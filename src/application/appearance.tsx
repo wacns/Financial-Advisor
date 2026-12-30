@@ -315,6 +315,10 @@ const ar: Record<string, string> = {
   "Record income": "تسجيل دخل",
   "Record payment": "تسجيل دفعة",
   "Pay from account": "حساب الدفع",
+  "Receive into account": "حساب الاستلام",
+  "Date received": "تاريخ الاستلام",
+  "Only record money that has already arrived. This creates a transaction and advances the next due date.":
+    "سجّل المال بعد وصوله فقط. ينشئ ذلك حركة وينقل الاستحقاق إلى الموعد التالي.",
   "Payment date": "تاريخ الدفع",
   "Salary month": "شهر الراتب",
   "Plan salary": "جدولة راتب",

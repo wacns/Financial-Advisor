@@ -10,7 +10,7 @@ import { Label } from "../ui.tsx";
 import { space, touch } from "../theme.ts";
 import type { MenuItem, MenuProps } from "./contracts.ts";
 import Icon from "./Icon";
-import { Layer } from "./Layers.native.tsx";
+import { Layer, unread, useCovered } from "./Layers.native.tsx";
 import Press from "./Press";
 import { easeOut } from "./easing.native.ts";
 import { useStill } from "./motion";
@@ -71,6 +71,7 @@ function Panel({
     { width, height } = useWindowDimensions(),
     insets = useSafeAreaInsets(),
     still = useStill(),
+    covered = useCovered(),
     shown = useSharedValue(0),
     leaving = useRef(false);
   const rtl = language === "ar",
@@ -108,7 +109,7 @@ function Panel({
   }));
   const chosen = items.findIndex((item) => item.chosen);
   return (
-    <View style={styles.layer} accessibilityViewIsModal>
+    <View style={styles.layer} {...unread(covered)}>
       <Pressable
         style={StyleSheet.absoluteFill}
         accessibilityRole="button"

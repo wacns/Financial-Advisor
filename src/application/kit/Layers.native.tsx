@@ -7,6 +7,18 @@ type Host = {
   remove(id: string): void;
 };
 const Layers = createContext<Host>({ put() {}, remove() {} });
+const Covered = createContext(false);
+/** Whether something lies above this layer that has to be answered first. */
+export const useCovered = () => useContext(Covered);
+/**
+ * Keeps screen readers out of a layer that is covered. Marking the one on top as modal would do that
+ * too, but on iPhones it also hides the keys above the keyboard and a message with its Undo.
+ */
+export const unread = (covered: boolean) =>
+  ({
+    accessibilityElementsHidden: covered,
+    importantForAccessibility: covered ? "no-hide-descendants" : "auto",
+  }) as const;
 /** The place above the page where sheets are drawn, wherever in the app they were opened. */
 export function LayerHost({ children }: { children?: ReactNode }) {
   const [layers, setLayers] = useState<{ id: string; node: ReactNode; passing: boolean }[]>(
@@ -24,19 +36,19 @@ export function LayerHost({ children }: { children?: ReactNode }) {
     }),
     [],
   );
-  const behind = layers.some((layer) => !layer.passing);
+  const top = layers.findLastIndex((layer) => !layer.passing);
   return (
     <Layers value={host}>
       <View
-        // Screen readers stay in the sheet while one is open.
-        accessibilityElementsHidden={behind}
-        importantForAccessibility={behind ? "no-hide-descendants" : "auto"}
+        {...unread(top >= 0)}
         style={{ flex: 1 }}
       >
         {children}
       </View>
-      {layers.map((layer) => (
-        <React.Fragment key={layer.id}>{layer.node}</React.Fragment>
+      {layers.map((layer, index) => (
+        <Covered key={layer.id} value={index < top}>
+          {layer.node}
+        </Covered>
       ))}
       <KeyboardBar />
     </Layers>

@@ -18,7 +18,7 @@ import type { Satisfies } from "../../platform/contracts.ts";
 import { useAppearance } from "../appearance.tsx";
 import { radius, space } from "../theme.ts";
 import type { SheetModule, SheetProps } from "./contracts.ts";
-import { Layer } from "./Layers.native.tsx";
+import { Layer, unread, useCovered } from "./Layers.native.tsx";
 import { useCover } from "./cover.ts";
 import { coast, easeOut, thrown } from "./easing.native.ts";
 import { useStill } from "./motion";
@@ -52,7 +52,8 @@ function Panel({
   const { colors, language, t } = useAppearance(),
     insets = useSafeAreaInsets(),
     { height } = useWindowDimensions(),
-    still = useStill();
+    still = useStill(),
+    covered = useCovered();
   useCover(true);
   // How far the sheet is below its place, and how visible it is when nothing may move.
   // Android's three buttons need a strip of their own. The thin line that replaces them does not.
@@ -61,6 +62,8 @@ function Panel({
     shown = useSharedValue(0),
     size = useSharedValue(height),
     held = useSharedValue(0),
+    /** On its way out, when a finger that is still on it has no say any more. */
+    leaving = useSharedValue(false),
     scrolled = useSharedValue(0);
   // The page behind is drawn again while the sheet leaves, which is no reason to leave once more.
   const closed = useRef(onClosed),
@@ -71,6 +74,7 @@ function Panel({
   opened.current = open;
   const gone = useCallback(() => closed.current(), []);
   useEffect(() => {
+    leaving.set(!open);
     if (open) {
       down.set(still ? 0 : withSpring(0, spring.crisp));
       shown.set(withTiming(1, { duration: time.quick, easing: easeOut }));
@@ -86,17 +90,20 @@ function Panel({
     if (still || flight.current === "away") return;
     if (flight.current === "gone") return gone();
     down.set(withTiming(size.get(), { duration: time.move, easing: easeOut }, left));
-  }, [open, still, gone, down, shown, size]);
+  }, [open, still, gone, down, shown, size, leaving]);
   const leave = useCallback(() => {
     if (!locked) onRequestClose();
   }, [locked, onRequestClose]);
+  // Listening once: whoever listens last is asked first, and that has to stay the sheet on top.
+  const latest = useRef(leave);
+  latest.current = leave;
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      leave();
+      latest.current();
       return true;
     });
     return () => back.remove();
-  }, [leave]);
+  }, []);
   const settle = useCallback(() => haptics.tapped(), []);
   const flung = useCallback(() => {
       flight.current = "away";
@@ -109,9 +116,10 @@ function Panel({
       setTimeout(() => {
         if (!opened.current) return;
         flight.current = null;
+        leaving.set(false);
         down.set(withSpring(0, spring.crisp));
       }, time.settle);
-    }, [gone, down]);
+    }, [gone, down, leaving]);
   const pull = usePanGesture({
     enabled: !locked && !still,
     activeOffsetY: [-8, 8],
@@ -120,12 +128,18 @@ function Panel({
       held.set(down.get() - event.translationY);
     },
     onUpdate: (event) => {
+      if (leaving.get()) return;
       const at = held.get() + event.translationY;
       // Upward the sheet resists, as there is nothing above it to show.
       down.set(at > 0 ? at : at / 12);
     },
     onDeactivate: (event) => {
-      if (event.velocityY > fast || (down.get() > size.get() * far && event.velocityY > -fast / 3)) {
+      if (leaving.get()) return;
+      const flicked =
+        event.velocityY > fast || (down.get() > size.get() * far && event.velocityY > -fast / 3);
+      // A call that takes over the screen is no flick.
+      if (flicked && !event.canceled) {
+        leaving.set(true);
         // It leaves as fast as the finger let go of it.
         const way = size.get() - down.get();
         down.set(
@@ -162,7 +176,7 @@ function Panel({
         : interpolate(down.get(), [0, size.get()], [1, 0], Extrapolation.CLAMP),
     }));
   return (
-    <View style={styles.layer} accessibilityViewIsModal>
+    <View style={styles.layer} {...unread(covered)}>
       <Animated.View style={[styles.fill, { backgroundColor: colors.shade }, shade]}>
         <Pressable
           style={styles.fill}

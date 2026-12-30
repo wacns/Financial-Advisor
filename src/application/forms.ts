@@ -390,8 +390,10 @@ export function entryForm(
       owedIn = schedule ? accountCurrency(state, schedule.accountId) : debt?.currency || "BHD",
       suggested = perAccount(state, due, owedIn);
     if (schedule?.loanInstallment && !due) throw Error(loanRepaid);
+    // Income and what someone pays back come in.
+    const arrives = schedule ? schedule.type === "income" : debt?.direction === "lent";
     fields = [
-      account("Pay from account", "accountId", from),
+      account(arrives ? "Receive into account" : "Pay from account", "accountId", from),
       {
         ...amount(
           schedule ? "Actual amount (BHD)" : "Total payment (BHD)",
@@ -400,7 +402,7 @@ export function entryForm(
         ),
         perAccount: suggested,
       },
-      date("Payment date"),
+      date(arrives ? "Date received" : "Payment date"),
     ];
     if (debt)
       fields.push({
@@ -432,8 +434,9 @@ export function entryForm(
       fields.push(schedule.isSalary ? month : extra(month));
     }
     values = { scheduledFor: row.nextDue };
-    note =
-      "Only record a payment that has already happened. This creates a transaction and advances the next due date.";
+    note = arrives
+      ? "Only record money that has already arrived. This creates a transaction and advances the next due date."
+      : "Only record a payment that has already happened. This creates a transaction and advances the next due date.";
   } else if (kind === "debt") {
     title = "Add debt";
     fields = [

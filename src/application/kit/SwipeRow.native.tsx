@@ -118,6 +118,8 @@ export default function SwipeRow({ leading, trailing, children }: SwipeProps) {
       }
     },
     onDeactivate: (event) => {
+      // Taken over by the system: the row only slides back, below.
+      if (event.canceled) return;
       const side = Math.sign(x.get()),
         acts = caught.get();
       caught.set(false);

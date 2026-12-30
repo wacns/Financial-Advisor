@@ -12,6 +12,7 @@ import Menu from "./kit/Menu";
 import Segmented from "./kit/Segmented.tsx";
 import { must } from "../guards.ts";
 import { choicesOf, typedText, typingProblem } from "./fieldOptions.ts";
+import { heard, startTyping, typed } from "./typing.ts";
 import { darkColors, radius, space, touch } from "./theme.ts";
 import type { FieldModule, FieldProps } from "./fieldTypes.ts";
 import type { Satisfies } from "../platform/contracts.ts";
@@ -82,7 +83,11 @@ export default function Field({
     text = String(value ?? "");
   const box = useRef<ComponentRef<typeof TextInput>>(null),
     [left, setLeft] = useState(false),
-    [focused, setFocused] = useState(false);
+    [focused, setFocused] = useState(false),
+    // A sheet hands its fields the new values one step after the key was pressed.
+    [typing, setTyping] = useState(() => startTyping(text)),
+    now = heard(typing, text);
+  if (now !== typing) setTyping(now);
   const optional = label.includes("optional");
   label = t(label);
   const problem = error || (left && typingProblem(type, text, max)),
@@ -139,10 +144,14 @@ export default function Field({
         accessibilityHint={problem ? t(problem) : undefined}
         multiline={long}
         numberOfLines={long ? 8 : 1}
-        value={text}
+        value={now.shown}
         placeholder={bare ? label : undefined}
         placeholderTextColor={colors.muted}
-        onChangeText={(typed) => onChange(typedText(type, typed, text))}
+        onChangeText={(entered) => {
+          const next = typedText(type, entered, now.shown);
+          setTyping((before) => typed(before, next));
+          onChange(next);
+        }}
         onFocus={() => {
           setFocused(true);
           setLeft(false);

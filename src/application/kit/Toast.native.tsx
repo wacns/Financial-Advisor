@@ -53,7 +53,7 @@ export default function Toast({ text, tone, action, onDismiss, bottom }: ToastPr
       down.set(Math.max(-6, event.translationY));
     },
     onDeactivate: (event) => {
-      if (event.translationY > 24 || event.velocityY > 500) {
+      if (!event.canceled && (event.translationY > 24 || event.velocityY > 500)) {
         down.set(withTiming(160, { duration: time.quick, easing: easeOut }));
         scheduleOnRN(onDismiss);
       } else down.set(withSpring(0, spring.lively));
