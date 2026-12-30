@@ -54,7 +54,9 @@ jobs:
   # flow in turn on the same Mac. The app and the build caches are saved before the flows, so a
   # rerun after a failed flow doesn't build again.
   ios:
-    runs-on: macos-15
+    # The same system as ios-build.yml gets from macos-latest. macos-15 stops at Xcode 26.3, which
+    # can't compile Expo's newer iOS parts (expo/expo issue 52754); Xcode 26.6 can.
+    runs-on: macos-26
     # About 20 minutes with a warm compiler cache, and longer without one.
     timeout-minutes: 90
     env:
@@ -141,7 +143,12 @@ jobs:
           workspace=$(ls -d ios/*.xcworkspace | head -n 1)
           scheme=$(basename "$workspace" .xcworkspace)
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build | tail -n 50
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || {
+              # The errors themselves come long before the last lines.
+              grep -E '(error|fatal error): ' "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -n 40 || true
+              tail -n 50 "$RUNNER_TEMP/xcodebuild.log"
+              exit 1
+            }
           ccache --show-stats || true
           app=$(ls -d build/ios/Build/Products/Release-iphonesimulator/*.app | head -n 1)
           test -d "$app"
