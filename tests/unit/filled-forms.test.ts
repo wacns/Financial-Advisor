@@ -182,10 +182,10 @@ test("numbers are read as they are typed or pasted, unless they could mean two t
 });
 test("every number field takes Arabic digits", () => {
   const s = submit(base(), "account", undefined, {
-      ...{ name: "Card", type: "Credit card", balance: "٠", limit: "٣٣٠", last4: "٤٨٢٩" },
+      ...{ name: "Card", type: "Credit card", balance: "٠", limit: "٤٥٠", last4: "٤٨٢٩" },
     }),
     card = must(s.accounts.at(-1), "card");
-  assert.deepEqual([card.limit, card.last4], [330, "4829"]);
+  assert.deepEqual([card.limit, card.last4], [450, "4829"]);
   const deposit = must(
     submit(base(), "account", undefined, {
       ...{ name: "Deposit", type: "Fixed deposit", balance: "١٠٠", apr: "٥" },
