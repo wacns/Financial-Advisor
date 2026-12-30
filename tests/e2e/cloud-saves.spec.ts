@@ -401,27 +401,6 @@ test("an undo of clearing everything is waited for when signing out, and named w
   expect(server.workspace.accounts).toHaveLength(accounts.length);
 });
 
-test("a delete that is undone without a connection leaves nothing that waits", async ({ page }) => {
-  const server = await cloud(page, { read: 50, write: 50 });
-  await go(page, "Transactions");
-  await add(page, "Karak", "1.5");
-  await expect.poll(() => server.writes).toBe(1);
-  await expect(page.getByText("Transaction saved.")).toHaveCount(0, { timeout: 15_000 });
-  server.offline = true;
-  await choose(page, "Karak", "Delete");
-  const waits = page.getByText(/Not on the server yet/);
-  await expect(waits).toBeVisible();
-  await expect(row(page, "Karak")).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(row(page, "Karak")).toHaveCount(1);
-  await expect(page.getByRole("status")).toHaveText("Restored.");
-  await expect(waits).toHaveCount(0);
-  server.offline = false;
-  await page.reload();
-  await expect(row(page, "Karak")).toHaveCount(1);
-  expect(server.writes).toBe(1);
-});
-
 test("what an undo leaves no room for is still told after it", async ({ page }) => {
   const server = await cloud(page, { read: 50, write: 50 });
   server.workspace.tags = [{ id: "trip", name: "Trip", color: "#23566d" }];

@@ -35,7 +35,7 @@ const choices: Record<
   },
 };
 const payments = (s: Workspace) => s.subscriptions.reduce((sum, plan) => sum + plan.payments.length, 0);
-/** What goes, kind by kind. A kind that stays as it is is left out. */
+/** What goes, kind by kind. More tags can stay than there were: those that only transactions had. */
 function changes(state: Workspace, next: Workspace) {
   const kinds: [string, (s: Workspace) => number][] = [
     ...collectionKeys.map((key): [string, (s: Workspace) => number] => [kindNames[key], (s) => s[key].length]),
@@ -44,7 +44,7 @@ function changes(state: Workspace, next: Workspace) {
   ];
   return kinds
     .map(([name, count]) => ({ name, now: count(state), after: count(next) }))
-    .filter(({ now, after }) => now !== after);
+    .filter(({ now, after }) => now > after);
 }
 /** What someone may not expect of it, as far as it is about something they have. */
 function notes(state: Workspace, next: Workspace, choice: FreshStart, demo: boolean): string[] {

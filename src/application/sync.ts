@@ -161,8 +161,6 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
-    // The changes that were sent, so they can have arrived.
-    tried = new Set<string>(),
     // Counts saves and writes, to tell an answer that is out of date.
     turn = 0,
     failures = 0,
@@ -281,24 +279,8 @@ export function createSync({
     say = false;
     void reportWaiting();
   }
-  /** Whether a step is the undo of a change. */
-  const takesBack = (step: Step, change: Change) => step.type === "undo" && step.of === change.id;
-  /** Lets go of pending changes that will not be written. */
-  function leaveOut(changes: Change[]) {
-    pending = pending.filter((change) => !changes.includes(change));
-    forget(changes);
-  }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
-  function rebuild(from: Workspace) {
-    // What was deleted and brought back before the server knew of it never went. Doing both again
-    // would put an old copy over what another device saved. Something saved in between can need the
-    // delete, so then both are done.
-    leaveOut(
-      pending.flatMap((change, at) => {
-        const last = pending[at - 1];
-        return last && takesBack(change.step, last) ? [last, change] : [];
-      }),
-    );
+  function rebuild(from: Workspace): void {
     let next = from;
     const dropped: { change: Change; problem: string }[] = [];
     for (const change of pending)
@@ -312,16 +294,21 @@ export function createSync({
           base = null;
           throw new Refused(problemOf(error));
         }
-        // Without its undo, the delete would go alone.
-        const deleted = pending.find((other) => takesBack(change.step, other));
+        // What was deleted and brought back before the server knew of it never went.
+        const { step } = change,
+          deleted = step.type === "undo" && pending.find(({ id }) => id === step.of);
         if (deleted) {
-          leaveOut([deleted, change]);
+          const both = [deleted, change];
+          pending = pending.filter((one) => !both.includes(one));
+          forget(both);
           return rebuild(from);
         }
         dropped.push({ change, problem: problemOf(error) });
       }
     if (dropped.length) {
-      leaveOut(dropped.map(({ change }) => change));
+      const gone = dropped.map(({ change }) => change);
+      pending = pending.filter((change) => !gone.includes(change));
+      forget(gone);
       report({
         type: "dropped",
         changes: dropped.map(({ change, problem }) => ({ change: named(change), problem })),
@@ -444,7 +431,6 @@ export function createSync({
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
-      for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
@@ -490,14 +476,10 @@ export function createSync({
         return false;
       }
     }
-    allSaved();
-    return true;
-  }
-  /** Nothing waits any more, which is said when it was said that something did. */
-  function allSaved() {
     if (behind && !closed) report({ type: "saved" });
     behind = false;
     say = true;
+    return true;
   }
   function run(): Promise<void> {
     if (closed || resting || !shown || (!pending.length && confirmed)) return running ?? Promise.resolve();
@@ -623,7 +605,6 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
-      for (const { id } of kept.changes) tried.add(id);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
@@ -691,22 +672,14 @@ export function createSync({
       check(next);
       // Nothing from before a restore is left in it.
       if (step.type === "replace") forget(pending.splice(0));
+      pending.push(change);
       shown = next;
       turn++;
-      const last = pending.at(-1);
-      if (last && takesBack(step, last) && !tried.has(last.id)) {
-        // The delete never left, so it goes with its undo. That one can be too large to keep on the
-        // device, and after a restart the delete would go alone.
-        leaveOut([last]);
-        if (!pending.length && confirmed) allSaved();
-      } else {
-        pending.push(change);
-        remember(change);
-        say = true;
-        if (unreached) sayNow();
-      }
-      void run();
-      announce();
+      say = true;
+      remember(change);
+      if (unreached) sayNow();
+      if (running) announce();
+      else void run();
       return change;
     },
     refresh,

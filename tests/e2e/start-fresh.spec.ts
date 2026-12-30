@@ -29,6 +29,7 @@ test("a new start removes the history, keeps the balances, and can be undone", a
     counts = sheet.getByTestId("fresh-counts");
   await expect(counts).toContainText(`${state.transactions.length} → 0`);
   await expect(counts).not.toContainText("Accounts");
+  await expect(counts).not.toContainText("Tags");
   // The backup is one press away, and holds what is about to go.
   const download = page.waitForEvent("download");
   await sheet.getByRole("button", { name: "Export full backup", exact: true }).click();
