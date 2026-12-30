@@ -1,15 +1,17 @@
 name: iPhone file
 run-name: iPhone file ${{ inputs.version }}
 # Builds the unsigned iPhone file (IPA) of a published release and adds it there, privately and
-# publicly. Only Apple's tools can build it, so it waits for one of GitHub's Macs, but nothing waits
-# for it. "Application releases" starts it when an update over the internet can't bring the release
-# to iPhones. To start it by hand, choose the release's tag instead of a branch.
-# If GitHub had no Mac ("not acquired by Runner"), rerun the failed jobs.
+# publicly. Only Apple's tools can build it, so it needs a Mac, but nothing waits for it.
+# It asks GitHub for a Mac first ("iOS Build" runs there). When none is free after 11 minutes,
+# Codemagic builds the file instead, if the secret CODEMAGIC_TOKEN is set: see docs/IOS-BUILDER.md.
+# "Application releases" starts it when an update over the internet can't bring the release to
+# iPhones. It always builds the release's tag, so it can be started by hand on main as well.
+# If no Mac was free anywhere, rerun the failed jobs.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published version without v (also choose its tag above)
+        description: Published version without v
         required: true
         type: string
 permissions:
@@ -23,25 +25,42 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The release is published, made from this commit, and has no iPhone file yet
+      - name: The release is published and has no iPhone file yet
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           [[ $APP_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a version: x.y.z, without v"; exit 1; }
-          [[ $GITHUB_REF == "refs/tags/v$APP_VERSION" ]] || { echo "::error::Run this on the tag v$APP_VERSION, so that the file is built from the released source"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main || $GITHUB_REF == "refs/tags/v$APP_VERSION" ]] || { echo "::error::Run this on main or on the tag v$APP_VERSION"; exit 1; }
           state=$(gh release view "v$APP_VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq '"\(.isDraft) \(any(.assets[]; .name | endswith(".ipa")))"')
           [[ $state == "false false" ]] || { echo "::error::v$APP_VERSION is still a draft, or already has an iPhone file"; exit 1; }
   build:
     needs: check
-    permissions: { contents: write }
-    uses: ./.github/workflows/ios-build.yml
-    with:
-      build_id: FinancialAdvisor-${{ inputs.version }}-ios-unsigned
-      configuration: Release
-      use_signing: false
-    secrets: inherit
+    runs-on: ubuntu-24.04
+    # Longer than the script's own limits, which end with a clear message.
+    timeout-minutes: 350
+    permissions: { contents: read, actions: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version-file: '.nvmrc', package-manager-cache: false }
+      - name: Build on a free Mac, GitHub's or Codemagic's
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEMAGIC_TOKEN: ${{ secrets.CODEMAGIC_TOKEN }}
+          APP_VERSION: ${{ inputs.version }}
+        run: node scripts/iphone-file.ts "$APP_VERSION" build
+      # They run elsewhere, so they don't end with this job, and Codemagic's free minutes are few.
+      - name: Stop the builds nobody waits for any more
+        if: cancelled() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEMAGIC_TOKEN: ${{ secrets.CODEMAGIC_TOKEN }}
+        run: node scripts/iphone-file.ts stop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: ipa, path: 'build/*.ipa', retention-days: 1, if-no-files-found: error }
   attach:
     needs: build
     runs-on: ubuntu-24.04
