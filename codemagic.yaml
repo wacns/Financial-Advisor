@@ -1,6 +1,7 @@
 # Builds the unsigned iPhone file on Codemagic's Macs, for when GitHub has none free.
 # It runs the same commands as .github/workflows/ios-build.yml does for this app: change both together.
-# It starts only by hand, publishes nothing and needs no secrets. See docs/IOS-BUILDER.md.
+# The "iPhone file" workflow on GitHub starts it, and so can you by hand. It publishes nothing and
+# needs no secrets. See docs/IOS-BUILDER.md.
 workflows:
   iphone-file:
     name: iPhone file (unsigned)

@@ -79,11 +79,17 @@ For this app's managed Expo build, prebuild now verifies that every app-owned Xc
 
 ## Build on Codemagic when GitHub has no Mac
 
-[`codemagic.yaml`](../codemagic.yaml) builds the same unsigned IPA on [Codemagic](https://codemagic.io), which has its own Macs. It uses the same Xcode version and commands as `ios-build.yml`, so change both files together. It has no trigger, publishes nothing and needs no secrets or variables.
+[`codemagic.yaml`](../codemagic.yaml) builds the same unsigned IPA on [Codemagic](https://codemagic.io), which has its own Macs. It uses the same Xcode version and commands as `ios-build.yml`, so change both files together. It publishes nothing and needs no secrets or variables.
 
-1. Use a **personal** Codemagic account. The [250 free minutes a month](https://docs.codemagic.io/billing/pricing/) don't apply to teams.
+The **iPhone file** workflow starts it by itself (`scripts/iphone-file.ts`): GitHub gets ten minutes to find a free Mac, then Codemagic builds the release's tag, and the workflow checks the file's checksum and commit before it adds the file to the release. A build that fails on GitHub's Mac is not tried again on Codemagic, because the fault is in the app.
+
+Set it up once:
+
+1. Use a **personal** Codemagic account. The [250 free minutes a month](https://docs.codemagic.io/billing/pricing/) don't apply to teams, and a build takes about 13 of them. When they are used up, the workflow says so and keeps waiting for GitHub.
 2. Add this repository as an app. It's public, so its HTTPS address is enough and Codemagic needs no access to the GitHub account.
-3. Choose **Start new build**, then the branch and the workflow **iPhone file (unsigned)**.
-4. Download `FinancialAdvisor-<version>-ios-unsigned.ipa` from the finished build. It needs signing before it can be installed, like the one from GitHub.
+3. In Codemagic, open **Account settings > API token** and copy the token. It can do everything your account can, so put it nowhere else.
+4. Save it as the Actions secret `CODEMAGIC_TOKEN` in [this repository's settings](https://github.com/wacns/Financial-Advisor/settings/secrets/actions). **Revoke** in Codemagic's settings ends it.
+
+To build by hand instead, choose **Start new build**, then the branch and the workflow **iPhone file (unsigned)**, and download `FinancialAdvisor-<version>-ios-unsigned.ipa` from the finished build. It needs signing before it can be installed, like the one from GitHub.
 
 The last step fails if the app is missing a part or its version doesn't match `package.json`, and prints the fingerprint. Updates over the internet reach the app only if that fingerprint matches the update's.
