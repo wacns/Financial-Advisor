@@ -3,7 +3,7 @@ import type { AppearanceInput } from "./organizing.ts";
 import { termDetails } from "./accounts.ts";
 import type { TermInput } from "./accounts.ts";
 import { saveRecurring } from "../planning.ts";
-import { categorized, categoryPaths } from "./categories.ts";
+import { categorized, categoryPaths, incomeCategory } from "./categories.ts";
 import {
   clone,
   normalizeWorkspace,
@@ -240,7 +240,7 @@ export function featureCommand(
           accountId: a.id,
           type: "adjustment",
           amount: difference,
-          name: "Balance reconciliation",
+          name: say("Balance reconciliation"),
           category: "Adjustment",
           date: data.date || bahrainDate(),
         },
@@ -260,7 +260,7 @@ export function featureCommand(
     )
       throw Error("An account with transactions cannot change currency.");
     Object.assign(a, {
-      ...termDetails({ ...data, balance: target }),
+      ...termDetails({ ...data, balance: target }, a),
       ...accountAppearance(data),
       name: text(data.name),
       type: data.type,
@@ -298,7 +298,7 @@ export function featureCommand(
           accountId: id,
           type: "adjustment",
           amount: (toFils(target) - toFils(a.balance)) / 1000,
-          name: "Opening balance correction",
+          name: say("Opening balance correction"),
           category: "Adjustment",
           date: bahrainDate(),
         },
@@ -384,6 +384,9 @@ export function featureCommand(
           : value?.startsWith(`${id} / `)
             ? path + value.slice(id.length)
             : value;
+      const income = replace(incomeCategory(s));
+      if (income === "Income") delete s.settings.incomeCategory;
+      else s.settings.incomeCategory = income;
       s.settings.categories = [...new Set(categoryPaths(s).map(replace))];
       s.settings.hiddenCategories = [
         ...(s.settings.hiddenCategories || []),

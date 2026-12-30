@@ -41,7 +41,7 @@ function refFor(
   return { kind, plan } as CommitmentRef;
 }
 export function commitmentDue(
-  plan: Pick<CommitmentBase, "firstDue" | "interval" | "frequency" | "anchorDay">,
+  plan: Pick<CommitmentBase, "firstDue" | "interval" | "frequency">,
   index: number,
 ): string {
   if (
@@ -69,7 +69,7 @@ export function commitmentDue(
     );
     date.setUTCDate(
       Math.min(
-        plan.anchorDay ?? d,
+        d,
         new Date(
           Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
         ).getUTCDate(),
@@ -81,35 +81,26 @@ export function commitmentDue(
     throw Error("Payment date is outside the supported calendar.");
   return result;
 }
-export function nextCommitmentIndex(plan: {
-  payments: CommitmentPayment[];
-}): number {
-  const consumed = new Set(plan.payments.map((p) => p.index));
+type Numbered = { payments: CommitmentPayment[]; skipped?: number[] };
+/** The numbers of the payments that are made, or came up during a pause. */
+export const settledIndexes = (plan: Numbered): Set<number> =>
+  new Set([...plan.payments.map((p) => p.index), ...(plan.skipped ?? [])]);
+export function nextCommitmentIndex(plan: Numbered): number {
+  const settled = settledIndexes(plan);
   let index = 0;
-  while (consumed.has(index)) index++;
+  while (settled.has(index)) index++;
   return index;
 }
 /**
- * After a pause a plan goes on with its next date. What came up in between is not owed: the
- * payments before that date move together, and those that were made ahead keep their dates.
+ * After a pause a plan goes on with its next date. What came up in between is not owed. Every
+ * payment and every other date keeps its number, so that taking one back still asks for its own.
  */
-function goOn(s: Workspace, plan: CommitmentBase, today: string): void {
-  const paid = new Set(plan.payments.map((p) => p.index));
-  let next = nextCommitmentIndex(plan);
-  if (commitmentDue(plan, next) >= today) return;
-  while (next < 10000 && (paid.has(next) || commitmentDue(plan, next) < today)) next++;
-  const before = [...paid].filter((index) => index < next).sort((a, b) => a - b),
-    skipped = next - before.length;
-  for (const p of plan.payments) {
-    p.index = p.index < next ? before.indexOf(p.index) : p.index - skipped;
-    const t = s.transactions.find((row) => row.id === p.transactionId);
-    if (t) t.commitmentOccurrence = p.index;
-  }
-  const day = plan.anchorDay ?? Number(plan.firstDue.slice(8));
-  plan.firstDue = commitmentDue(plan, skipped);
-  if (["monthly", "yearly"].includes(plan.frequency) && day !== Number(plan.firstDue.slice(8)))
-    plan.anchorDay = day;
-  else delete plan.anchorDay;
+function goOn(plan: CommitmentBase, today: string): void {
+  const settled = settledIndexes(plan),
+    missed: number[] = [];
+  for (let index = 0; index < 10000 && commitmentDue(plan, index) < today; index++)
+    if (!settled.has(index)) missed.push(index);
+  if (missed.length) plan.skipped = [...(plan.skipped ?? []), ...missed];
 }
 export function installmentAmount(
   plan: Pick<Installment, "total" | "count">,
@@ -141,6 +132,8 @@ function statsFor(ref: CommitmentRef, today: string) {
         : null;
   return {
     index,
+    /** Which payment it is to the person, who never sees the skipped ones. */
+    number: index + 1 - (plan.skipped ?? []).filter((one) => one < index).length,
     complete,
     amount,
     due: complete ? "" : commitmentDue(plan, index),
@@ -263,13 +256,17 @@ export function commitmentCommand(
       category: data.category || "Utilities",
       payeeId: data.payeeId || "",
       firstDue: data.firstDue,
-      ...(old?.anchorDay && old.firstDue === data.firstDue && old.frequency === data.frequency
-        ? { anchorDay: old.anchorDay }
-        : {}),
       frequency: data.frequency,
       interval: Number(data.interval || 1),
       status: old?.status || "active",
       payments: old?.payments || [],
+      // The numbers belong to these dates.
+      ...(old?.skipped &&
+      old.firstDue === data.firstDue &&
+      old.frequency === data.frequency &&
+      old.interval === Number(data.interval || 1)
+        ? { skipped: old.skipped }
+        : {}),
       note: String(data.note || "").slice(0, 500),
     };
     if (installment) {
@@ -322,7 +319,9 @@ export function commitmentCommand(
         s.installments = s.installments.filter((p) => p.id !== id);
       else s.subscriptions = s.subscriptions.filter((p) => p.id !== id);
     } else if (kind.endsWith("Subscription")) {
-      if (kind.startsWith("resume") && plan.status !== "active") goOn(s, plan, bahrainDate());
+      // The day it was pressed, also when it reaches the server later.
+      if (kind.startsWith("resume") && plan.status !== "active")
+        goOn(plan, isCivilDate(data.date) ? data.date : bahrainDate());
       plan.status = kind.startsWith("pause")
         ? "paused"
         : kind.startsWith("cancel")
@@ -419,7 +418,8 @@ export function commitmentCalendar(
           index: p.index,
         });
     if (plan.status !== "active") continue;
-    const next = nextCommitmentIndex(plan);
+    const next = nextCommitmentIndex(plan),
+      settled = settledIndexes(plan);
     for (
       let index = next;
       index < 10000 && (ref.kind !== "installment" || index < ref.plan.count);
@@ -427,7 +427,7 @@ export function commitmentCalendar(
     ) {
       const due = commitmentDue(plan, index);
       if (due.slice(0, 7) > month) break;
-      if (plan.payments.some((payment) => payment.index === index)) continue;
+      if (settled.has(index)) continue;
       if (due.startsWith(month))
         rows.push({
           id: plan.id,

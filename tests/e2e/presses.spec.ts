@@ -76,6 +76,46 @@ test("presses count again soon after a menu or a sheet was left", async ({ page 
   expect(steps).toBeLessThanOrEqual(6);
 });
 
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("a double tap on Close stays with the sheet, also after a menu in it was left", async ({ page }) => {
+    await openPage(page, "insights");
+    await page.getByRole("button", { name: "Custom report", exact: true }).first().tap();
+    const sheet = page.getByRole("dialog").first(),
+      close = sheet.getByRole("button", { name: "Close", exact: true });
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(700);
+    await sheet.getByRole("button", { name: /^Report period/ }).tap();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(8, 8);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.waitForTimeout(700);
+    // The top of Close, which has the button of the page right behind it.
+    const box = must(await close.boundingBox(), "box"),
+      [x, y] = [box.x + box.width / 2, box.y + 10];
+    // Far enough apart for some browsers to count two taps, which needs an exact time between them.
+    await page.evaluate(
+      async ({ x, y }) => {
+        const tap = () =>
+          document.elementFromPoint(x, y)?.dispatchEvent(
+            new PointerEvent("click", {
+              ...{ bubbles: true, cancelable: true, composed: true, detail: 1 },
+              ...{ clientX: x, clientY: y, pointerType: "touch" },
+            }),
+          );
+        tap();
+        await new Promise((done) => setTimeout(done, 440));
+        tap();
+      },
+      { x, y },
+    );
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+});
+
 test("a delete is undone with the keyboard alone", async ({ page }) => {
   await openPage(page, "transactions");
   const before = await rows(page).first().textContent();

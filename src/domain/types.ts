@@ -264,11 +264,11 @@ export interface CommitmentBase {
   currency: CurrencyCode;
   category: string;
   firstDue: string;
-  /** The day of the month it is due, when the month of firstDue is too short for that day. */
-  anchorDay?: number;
   frequency: Frequency;
   interval: number;
   payments: CommitmentPayment[];
+  /** The numbers of the payments that came up during a pause, which are not owed. */
+  skipped?: number[];
   payeeId?: string;
   provider?: string;
   note?: string;
@@ -319,6 +319,8 @@ export interface Settings {
   dateFormat?: "dmy" | "mdy" | "ymd" | "";
   rateHistory?: RateQuote[];
   categoryStyles?: CategoryStyle[];
+  /** What the category "Income" is called now, once it has another name. */
+  incomeCategory?: string;
   /** Deleting a category with no id hides `undefined`, as it always has; see typescript-findings.md. */
   hiddenCategories?: (string | null | undefined)[];
   widgetsEnabled?: boolean;

@@ -67,10 +67,30 @@ test("an amount that cannot be read counts as one, so that a fee never takes its
     "Lunch 12,5 BHD, tip 1 BHD",
     "Paid BHD 12.500 100 points earned. Fee BHD 0.100",
     "Purchase with card 4321 BHD 5.000 at Pearl Cafe",
+    "Purchase with card 4321 BHD 1,250.000 at Pearl Cafe",
+    "Purchase with card 4321 BHD 5 at Pearl Cafe",
+    "Purchase on 12/12/2026 BHD 1,250.000 at Pearl Cafe",
+    "Ref 123456 BHD 1,000.000 credited",
+    "Card 4321 BD. 5.000 at Pearl Cafe",
   ])
     assert.deepEqual(seen(text), ["", true], text);
   // Three decimals are a whole amount, whatever number comes next.
   assert.deepEqual(seen("Purchase BHD 12.500 100 points earned"), ["12.5", false]);
   assert.deepEqual(seen("Purchase BHD 4.250 at Pearl Cafe"), ["4.25", false]);
   assert.equal(seen("Paid 1 250 BHD rent")[0], "");
+  // A date after an amount is no amount, and a full stop can end the sentence.
+  assert.deepEqual(seen("Paid 5 BHD 12/12/2026"), ["5", false]);
+  assert.deepEqual(seen("Paid 5 BHD 12 Dec"), ["5", false]);
+  assert.deepEqual(seen("Paid BHD 12.500."), ["12.5", false]);
+  assert.deepEqual(seen("Your account was debited BHD 12.500. Thank you"), ["12.5", false]);
+});
+test("a name ends where the amount begins", () => {
+  assert.deepEqual(read("Lunch at Nando's 4.500"), [["Nando's", "4.5", "BHD", today]]);
+  assert.equal(read("Purchase at PEARL MARKET BHD 12.500 on 12/12/2026")[0]?.[0], "PEARL MARKET");
+  assert.equal(read("Purchase at PEARL MARKET 12.500 BHD")[0]?.[0], "PEARL MARKET");
+  assert.equal(read("Paid BHD 4.250 at Pearl Cafe")[0]?.[0], "Pearl Cafe");
+});
+test("BD is the currency it stands for, whichever one is chosen", () => {
+  for (const currency of ["BHD", "USD"])
+    assert.deepEqual(read("Coffee BD 1.200", currency), [["Coffee", "1.2", "BHD", today]]);
 });

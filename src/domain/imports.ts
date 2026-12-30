@@ -381,10 +381,19 @@ export function importCSV(
     const currency = (r.currency = String(r.currency || "")
       .trim()
       .toUpperCase());
-    if (currency && currency !== accountCurrency(next, accountId))
+    if (currency && currency !== accountCurrency(next, accountId)) {
+      // Two accounts can share a name, one for each currency.
+      const other = next.accounts.some(
+        (a) => a.name.trim() === named && accountCurrency(next, a.id) === currency,
+      );
+      if (other) {
+        elsewhere++;
+        return;
+      }
       throw Error(
         "Its currency is not the one of the account. Choose an account in that currency, or convert the amounts first.",
       );
+    }
     if (!["expense", "income", "adjustment"].includes(type))
       throw Error("Its type must be expense or income.");
     const t = {

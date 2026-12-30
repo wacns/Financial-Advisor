@@ -11,6 +11,7 @@ import { blankState } from "../../src/finance.ts";
 import { must } from "../../src/guards.ts";
 import { setDisplayPreferences } from "../../src/locale.ts";
 import type { Workspace } from "../../src/domain/types.ts";
+import { submit } from "./filled.ts";
 
 afterEach(() => setDisplayPreferences());
 let ids = 0;
@@ -108,10 +109,43 @@ test("the category follows only to categories that the list has", () => {
   s = save(s, "category", { name: "Shops" }, "Shopping");
   const form = entryForm("transaction", undefined, s);
   assert.ok(field(form, "category").options?.includes(String(form.values.category)));
-  assert.equal(
-    followChange(form, { ...form.values, type: "income" }, "type", new Set(["type"])).category,
-    form.values.category,
-  );
+  const income = (of: typeof form) =>
+    followChange(of, { ...of.values, type: "income" }, "type", new Set(["type"])).category;
+  assert.equal(income(form), "Earnings");
+  s = save(base(), "deleteCategory", {}, "Income");
+  assert.equal(income(entryForm("transaction", undefined, s)), "Shopping");
+});
+
+test("a form that is back at its first type has its first category again", () => {
+  const s = save(base(), "category", { name: "Freelance" }),
+    form = entryForm("transaction", undefined, s, { draft: { type: "income", category: "Freelance" } }),
+    turn = (values: Record<string, unknown>, type: string) =>
+      followChange(form, { ...values, type }, "type", new Set(["type"]));
+  assert.equal(turn(turn(form.values, "expense"), "income").category, "Freelance");
+});
+
+test("income from the home screen of a phone starts in the category of income", () => {
+  const started = (s: ReturnType<typeof base>, type: string) =>
+    entryForm("transaction", undefined, s, { draft: { type, date: "2026-12-01" } }).values.category;
+  assert.equal(started(base(), "income"), "Income");
+  assert.equal(started(save(base(), "category", { name: "Earnings" }, "Income"), "income"), "Earnings");
+  assert.equal(started(base(), "expense"), "Shopping");
+});
+
+test("a new date of maturity counts for more than the tenure it had", () => {
+  const terms = { startDate: "2026-01-31", tenure: "12", balance: "1000" },
+    s = submit(base(), "account", undefined, { name: "Deposit", type: "Fixed deposit", ...terms }),
+    of = (state: typeof s) => {
+      const a = state.accounts.find((row) => row.name === "Deposit");
+      return [a?.maturity, Number(entryForm("editAccount", a?.id, state).values.tenure)];
+    },
+    id = s.accounts.find((row) => row.name === "Deposit")?.id,
+    edit = (typed: Record<string, string>) => of(submit(s, "editAccount", id, typed));
+  assert.deepEqual(of(s), ["2027-01-31", 12]);
+  assert.deepEqual(edit({ maturity: "2027-06-30" }), ["2027-06-30", 0]);
+  assert.deepEqual(edit({ tenure: "6" }), ["2026-07-31", 6]);
+  assert.deepEqual(edit({ startDate: "2026-03-15" }), ["2027-03-15", 12]);
+  assert.deepEqual(edit({ apr: "3" }), ["2027-01-31", 12]);
 });
 
 test("an account asks only for what its type needs", () => {

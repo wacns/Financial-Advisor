@@ -128,11 +128,12 @@ export function organizeCommand(
       )
     )
       throw Error("That tag already exists.");
-    if (before && before !== name)
-      for (const t of [...s.transactions, ...s.templates.map((t) => t.record)])
-        t.labels = [
-          ...new Set((t.labels || []).map((l) => (l === before ? name : l))),
-        ];
+    // Capitals make no other tag, so whatever is called the same becomes this one.
+    const its = (label: string) =>
+      label === before || label.toLocaleLowerCase() === name.toLocaleLowerCase();
+    for (const t of [...s.transactions, ...s.templates.map((t) => t.record)])
+      if (t.labels?.some((label) => label !== name && its(label)))
+        t.labels = [...new Set(t.labels.map((label) => (its(label) ? name : label)))];
     s.tags = [
       ...s.tags.filter((t) => t.id !== id),
       { id: id || uuid(), name, color },

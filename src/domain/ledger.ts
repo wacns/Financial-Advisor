@@ -248,17 +248,19 @@ export function deleteTransaction(
  * once.
  */
 function tagsOf(s: Workspace, names: readonly string[], id: string): string[] {
-  if (!names.length) return [];
-  const known = new Map<string, string>();
-  for (const name of [
-    ...s.tags.map((tag) => tag.name),
-    ...s.transactions.flatMap((t) => (t.id === id ? [] : t.labels ?? [])),
-    ...names,
-  ]) {
-    const key = name.toLocaleLowerCase();
-    if (!known.has(key)) known.set(key, name);
-  }
-  return [...new Set(names.map((name) => known.get(name.toLocaleLowerCase()) ?? name))];
+  const all = names.map((name) => {
+    const key = name.toLocaleLowerCase(),
+      same = (one: string) => one === name || one.toLocaleLowerCase() === key;
+    // It ends at the first one found, as a file can bring thousands of rows with the same tags.
+    const saved = s.tags.find((tag) => same(tag.name))?.name;
+    if (saved) return saved;
+    for (const t of s.transactions) {
+      const label = t.id === id ? undefined : t.labels?.find(same);
+      if (label) return label;
+    }
+    return names.find(same) ?? name;
+  });
+  return [...new Set(all)];
 }
 export function copyTransaction(t: Transaction) {
   // Same keys dropped as before; the rest keep their order.

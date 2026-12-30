@@ -44,7 +44,7 @@ export function parseTransactionText(
       words = `${codes}|dinars?|riyals?|درهم|دينار|دنانير`,
       // Only a whole amount counts. The 5 of "12,5 BHD" and the 250 of "1 250 BHD" are parts of one.
       // With its decimals an amount is complete, whatever number comes after it.
-      ends = "(?![0-9.]|[,،'’][0-9]|(?<!\\.[0-9]{1,3}) [0-9]{3}(?![0-9]))",
+      ends = "(?![0-9]|[.,،'’][0-9]|(?<!\\.[0-9]{1,3}) [0-9]{3}(?![0-9]))",
       starts = "(?<![0-9.,،'’])(?<!(?<![0-9/.:-])[0-9]{1,3} (?=[0-9]{3}(?![0-9])))",
       pattern = new RegExp(
         `(?<![\\p{L}\\p{N}])(${codes})(?:\\.(?=\\s|[0-9,]+\\.[0-9]))?\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)${ends}|${starts}([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,3})?)\\s*(${words})(?![\\p{L}\\p{N}])`,
@@ -52,8 +52,11 @@ export function parseTransactionText(
       ),
       // What is left beside a currency once those are gone is an amount that cannot be read.
       rest = `(?<![\\p{L}\\p{N}])(?:${codes})\\.?\\s*[0-9]|[0-9]\\s*(?:${words})(?![\\p{L}\\p{N}])`,
-      // The first number of "card 4321 BHD 5.000" may not be an amount at all.
-      between = `(?<![0-9.,])[0-9]+\\s*(?:${codes})\\s*[0-9]+\\.[0-9]{1,3}(?![0-9.])`,
+      // In "card 4321 BHD 5" or "12/12/2026 BHD 5" the first number is no amount, and nobody can
+      // tell from "3 BHD 5". A date or a time after an amount is clear, and so is "2.500 BHD 10 points".
+      written = "[0-9]{1,4}[-/:][0-9]|[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]|[0-9]{1,2}\\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)",
+      after = `\\s*(?:${codes})\\.?\\s*(?!${written})`,
+      between = `(?<![0-9.,])[0-9]+${after}[0-9]|[0-9]${after}[0-9][0-9,]*\\.[0-9]`,
       unread =
         new RegExp(rest, "iu").test(payment.replace(pattern, "|")) ||
         new RegExp(between, "iu").test(payment);
@@ -115,7 +118,10 @@ export function parseTransactionText(
       );
     const merchant = payment
       .match(
-        /\b(?:at|from|to)\s+(.+?)(?=\s+(?:on|using|with|for|card)\b|[.;]|$)/i,
+        new RegExp(
+          `\\b(?:at|from|to)\\s+(.+?)(?=\\s+(?:on|using|with|for|card)\\b|\\s+(?:${codes})\\.?\\s*[0-9]|\\s+[0-9][0-9.,]*\\s*(?:${words})(?![\\p{L}\\p{N}])|[.;]|$)`,
+          "iu",
+        ),
       )?.[1]
       ?.trim();
     const name =

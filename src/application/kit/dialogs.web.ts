@@ -19,7 +19,9 @@ let pressed = { x: -100, y: -100, at: -Infinity, since: -Infinity },
   /** When a sheet or menu last came up or closed. */
   changed = -Infinity,
   /** Whether someone only wanted to be rid of the last one. */
-  dropped = false;
+  dropped = false,
+  /** Whether what is pressed right now is Escape, or beside a dialog. */
+  leaving = false;
 /**
  * The second half of a double press on Save, or on what opens a menu, lands on whatever is there by
  * then: a row behind the dialog, or the first thing in the menu. It was not meant for that. Someone
@@ -28,6 +30,7 @@ let pressed = { x: -100, y: -100, at: -Infinity, since: -Infinity },
 document.addEventListener(
   "click",
   (event) => {
+    leaving = false;
     // Enter and the space bar press what has the focus, wherever that is.
     if (!event.detail) return;
     const { clientX: x, clientY: y, timeStamp: at, detail } = event,
@@ -47,7 +50,7 @@ document.addEventListener(
 document.addEventListener(
   "keydown",
   (event) => {
-    if (event.key === "Escape") dropped = true;
+    leaving = event.key === "Escape";
   },
   true,
 );
@@ -63,11 +66,13 @@ export function useOnePress(open: boolean, leave: () => void): () => void {
     dropped = false;
     return () => {
       changed = performance.now();
+      dropped = leaving;
+      leaving = false;
     };
   }, [open]);
   return () => {
     if (performance.now() - since.current < 500) return;
-    dropped = true;
+    leaving = true;
     leave();
   };
 }

@@ -51,10 +51,10 @@ export function reviewCapture(
     draft: {
       ...entry,
       accountId: account.id,
-      category: income
-        ? incomeCategory(w.state)
-        : categories.some((c) => c === category)
-          ? category
+      category: categories.some((c) => c === category)
+        ? category
+        : income
+          ? incomeCategory(w.state)
           : categories[0],
     },
   });

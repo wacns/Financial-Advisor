@@ -5,7 +5,7 @@ const note = /^(\p{L}[\p{L}\p{M}'’& -]*?)\s+([0-9٠-٩۰-۹]+(?:[.٫][0-9٠-٩
   otherNumber =
     /\b(?:card|account|acct|ending|ref|reference|otp|code|pin|no|number|balance|at|on|by|to|from|for|of|until|since|is|was|are)$|(?:بطاقة|البطاقة|حساب|الحساب|رمز|الرمز|رقم|الرقم|مرجع|المرجع|رصيد|الرصيد|الساعة|يوم|في|من|إلى)$/iu,
   currencyWord = new RegExp(
-    `\\b(?:${currencyCodes.join("|")}|dinars?|riyals?)\\b|درهم|دينار|دنانير`,
+    `\\b(?:${currencyCodes.join("|")}|BD|dinars?|riyals?)\\b|درهم|دينار|دنانير|د\\.ب`,
     "iu",
   ),
   year = /^(?:19|20)\d\d$/;

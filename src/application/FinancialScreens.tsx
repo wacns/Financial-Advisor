@@ -661,8 +661,14 @@ export function Transactions({
   const change = <K extends keyof TransactionFilter>(name: K, value: TransactionFilter[K]) =>
     setView({ filters: { ...filters, [name]: value } });
   async function download() {
+    const { from, to } = filters,
+      dates = ranged
+        ? [from && `from-${from}`, to && `to-${to}`].filter(Boolean).join("-")
+        : every
+          ? "all-dates"
+          : month;
     try {
-      await exportFile(transactionCSV(state, rows), "text/csv", `financial-advisor-${month}.csv`);
+      await exportFile(transactionCSV(state, rows), "text/csv", `financial-advisor-${dates}.csv`);
     } catch (error) {
       w.tellProblem(error);
     }

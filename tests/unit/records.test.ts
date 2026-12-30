@@ -51,6 +51,33 @@ test("a file of this app can hold accounts in several currencies", () => {
   // A row that is meant for this account still has to be in its currency.
   const wrong = "date,type,amount,currency,account\n2026-11-20,expense,3,USD,Bank";
   assert.throws(() => importCSV(s, wrong, "bank", uuid), /currency/);
+  // Two accounts can share a name, one for each currency.
+  const pair = [
+      { id: "one", name: "Pearl", currency: "BHD", balance: 100 },
+      { id: "other", name: "Pearl", currency: "USD", balance: 100 },
+    ],
+    both = spend(spend(base(pair), { accountId: "one" }), { accountId: "other", name: "Book" }),
+    twins = transactionCSV(both, both.transactions);
+  for (const id of ["one", "other"]) {
+    const { added, skipped, elsewhere } = importCSV(both, twins, id, uuid);
+    assert.deepEqual([added, skipped, elsewhere], [0, 1, 1], id);
+  }
+});
+test("a file with thousands of tagged rows takes no longer than one without tags", () => {
+  const file = (tags: string) =>
+      ["date,type,amount,name,labels"]
+        .concat(Array.from({ length: 1500 }, (_, i) => `2026-11-20,expense,1,Row ${i},"${tags}"`))
+        .join("\n"),
+    time = (tags: string) => {
+      const start = performance.now(),
+        { state, added } = importCSV(base(), file(tags), "bank", uuid);
+      assert.equal(added, 1500);
+      assert.equal(newest(state).labels?.length ?? 0, tags ? 3 : 0);
+      return performance.now() - start;
+    };
+  time("");
+  const plain = time("");
+  assert.ok(time("Trip, Food, Work") < plain * 3 + 150);
 });
 test("a backup with many attachments can be restored, and one that cannot be is refused at once", () => {
   const s = base(),
@@ -126,6 +153,17 @@ test("new income goes to the category of income, whatever that is called by now"
   });
   assert.equal(newest(s).category, "Earnings");
   assert.ok(!categoryPaths(s).includes("Income"));
+  // Neither a refund in another category nor many of them change that.
+  for (let i = 0; i < 4; i++) s = spend(s, { type: "income", category: "Shopping", amount: i + 1 });
+  s = submit(s, "recurring", undefined, { ...plan, name: "Third job" });
+  assert.equal(s.recurring.at(-1)?.category, "Earnings");
+  s = submit(s, "category", "Earnings", { name: "Money in" });
+  s = submit(s, "recurring", undefined, { ...plan, name: "Fourth job" });
+  assert.equal(s.recurring.at(-1)?.category, "Money in");
+  // It can be renamed before there is any income.
+  const early = submit(base(), "category", "Income", { name: "Earnings" });
+  assert.equal(submit(early, "recurring", undefined, plan).recurring[0]?.category, "Earnings");
+  assert.ok(!categoryPaths(submit(early, "recurring", undefined, plan)).includes("Income"));
 });
 test("a warranty runs for a year until someone says otherwise", () => {
   const made = (typed: Record<string, string>) =>
@@ -197,6 +235,11 @@ test("a tag that only stands on transactions is renamed there", () => {
   assert.deepEqual(renamed.tags.map((tag) => tag.name), ["Travel"]);
   // A new tag changes nothing else.
   assert.deepEqual(submit(s, "tag", undefined, { name: "Work" }).transactions, s.transactions);
+  // Capitals make no other tag.
+  const food = submit(s, "tag", undefined, { name: "Food" }, { name: "trip" });
+  assert.deepEqual(food.transactions.map((t) => t.labels), [["Food"], ["Food"]]);
+  const saved = submit(s, "tag", undefined, { name: "Trip" });
+  assert.deepEqual(saved.transactions.map((t) => t.labels), [["Trip"], ["Trip", "food"]]);
 });
 test("nothing refers to a project or an agreement that was deleted", () => {
   let s = save(base(), "project", { name: "Kitchen", budget: 90, startDate: "2026-01-01" });

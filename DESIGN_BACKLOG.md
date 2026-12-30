@@ -12,6 +12,7 @@ Severity: **high** blocks, confuses or slows a common task. **Medium** is felt o
 | 1 | 8 | 8 | 8 | 8 | 8.5 | Every page opened on an Android emulator in light, the main ones in dark, and in the browser at 320, 390 and 1280 px in English and Arabic. A release build measured with 5,000 entries. 150 browser tests, 16 signed-in browser tests, 348 unit tests. |
 | 2 | 8.5 | 8 | 8.5 | 9 | 8.5 | Sheets, swipes, tabs and cold starts measured and filmed in a release build on the emulator. |
 | 3 | 9 | 8 | 9 | 9 | 9 | Two code reviews and one tester: 38 findings, all fixed except L10. A design review besides. The changed pages seen on the emulator in light, dark and Arabic. 155 browser tests, 16 signed-in browser tests, 379 unit tests. L3 holds logic at 8. |
+| 4 | 9 | 8 | 9 | 9 | 9 | Four code reviews, the last two of the fixes themselves: every finding fixed except L16. 10,000 random histories of a plan compared with a separate model, with no difference. The changed pages seen on the emulator in light, dark and Arabic. 162 browser tests, 16 signed-in browser tests, 420 unit tests. L3 holds logic at 8, and no real phone holds the rest at 9. |
 
 Target: 9.5 in every category. An open high-severity item caps its category at 6, an open medium one at 8, and anything untested on a real device at 9.
 
@@ -22,6 +23,7 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | L3 | medium | Logic | `sync.ts` | Two devices that write in the same instant can still overwrite each other, and the same record changed on two devices keeps the later change. | Needs a database change, so it waits for the owner. |
 | L10 | low | Logic | Salary | With a month that does not start on day 1, salaries recorded by version 1.8.0 or older keep the calendar month they were given. The first one recorded after the update counts for the following month, so one month in between can show no salary. | "Change salary month" corrects each one. Changing them all by itself could undo a month someone chose, so it belongs in the release notes. |
 | L11 | low | Logic | Transactions, templates | A copy of a transfer, or a transfer made from a template, loses its tags, note, time and place. | Carry them over in `ledger.ts`. |
+| L16 | low | Logic | Subscriptions | Version 1.8.0 does not know which payments came up during a pause, so it shows them as owed. Saving the subscription there makes them owed here as well. | Ends when every device has the next version. Belongs in the release notes. |
 | A8 | low | Accessibility | Sheets on phones | Nobody has checked where a screen reader goes when a sheet opens and closes, or its gesture for going back. | The emulator has no TalkBack. Try it on a phone. |
 | L12 | low | Speed | Long lists | Every save draws all visible rows again. | Not measurable so far. Look again if a phone drops frames. |
 | V2 | low | Visual | Android, with a keyboard attached | The focus highlight on round buttons is square. | React Native draws it; look again after an update. |
@@ -74,6 +76,7 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | 4 | F17 | A correction in the middle of a number stays where it was typed. Back and a dragged sheet no longer disagree. Reduce Motion is followed while the app is open. | Unit tests, emulator |
 | 4 | F18 | The month control of Transactions names the dates in the list, and a month takes their place. | Browser tests, browser |
 | 4 | F19 | A warranty starts with one year. A credit card shows what is used, its limit and what is left. "Record income" is a short form with the salary month. The backup is a labeled button, and has one name. | Unit tests, browser |
+| 4 | L15 | A subscription keeps the number and date of every payment through a pause, so taking one back asks for the right month, also when the phone was offline. Income follows its category under any name. Card numbers and dates in a message are not read as amounts. Tags that differ only in capitals are one tag. | Unit tests that failed before, a random comparison with a separate model |
 | 4 | V5 | Overdue plans have a heading of their own. Amounts stay in their column. The same thing has one name and one icon: Edit, Type, Repeats, Overdue. | Browser |
 
 ## Not tested yet

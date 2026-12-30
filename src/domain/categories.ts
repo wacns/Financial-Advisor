@@ -23,12 +23,12 @@ export function categoryPaths(s: Workspace): string[] {
     ]),
   ];
 }
-/** Where income goes. Its category can have another name by now, which most income then has. */
+/** Where income goes, whatever its category is called by now. */
 export function incomeCategory(s: Workspace): string {
-  if (categoryPaths(s).includes("Income")) return "Income";
-  const counts = new Map<string, number>();
-  for (const { type, category } of [...s.recurring, ...s.transactions])
-    if (type === "income" && category) counts.set(category, (counts.get(category) ?? 0) + 1);
-  const [most] = [...counts].sort((a, b) => b[1] - a[1]);
-  return most?.[0] ?? "Income";
+  const paths = categoryPaths(s),
+    renamed = s.settings?.incomeCategory;
+  if (renamed && paths.includes(renamed)) return renamed;
+  if (paths.includes("Income")) return "Income";
+  // Older versions rename it without a note, but the salary goes along.
+  return (s.recurring || []).find((row) => row.isSalary)?.category ?? "Income";
 }

@@ -336,6 +336,9 @@ test("the month control names the dates in the list, and any month takes their p
   await expect(all).toHaveAttribute("aria-pressed", "true");
   await expect(month).toHaveAccessibleName("Selected month: All dates");
   expect(await rows.count()).toBeGreaterThanOrEqual(inMonth);
+  const file = page.waitForEvent("download");
+  await pageAction(page, "Export CSV");
+  expect((await file).suggestedFilename()).toBe("financial-advisor-all-dates.csv");
   // The month that was there before is a choice like any other.
   await month.fill(now);
   await expect(all).toHaveAttribute("aria-pressed", "false");

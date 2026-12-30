@@ -92,7 +92,7 @@ export function followChange(
     next.received = exchange.some(changes) ? "" : form.values.received;
   return next;
 }
-/** Income has a category of its own; the other types go back to the one the form began with. */
+/** Income has a category of its own. Back at its first type, a form has its first one again. */
 function categoryForType(form: FormSpec, values: Record<string, unknown>): unknown {
   const income = form.income ?? "Income",
     field = form.fields.find((f) => f.name === "category"),
@@ -100,6 +100,7 @@ function categoryForType(form: FormSpec, values: Record<string, unknown>): unkno
       field?.options?.some(
         (o) => (typeof o === "string" ? o : o.value) === path,
       );
+  if (values.type === form.values.type) return form.values.category;
   if (values.type === "income") return has(income) ? income : values.category;
   if (values.category !== income) return values.category;
   return form.values.category === income ? field?.value : form.values.category;
@@ -165,7 +166,12 @@ export function entryForm(
     accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
   const draft: Record<string, unknown> = { ...context.draft },
     income = incomeCategory(state);
-  if (draft.type === "income" && draft.category === "Income") draft.category = income;
+  // The button on the home screen of a phone only says that it is income.
+  if (
+    draft.type === "income" &&
+    (draft.category === "Income" || (kind === "transaction" && !draft.category))
+  )
+    draft.category = income;
   const chosenAccount = String(
     draft.accountId || state.settings.defaultAccountId || accounts[0]?.value || "",
   );

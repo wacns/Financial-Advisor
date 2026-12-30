@@ -75,7 +75,7 @@ function usePlanChange(w: ScreenProps["workspace"], inSheet: boolean) {
     change: async (kind: string, id: string, done: string) => {
       setProblem(undefined);
       try {
-        await w.save(kind, {}, id);
+        await w.save(kind, { date: bahrainDate() }, id);
         w.setMessage(done);
       } catch (error) {
         if (inSheet) setProblem(errorMessage(error));

@@ -8,10 +8,18 @@ export type TermInput = {
   type?: unknown;
   balance?: unknown;
 };
-export function termDetails(data: TermInput) {
-  const tenure = Number(data.tenure || 0),
-    startDate = date(data.startDate, true);
+/** With `before`, the terms the account had: a new date of maturity then counts for more than they do. */
+export function termDetails(data: TermInput, before?: TermInput) {
+  const startDate = date(data.startDate, true),
+    given = Number(data.tenure || 0);
   let maturity = date(data.maturity, true);
+  const dated =
+      maturity &&
+      before?.maturity &&
+      maturity !== before.maturity &&
+      startDate === before.startDate &&
+      given === Number(before.tenure || 0),
+    tenure = dated ? 0 : given;
   if (!Number.isInteger(tenure) || tenure < 0 || tenure > 1200)
     throw Error("Tenure must be 1–1200 whole months, or blank.");
   if (tenure) {

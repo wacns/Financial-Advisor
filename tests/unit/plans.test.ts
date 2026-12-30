@@ -1,7 +1,7 @@
 // Bills, loans, subscriptions and milestones over time, through the forms people use.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { commitmentDue, commitmentStats } from "../../src/domain/commitments.ts";
+import { commitmentCalendar, commitmentDue, commitmentStats, settledIndexes } from "../../src/domain/commitments.ts";
 import { addDays, recurringForecast } from "../../src/domain/cycles.ts";
 import { milestonePaid } from "../../src/domain/milestones.ts";
 import { milestoneStatus } from "../../src/domain/projects.ts";
@@ -9,6 +9,7 @@ import { must } from "../../src/guards.ts";
 import { bahrainDate } from "../../src/locale.ts";
 import { calendarEntries, plannedInCycle, shiftMonth } from "../../src/reports.ts";
 import type { Workspace } from "../../src/domain/types.ts";
+import { hasDuePayment } from "../../supabase/functions/_shared/push.ts";
 import { base, newest, save, submit } from "./filled.ts";
 
 const today = bahrainDate();
@@ -193,8 +194,8 @@ test("a pause changes neither the day of the month nor what was paid already", (
       save(save(s, "pauseSubscription", {}, plan(s).id), "resumeSubscription", {}, plan(s).id),
     /** The dates that are asked for from now on, whatever was paid ahead. */
     asked = (s: Workspace, count: number) => {
-      const paid = new Set(plan(s).payments.map((p) => p.index)),
-        open = Array.from({ length: 40 }, (_, i) => i).filter((i) => !paid.has(i));
+      const settled = settledIndexes(plan(s)),
+        open = Array.from({ length: 40 }, (_, i) => i).filter((i) => !settled.has(i));
       return open.slice(0, count).map((i) => commitmentDue(plan(s), i));
     };
   mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-30T09:00:00Z") });
@@ -219,6 +220,41 @@ test("a pause changes neither the day of the month nor what was paid already", (
     s = resume(s);
     assert.deepEqual(asked(s, 2), ["2027-06-15", "2027-07-15"]);
     assert.equal(plan(s).payments.length, 3);
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a payment from before a pause that is taken back is asked for again, and nothing else is", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-20T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-15" });
+    for (let i = 0; i < 2; i++) s = payPlan(s, { method: "manual" });
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    s = save(s, "resumeSubscription", {}, plan(s).id);
+    const next = (of: Workspace) => commitmentStats(of, plan(of), "subscription", bahrainDate());
+    assert.deepEqual([next(s).due, next(s).number], ["2027-04-15", 3]);
+    assert.deepEqual(commitmentCalendar(s, "2027-02"), []);
+    assert.equal(hasDuePayment(s, "2027-04-14"), false);
+    assert.equal(hasDuePayment(s, "2027-04-15"), true);
+    s = save(s, "undoSubscriptionPayment", { index: 1 }, plan(s).id);
+    assert.deepEqual([next(s).due, next(s).number], ["2026-11-15", 2]);
+    assert.equal(next(payPlan(s, { method: "manual" })).due, "2027-04-15");
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a subscription goes on from the day it was resumed, however late that reaches the server", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-04-14T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-15" });
+    for (let i = 0; i < 2; i++) s = payPlan(s, { method: "manual" });
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    mock.timers.setTime(Date.parse("2027-04-16T09:00:00Z"));
+    s = save(s, "resumeSubscription", { date: "2027-04-14" }, plan(s).id);
+    s = payPlan(s, { method: "manual" });
+    assert.equal(plan(s).payments.at(-1)?.due, "2027-04-15");
+    s = submit(s, "subscription", plan(s).id, { name: "Studio" });
+    assert.equal(commitmentStats(s, plan(s), "subscription", bahrainDate()).due, "2027-05-15");
   } finally {
     mock.timers.reset();
   }

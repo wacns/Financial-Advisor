@@ -372,7 +372,7 @@ export function enhancementForm(
     ];
     note = say(
       "Payment {number}, due {date}. Choose Mark paid only for a payment that is already recorded somewhere else: it changes no balance and adds no expense.",
-      { number: stats.index + 1, date: fullDate(stats.due) },
+      { number: stats.number, date: fullDate(stats.due) },
     );
   } else return null;
   return {

@@ -42,6 +42,7 @@ type PlanLike = {
   status?: string;
   firstDue?: string;
   payments?: {index: number}[];
+  skipped?: number[];
   count?: number;
   interval?: number;
   frequency?: string;
@@ -67,8 +68,9 @@ export function hasDuePayment(input: unknown, date: string): boolean {
     (workspace.debts || []).some(d => Number(d.balance) > 0 && onOrBefore(d.nextDue, date)) ||
     (['subscriptions', 'installments'] as const).some(key => (workspace[key] || []).some(plan => {
       if (plan.status !== 'active' || !/^\d{4}-\d{2}-\d{2}$/.test(String(plan.firstDue))) return false;
-      const paid = new Set((plan.payments || []).map(p => p.index));
-      let index = 0; while (paid.has(index)) index++;
+      // What came up during a pause is not owed.
+      const settled = new Set([...(plan.payments || []).map(p => p.index), ...(plan.skipped || [])]);
+      let index = 0; while (settled.has(index)) index++;
       if (key === 'installments' && index >= Number(plan.count)) return false;
       // The pattern test coerces to text, so a non-text firstDue can pass it; .split then failed, and still does.
       if (typeof plan.firstDue !== 'string') throw Error('A stored plan has a first due date that is not text.');

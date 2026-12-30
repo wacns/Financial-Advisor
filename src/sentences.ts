@@ -339,6 +339,8 @@ export const sentences = {
   "{name} installment": "قسط {name}",
   "Imported entry": "إدخال مستورد",
   "Account transfer": "تحويل بين الحسابات",
+  "Balance reconciliation": "مطابقة الرصيد",
+  "Opening balance correction": "تصحيح الرصيد الافتتاحي",
   "Manama, Bahrain": "المنامة، البحرين",
   "Review captured transaction": "راجع الحركة الملتقطة",
   "Captured expense": "مصروف ملتقط",
