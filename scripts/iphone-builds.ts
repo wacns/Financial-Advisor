@@ -2,8 +2,8 @@
 // scripts/iphone-file.ts connects this to the real services; the unit tests use stand-ins.
 import crypto from "node:crypto";
 import { trusted } from "./trusted.ts";
-/** How long GitHub may look for a free Mac. It usually takes seconds, and otherwise often hours. */
-export const macPatience = 10 * 60_000;
+/** How long GitHub may look for a free Mac. It asks at once, after 5 and after 10 minutes, and gives up after 15. */
+export const macPatience = 11 * 60_000;
 const pause = 30_000;
 /** What the build on GitHub is doing. "no-mac": it ended without ever getting one. */
 export type MacState = "waiting" | "building" | "built" | "failed" | "no-mac";
@@ -18,12 +18,12 @@ export function macState(run: { status: string; conclusion: string | null }, job
 /** The build on GitHub's Mac, once it has been started. */
 export type MacBuild = { url: string; state(): Promise<MacState>; cancel(): Promise<void>; file(): Promise<Uint8Array> };
 /** A place that builds the file. start() throws Refused when it can't take the build at all. */
-export type Fallback = { start(): Promise<{ url: string; file(): Promise<Uint8Array> }> };
+export type Fallback = { start(): Promise<{ id: string; url: string; file(): Promise<Uint8Array> }> };
 export class Refused extends Error {}
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 /** Asks again when an answer fails: a wait of an hour must survive a short network fault. */
 async function steady<T>(clock: Clock, ask: () => Promise<T>): Promise<T> {
-  for (let left = 5; ; left--) {
+  for (let left = 10; ; left--) {
     try { return await ask(); }
     catch (error) { if (left <= 1 || error instanceof Refused) throw error; await clock.sleep(pause); }
   }
@@ -68,9 +68,16 @@ const repositoryOf = (url: string) => url.match(/github\.com[/:]([^/]+\/[^/]+?)(
 type Artifact = { name: string; size_in_bytes: number; short_lived_download_url: string };
 type Build = { status: string; artifacts: Artifact[]; commit: { hash?: string | null } | null };
 export type CodemagicBuild = { token: string; repository: string; tag: string; commit: string; fileName: string };
+const service = "https://codemagic.io/api/v3/";
+/** Ends a build that nobody waits for any more, so that it uses up no more free minutes. */
+export async function stopCodemagic(token: string, id: string, request: typeof fetch = fetch) {
+  const answer = await request(`${service}builds/${id}/cancel`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000), headers: { "x-auth-token": token } });
+  // 409: it had ended already.
+  if (!answer.ok && answer.status !== 409) throw Error(`Codemagic answered ${answer.status}`);
+}
 /** Codemagic's API: https://codemagic.io/api/v3/schema. The build itself is described in codemagic.yaml. */
 export function codemagic(wanted: CodemagicBuild, clock: Clock, log: (line: string) => void, request: typeof fetch = fetch): Fallback {
-  const ask = (path: string, body?: object) => request(`https://codemagic.io/api/v3/${path}`, {
+  const ask = (path: string, body?: object) => request(service + path, {
     method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(60_000),
     headers: { "x-auth-token": wanted.token, ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -111,6 +118,7 @@ export function codemagic(wanted: CodemagicBuild, clock: Clock, log: (line: stri
       const { id } = trusted<{ data: { id: string } }>(await answer.json()).data;
       const url = `https://codemagic.io/app/${app}/build/${id}`;
       return {
+        id,
         url,
         async file() {
           const started = clock.now();
@@ -122,7 +130,6 @@ export function codemagic(wanted: CodemagicBuild, clock: Clock, log: (line: stri
             said = build.status;
             if (["finished", "failed", "canceled", "timeout", "skipped"].includes(build.status)) break;
             if (clock.now() - started >= 120 * 60_000) {
-              await ask(`builds/${id}/cancel`, {}).catch(() => { /* It is being given up either way. */ });
               throw Error(`Codemagic did not finish in two hours: ${url}`);
             }
             await clock.sleep(pause);

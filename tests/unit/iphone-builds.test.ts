@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { Refused, buildFile, codemagic, macState } from "../../scripts/iphone-builds.ts";
+import { Refused, buildFile, codemagic, macPatience, macState, stopCodemagic } from "../../scripts/iphone-builds.ts";
 import type { Fallback, MacState } from "../../scripts/iphone-builds.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -16,7 +16,7 @@ function mac(time: ReturnType<typeof clock>, states: Record<number, MacState>) {
   return {
     seen,
     url: "https://github.test/run",
-    state: async () => Object.entries(states).filter(([minute]) => Number(minute) * 60_000 <= time.now()).at(-1)?.[1] ?? ("waiting" as const),
+    state: async () => Object.entries(states).filter(([minute]) => Number(minute) * 60_000 <= time.now()).sort(([a], [b]) => Number(a) - Number(b)).at(-1)?.[1] ?? ("waiting" as const),
     cancel: async () => { seen.cancelled++; },
     file: async () => bytes("from GitHub"),
   };
@@ -26,7 +26,7 @@ function other(refuse?: string) {
   const fallback: Fallback = { start: async () => {
     seen.started++;
     if (refuse) throw new Refused(refuse);
-    return { url: "https://codemagic.test/build", file: async () => bytes("from Codemagic") };
+    return { id: "b1", url: "https://codemagic.test/build", file: async () => bytes("from Codemagic") };
   } };
   return { seen, fallback };
 }
@@ -49,10 +49,13 @@ test("GitHub's Mac builds the file when it is free in time, however long it take
   assert.deepEqual([seen.started, github.seen.cancelled], [0, 0]);
 });
 
-test("Codemagic builds the file when GitHub has no Mac for ten minutes", async () => {
+test("Codemagic builds the file when GitHub has no Mac, but not before GitHub asked for the third time", async () => {
   const time = clock(), github = mac(time, { 0: "waiting", 60: "building" }), { seen, fallback } = other();
   assert.equal(text(await buildFile(github, fallback, time, quiet)), "from Codemagic");
-  assert.equal(time.now(), 10 * 60_000);
+  assert.equal(time.now(), macPatience);
+  // Its third and last try is 10 minutes and 5 seconds after the first.
+  const third = clock(), late = mac(third, { 0: "waiting", 10.1: "building", 25: "built" });
+  assert.equal(text(await buildFile(late, fallback, third, quiet)), "from GitHub");
   assert.deepEqual([seen.started, github.seen.cancelled], [1, 1]);
 });
 
@@ -64,7 +67,7 @@ test("Codemagic builds the file at once when GitHub gives up looking for a Mac",
 
 test("GitHub's Mac is still waited for when Codemagic can't take the build, or isn't set up", async () => {
   for (const { seen, fallback } of [other("no minutes left"), { seen: { started: 1 }, fallback: null }]) {
-    const time = clock(), github = mac(time, { 0: "waiting", 200: "building", 230: "built" });
+    const time = clock(), github = mac(time, { 0: "waiting", 14: "building", 230: "built" });
     assert.equal(text(await buildFile(github, fallback, time, quiet)), "from GitHub");
     assert.deepEqual([seen.started, github.seen.cancelled], [1, 0]);
   }
@@ -138,6 +141,15 @@ test("Codemagic refuses with a reason, and a build is started once at most", asy
   assert.equal(calls.filter(call => call.method === "POST").length, 1);
   const denied: typeof fetch = async () => new Response("{}", { status: 401 });
   await assert.rejects(codemagic(wanted, clock(), quiet, denied).start(), (error: unknown) => error instanceof Refused && /CODEMAGIC_TOKEN/.test(error.message));
+});
+
+test("a build nobody waits for is stopped, and one that has ended is left alone", async () => {
+  const calls: string[] = [];
+  const answering = (status: number): typeof fetch => async (input, init) => { calls.push(`${init?.method} ${String(input)} ${new Headers(init?.headers).get("x-auth-token")}`); return new Response(null, { status }); };
+  await stopCodemagic("test-token", "b1", answering(204));
+  await stopCodemagic("test-token", "b1", answering(409));
+  await assert.rejects(stopCodemagic("test-token", "b1", answering(500)), /500/);
+  assert.equal(calls[0], "POST https://codemagic.io/api/v3/builds/b1/cancel test-token");
 });
 
 test("a file from Codemagic is refused unless it is whole and made from the released commit", async () => {

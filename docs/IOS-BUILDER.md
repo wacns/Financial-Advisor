@@ -81,11 +81,11 @@ For this app's managed Expo build, prebuild now verifies that every app-owned Xc
 
 [`codemagic.yaml`](../codemagic.yaml) builds the same unsigned IPA on [Codemagic](https://codemagic.io), which has its own Macs. It uses the same Xcode version and commands as `ios-build.yml`, so change both files together. It publishes nothing and needs no secrets or variables.
 
-The **iPhone file** workflow starts it by itself (`scripts/iphone-file.ts`): GitHub gets ten minutes to find a free Mac, then Codemagic builds the release's tag, and the workflow checks the file's checksum and commit before it adds the file to the release. A build that fails on GitHub's Mac is not tried again on Codemagic, because the fault is in the app.
+The **iPhone file** workflow starts it by itself (`scripts/iphone-file.ts`): GitHub gets 11 minutes to find a free Mac, then Codemagic builds the release's tag, and the workflow checks the file's checksum and commit before it adds the file to the release. A build that fails on GitHub's Mac is not tried again on Codemagic, because the fault is in the app.
 
 Set it up once:
 
-1. Use a **personal** Codemagic account. The [250 free minutes a month](https://docs.codemagic.io/billing/pricing/) don't apply to teams, and a build takes about 13 of them. When they are used up, the workflow says so and keeps waiting for GitHub.
+1. Use a **personal** Codemagic account. The [250 free minutes a month](https://docs.codemagic.io/billing/pricing/) don't apply to teams, and a build takes about 13 of them. When they are used up, the workflow says so and waits for GitHub alone, which gives up after about 15 minutes. Cancelling the workflow also stops the build on Codemagic.
 2. Add this repository as an app. It's public, so its HTTPS address is enough and Codemagic needs no access to the GitHub account.
 3. In Codemagic, open **Account settings > API token** and copy the token. It can do everything your account can, so put it nowhere else.
 4. Save it as the Actions secret `CODEMAGIC_TOKEN` in [this repository's settings](https://github.com/wacns/Financial-Advisor/settings/secrets/actions). **Revoke** in Codemagic's settings ends it.
