@@ -116,7 +116,18 @@ for (const width of [320, 390])
             day: 1,
             limit: 12345.678,
             weeks: [0, 0, 0, 0],
-            children: [],
+            children: [
+              {
+                ...entry,
+                id: "personal",
+                name: "Someone with a long name",
+                limit: 9876.543,
+                cardLimit: 4321.234,
+                weeks: [0, 0, 0, 0],
+                include: ["Shopping"],
+                categoryMode: "selected" as const,
+              },
+            ],
           },
         ];
       },

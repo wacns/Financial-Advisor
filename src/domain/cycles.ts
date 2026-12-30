@@ -61,11 +61,83 @@ export function budgetMatches(
     }
   return selected;
 }
-export function splitWeeks(value: unknown): number[] {
+/** An even split over four weeks. One to three odd fils go to the weeks with the most room. */
+export function splitWeeks(
+  value: unknown,
+  room: readonly number[] = [],
+): number[] {
   const total = toFils(value),
     q = Math.floor(total / 4),
-    r = total % 4;
-  return Array.from({ length: 4 }, (_, i) => (q + (i < r ? 1 : 0)) / 1000);
+    r = total % 4,
+    order = [0, 1, 2, 3].sort(
+      (a, b) => (room[b] ?? 0) - (room[a] ?? 0) || a - b,
+    );
+  return Array.from(
+    { length: 4 },
+    (_, i) => (q + (order.indexOf(i) < r ? 1 : 0)) / 1000,
+  );
+}
+/**
+ * As even a split as the weeks allow, in fils: no week below its least or above its most.
+ * What fits in no week stays out of the weeks.
+ */
+function spreadWeeks(
+  total: number,
+  least: readonly number[],
+  most: readonly number[],
+): number[] {
+  const at = (level: number) =>
+      least.map((low, i) => Math.max(low, Math.min(level, most[i] ?? 0))),
+    sum = (weeks: number[]) => weeks.reduce((all, n) => all + n, 0);
+  let low = 0,
+    high = total;
+  while (low < high) {
+    const level = Math.ceil((low + high) / 2);
+    if (sum(at(level)) <= total) low = level;
+    else high = level - 1;
+  }
+  const weeks = at(low);
+  let left = total - sum(weeks);
+  for (const i of [0, 1, 2, 3].sort(
+    (a, b) => (most[b] ?? 0) - (most[a] ?? 0) || a - b,
+  ))
+    if (left > 0 && weeks[i] === low && low < (most[i] ?? 0)) {
+      weeks[i] = low + 1;
+      left--;
+    }
+  return weeks;
+}
+/** Whether the weeks are an even split of the whole limit, which nobody has to type. */
+export function evenWeeks(b: Pick<CycleBudgetEntry, "limit" | "weeks">): boolean {
+  const fils = b.weeks.map(toFils);
+  return (
+    fils.reduce((sum, n) => sum + n, 0) === toFils(b.limit) &&
+    Math.max(...fils) - Math.min(...fils) <= 1
+  );
+}
+/**
+ * Fits the weeks nobody typed after a budget or one of its sub-budgets changes, so parts that add
+ * up to a budget also fit its weeks. `blank` is the record saved with all its weeks empty.
+ * Sub-budgets with an even split keep it; only their odd fils move.
+ */
+export function fitWeeks(b: CycleBudget, blank?: CycleBudgetEntry): void {
+  const main = blank === b,
+    room = main ? [0, 0, 0, 0] : b.weeks.map(toFils),
+    take = (c: CycleBudgetEntry) =>
+      c.weeks.forEach((n, i) => (room[i] = (room[i] ?? 0) - toFils(n)));
+  const others = b.children.filter((c) => c !== blank);
+  others.filter((c) => !evenWeeks(c)).forEach(take);
+  for (const c of others.filter(evenWeeks)) {
+    c.weeks = splitWeeks(c.limit, room);
+    take(c);
+  }
+  if (!blank) return;
+  const total = toFils(blank.limit);
+  blank.weeks = (
+    main
+      ? spreadWeeks(total, room.map((n) => -n), [total, total, total, total])
+      : spreadWeeks(total, [0, 0, 0, 0], room.map((n) => Math.max(0, n)))
+  ).map((n) => n / 1000);
 }
 export function budgetStats(
   s: Workspace,
@@ -126,6 +198,41 @@ export function budgetStats(
     }),
   };
 }
+/**
+ * A sub-budget's spending by how it was paid: credit card accounts, and everything else as cash.
+ * A divided sub-budget also has the limit of each part and what is left of it.
+ */
+export function budgetParts(
+  s: Workspace,
+  b: CycleBudget,
+  child: CycleBudgetEntry,
+  today: string = bahrainDate(),
+) {
+  const cards = new Set(
+      s.accounts.filter((a) => a.type === "Credit card").map((a) => a.id),
+    ),
+    { rows } = budgetStats(s, b, child, today),
+    total = toFils(child.limit),
+    // An older version of the app can lower the total without knowing about the card part.
+    cardLimit =
+      child.cardLimit === undefined
+        ? null
+        : Math.min(toFils(child.cardLimit), total);
+  const part = (limit: number | null, card: boolean) => {
+    const spent = rows
+      .filter((t) => cards.has(t.accountId) === card)
+      .reduce((sum, t) => sum + toFils(recordValue(s, t, b.currency)), 0);
+    return {
+      limit: limit === null ? null : limit / 1000,
+      spent: spent / 1000,
+      remaining: limit === null ? null : (limit - spent) / 1000,
+    };
+  };
+  return {
+    cash: part(cardLimit === null ? null : total - cardLimit, false),
+    card: part(cardLimit, true),
+  };
+}
 export function validateCycleBudgets(s: Workspace): Workspace {
   const keys = new Set<string>();
   for (const b of s.cycleBudgets || []) {
@@ -173,6 +280,11 @@ export function validateCycleBudgets(s: Workspace): Workspace {
         e.weeks.reduce((a, n) => a + toFils(n), 0) > toFils(e.limit)
       )
         throw Error("Four weekly allocations must not exceed the budget.");
+      if (
+        e.cardLimit !== undefined &&
+        !(Number.isFinite(e.cardLimit) && toFils(e.cardLimit) >= 0)
+      )
+        throw Error("Invalid credit card part of a budget.");
       if (e.categoryMode === "selected" && !e.include.length)
         throw Error("Select at least one category.");
     }

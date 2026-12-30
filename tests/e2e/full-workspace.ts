@@ -47,6 +47,17 @@ export function fullWorkspace(): Workspace {
         exclude: ["Food & drink / Snacks"],
         categoryMode: "selected" as const,
       },
+      // One person's money, divided between cash and the credit card.
+      {
+        ...rules,
+        id: `personal-${key}`,
+        name: "Sam",
+        limit: 60,
+        cardLimit: 20,
+        weeks: [15, 15, 15, 15],
+        include: ["Shopping"],
+        categoryMode: "selected" as const,
+      },
     ],
   });
   const stored: StoredWorkspace = {

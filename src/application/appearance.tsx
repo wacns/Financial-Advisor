@@ -172,6 +172,14 @@ const ar: Record<string, string> = {
   "Cycle budget": "ميزانية الدورة",
   "Category sub-budgets": "الميزانيات الفرعية",
   "New sub-budget": "ميزانية فرعية جديدة",
+  "Add personal money": "إضافة مال شخصي",
+  "Personal money": "المال الشخصي",
+  "Person's name": "اسم الشخص",
+  "Cash amount": "المبلغ النقدي",
+  "Credit card amount": "مبلغ بطاقة الائتمان",
+  "Of this, on the credit card (optional)":
+    "منها على بطاقة الائتمان (اختياري)",
+  "Add spending": "إضافة إنفاق",
   "Budget name": "اسم الميزانية",
   "Cycle month": "شهر الدورة",
   "Budget currency": "عملة الميزانية",
@@ -998,6 +1006,7 @@ const ar: Record<string, string> = {
     "أدخل تصنيفاً لا يزيد طوله على 500 حرف.",
   "Tag must contain 1–40 characters.": "أدخل وسماً لا يزيد طوله على 40 حرفاً.",
   "Enter the name without / separators.": "أدخل الاسم دون علامة /.",
+  "Enter the name without commas.": "أدخل الاسم دون فواصل.",
   "Enter a display name": "أدخل الاسم الذي يظهر للأعضاء",
   "Enter exactly four digits or leave the last four digits blank.":
     "أدخل أربعة أرقام بالضبط أو اترك آخر أربعة أرقام فارغة.",
@@ -1099,6 +1108,12 @@ const ar: Record<string, string> = {
   "Four weekly allocations must not exceed the budget.":
     "يجب ألا يتجاوز مجموع التخصيصات الأسبوعية الأربعة الميزانية.",
   "Select at least one category.": "اختر تصنيفاً واحداً على الأقل.",
+  "Budget amounts cannot be negative.":
+    "لا يمكن أن تكون مبالغ الميزانية سالبة.",
+  "The credit card part cannot be more than the total limit.":
+    "لا يمكن أن يتجاوز جزء بطاقة الائتمان الحد الإجمالي.",
+  "Enter a cash amount, a card amount or both.":
+    "أدخل مبلغاً نقدياً أو مبلغاً للبطاقة أو كليهما.",
   "Sub-budgets exceed the main budget.":
     "تتجاوز الميزانيات الفرعية الميزانية الرئيسية.",
   "Sub-budget weekly allocations exceed the main week.":

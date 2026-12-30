@@ -47,14 +47,20 @@ export function entryForm(
     name = "accountId",
     value: unknown = state.settings.defaultAccountId || accounts[0]?.value || "",
   ) => field(label, name, "select", value, accounts);
-  const category = () =>
-    field(
+  const category = () => {
+    const paths = categoryPaths(state),
+      drafted = context.draft?.category;
+    // A sub-budget can name a category that is not in the list yet.
+    if (typeof drafted === "string" && drafted && !paths.includes(drafted))
+      paths.push(drafted);
+    return field(
       "Category",
       "category",
       "select",
       "Shopping",
-      categoryChoices(categoryPaths(state)),
+      categoryChoices(paths),
     );
+  };
   const date = (label = "Date", name = "date", value = bahrainDate()) =>
     field(label, name, "date", value);
   let title = "",
