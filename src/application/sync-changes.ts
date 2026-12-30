@@ -1,6 +1,7 @@
 // One change someone made, kept so that it gives the same result whenever it is applied again: on
 // what another device saved meanwhile, or after a restart.
 import { validateCycleBudgets } from "../domain/cycles.ts";
+import { isFreshStart } from "../domain/fresh.ts";
 import { saveTransaction } from "../domain/ledger.ts";
 import { clone, collectionKeys, normalizeWorkspace, validateWorkspace } from "../domain/model.ts";
 import { validateProjects } from "../domain/projects.ts";
@@ -8,6 +9,7 @@ import type { CollectionKey, Transaction, Workspace } from "../domain/types.ts";
 import { undoDelete } from "../domain/undo.ts";
 import { field } from "../guards.ts";
 import { requireBahrainWorkspace, toFils } from "../locale.ts";
+import { say } from "../sentences.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
 import type { EntryInput } from "./workspace.ts";
 
@@ -242,6 +244,8 @@ function rowsAround(
   before: CollectionRow[],
   after: CollectionRow[],
 ): [CollectionRow[], CollectionRow[]] {
+  // Nothing is left beside them.
+  if (!after.length) return [before, after];
   const tie = (row: CollectionRow) => String(field(row, ties[key] ?? "") ?? "").toLowerCase(),
     was = new Map(before.map((row) => [row.id, row])),
     left = new Map(after.map((row) => [row.id, row])),
@@ -298,6 +302,8 @@ export function wholeStep(state: Workspace, whole: Workspace): Step {
 /** The name of the record a change is about, with the amount as typed. */
 function nameOf(state: Workspace, step: Step): string {
   if (step.type === "undo") return step.name;
+  if (step.type === "entry" && isFreshStart(step.kind)) 
+    return say(step.kind === "newStart" ? "New start" : "Clear all");
   if (step.type === "add" || step.type === "replace") return "";
   const data = step.type === "entry" ? step.data : {},
     named = (value: unknown): string | undefined => {

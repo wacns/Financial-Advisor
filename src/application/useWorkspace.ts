@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { client } from "./client.ts";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { NotificationStatus } from "../notifications.ts";
+import type { FreshStart } from "../domain/fresh.ts";
 import type { Settings, Workspace } from "../domain/types.ts";
 import type { EntryInput } from "./workspace.ts";
 import { errorMessage, field, must } from "../guards.ts";
@@ -23,6 +24,7 @@ import type { Step } from "./sync-changes.ts";
 import { changeName, noticeAfter, noticeWhenSaved, reportNotice, unsavedText } from "./sync-notices.ts";
 import type { Notice } from "./sync-notices.ts";
 import { createCopies } from "./sync-copy.ts";
+import { forgetForms } from "./formState.ts";
 import { cloudServer, demoServer } from "./sync-servers.ts";
 import type { Clock, Report, SyncState } from "./sync.ts";
 import { createWorkspaces } from "./sync-workspaces.ts";
@@ -32,6 +34,8 @@ type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
 /** How long a sign-out waits for changes that are still on their way. */
 const signOutPatience = 5000;
+/** How long starting fresh waits for the server. */
+const freshPatience = 15_000;
 const clock: Clock = {
   now: () => Date.now(),
   later(ms, run) {
@@ -454,6 +458,28 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       action: { label: "Undo", onPress: () => undo(opened, step) },
     });
   }
+  /**
+   * Takes away the history, or everything. It has to be up to date first: a phone without a
+   * connection would later take away what was added on other devices in the meantime.
+   */
+  async function startFresh(kind: FreshStart) {
+    if (!(await target().sync.current(freshPatience)))
+      throw Error("There is no connection. Starting fresh needs one, so that all your devices agree.");
+    const { opened, sync, workspace } = target(),
+      change = sync.save(entryStep(kind, {})),
+      after = sync.snapshot().workspace;
+    forgetForms();
+    if (!after) return;
+    const step = undoStep(change, workspace, after);
+    tell({
+      text:
+        kind === "newStart"
+          ? "Your history is gone. Your balances are as they were."
+          : "Everything is cleared.",
+      tone: "good",
+      action: { label: "Undo", onPress: () => undo(opened, step) },
+    });
+  }
   async function toggle(kind: string, id: string | null | undefined) {
     try {
       const { sync, workspace } = target();
@@ -566,6 +592,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     notifications,
     navigate,
     save,
+    startFresh,
     toggle,
     authenticate,
     /** Ending a session waits for changes on their way, and longer without a connection. */

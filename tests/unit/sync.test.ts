@@ -688,6 +688,53 @@ test("someone who was signed out finds the changes when they sign in again", asy
   assert.equal(balance(cloud.saved()), 1238);
   assert.equal(phone.sync.snapshot().sync, "saved");
 });
+test("whether the workspace is up to date is known only from the server", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.other("transaction", coffee("Tea", "1"));
+  assert.equal(await phone.sync.current(4000), true);
+  assert.equal(called(phone.shown(), "Tea").length, 1);
+  phone.save("transaction", coffee());
+  assert.equal(await phone.sync.current(4000), true);
+  assert.equal(called(cloud.saved(), "Coffee").length, 1);
+  cloud.offline = true;
+  assert.equal(await phone.sync.current(4000), false);
+  phone.save("transaction", coffee("Later", "1"));
+  assert.equal(await phone.sync.current(4000), false);
+  cloud.offline = false;
+  // A write that hangs is not waited for longer than that.
+  let release = () => {};
+  cloud.held = new Promise((done) => (release = done));
+  const hasty = phone.sync.current(4000);
+  await phone.time.pass(4000);
+  assert.equal(await hasty, false);
+  release();
+  cloud.held = null;
+  await idle();
+  assert.equal(await phone.sync.current(4000), true);
+  assert.equal(called(cloud.saved(), "Later").length, 1);
+});
+test("a new start keeps what another device added to an account, and its undo what came later", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const { length } = phone.shown().transactions;
+  cloud.other("transaction", coffee("Tea", "1"));
+  assert.ok(await phone.sync.current(4000));
+  const before = phone.shown(),
+    change = phone.save("newStart", {}),
+    after = phone.shown();
+  await idle();
+  assert.deepEqual(cloud.saved().transactions, []);
+  assert.equal(balance(cloud.saved()), opening - 1);
+  cloud.other("transaction", coffee("Lunch", "3"));
+  phone.sync.save(undoStep(change, before, after));
+  await idle();
+  assert.equal(cloud.saved().transactions.length, length + 2);
+  assert.equal(balance(cloud.saved()), opening - 4);
+  assert.equal(called(cloud.saved(), "Tea").length + called(cloud.saved(), "Lunch").length, 2);
+});
 test("coming back brings in what is new, and draws nothing when nothing is", async () => {
   const cloud = fakeServer(),
     phone = device(cloud.server);

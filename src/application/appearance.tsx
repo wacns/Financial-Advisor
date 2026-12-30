@@ -1580,6 +1580,39 @@ const ar: Record<string, string> = {
   "The AI service could not complete this question. Hosted reservations are refunded when possible; check your credit balance before retrying. Your own provider may charge failed requests. No other funding option was used.":
     "تعذر على خدمة الذكاء الاصطناعي إكمال هذا السؤال. يُعاد الرصيد المحجوز عند الإمكان؛ راجع رصيدك قبل المحاولة مرة أخرى. قد يحاسبك مزودك على الطلبات الفاشلة. لم يُستخدم أي خيار دفع آخر.",
   "Export full backup": "تصدير نسخة احتياطية كاملة",
+  "Start fresh": "البدء من جديد",
+  "Remove your history, or everything": "حذف سجلك أو كل شيء",
+  "What to remove": "ما الذي يُحذف",
+  "New start": "بداية جديدة",
+  "Clear all": "مسح الكل",
+  "Removes your transactions and payment history. Accounts keep their balances, and your budgets, bills, categories and settings stay.":
+    "تُحذف حركاتك وسجل دفعاتك. تحتفظ الحسابات بأرصدتها، وتبقى ميزانياتك وفواتيرك وتصنيفاتك وإعداداتك.",
+  "Removes all your own records, accounts and budgets included. Only your sign-in, language, theme and animations stay.":
+    "تُحذف كل سجلاتك الخاصة، ومنها الحسابات والميزانيات. لا يبقى إلا تسجيل دخولك واللغة والمظهر والحركة.",
+  "There is nothing to remove.": "لا يوجد ما يُحذف.",
+  "Now and afterwards": "الآن وبعد ذلك",
+  "Payments of subscriptions": "دفعات الاشتراكات",
+  "Debts and installments that are paid off go as well.": "تُحذف أيضاً الديون والأقساط المسددة بالكامل.",
+  "What you spent on projects counts from zero again.": "يبدأ حساب ما أنفقته على المشاريع من الصفر.",
+  "Installments remember what you paid, so what is left stays right.":
+    "تحتفظ الأقساط بما دفعته، فيبقى المتبقي صحيحاً.",
+  "Your currency, the first day of the month, categories and reminders go back to how they were at the start.":
+    "تعود العملة وأول يوم في الشهر والتصنيفات والتذكيرات إلى ما كانت عليه في البداية.",
+  "It applies on all your devices. Shared accounts stay as they are.":
+    "يسري ذلك على كل أجهزتك. تبقى الحسابات المشتركة كما هي.",
+  "Remove your history?": "هل تريد حذف سجلك؟",
+  "Your transactions and payment history go. You can undo this for a few seconds, and later only with a backup.":
+    "ستُحذف حركاتك وسجل دفعاتك. يمكنك التراجع خلال ثوانٍ، وبعدها بنسخة احتياطية فقط.",
+  "Remove history": "حذف السجل",
+  "Clear everything?": "هل تريد مسح كل شيء؟",
+  "All your own records go. You can undo this for a few seconds, and later only with a backup.":
+    "ستُحذف كل سجلاتك الخاصة. يمكنك التراجع خلال ثوانٍ، وبعدها بنسخة احتياطية فقط.",
+  "Clear everything": "مسح كل شيء",
+  "Keep everything": "الإبقاء على كل شيء",
+  "Your history is gone. Your balances are as they were.": "حُذف سجلك، وبقيت أرصدتك كما كانت.",
+  "Everything is cleared.": "تم مسح كل شيء.",
+  "There is no connection. Starting fresh needs one, so that all your devices agree.":
+    "لا يوجد اتصال. يحتاج البدء من جديد إلى اتصال لتتوافق كل أجهزتك.",
   "Review backup before replacing records": "مراجعة النسخة قبل استبدال السجلات",
   "Replace workspace with this backup": "استبدال مساحة العمل بهذه النسخة",
   "Cancel restore": "إلغاء الاستعادة",

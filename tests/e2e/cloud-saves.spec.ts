@@ -317,3 +317,37 @@ test("someone else who signs in elsewhere in the browser gets their own workspac
   await expect.poll(() => named(server.laila, "Karak").length).toBe(1);
   expect(named(server.workspace, "Karak")).toHaveLength(0);
 });
+
+test("starting fresh waits for the newest records, and is refused without a connection", async ({ page }) => {
+  const server = await cloud(page, { read: 100, write: 100 });
+  await page.goto("/#/app/settings");
+  const sheet = page.getByTestId("start-fresh"),
+    question = page.getByTestId("confirm-sheet"),
+    remove = question.getByRole("button", { name: "Remove history", exact: true });
+  await page.getByRole("button", { name: /^Start fresh/ }).click();
+  await expect(sheet).toContainText("It applies on all your devices. Shared accounts stay as they are.");
+  await sheet.getByRole("button", { name: "New start", exact: true }).click();
+  server.offline = true;
+  await remove.click();
+  await expect(question.getByRole("alert")).toContainText("There is no connection.");
+  expect(server.workspace.transactions.length).toBeGreaterThan(0);
+  expect(server.writes).toBe(0);
+
+  // Another device spent something in the meantime, which the balance has to show.
+  server.offline = false;
+  const { transactions } = server.workspace,
+    account = must(server.workspace.accounts[0], "account");
+  server.workspace.transactions = [
+    { ...must(transactions.find((t) => t.type === "expense"), "expense"), id: "elsewhere", name: "Elsewhere", amount: 5, accountId: account.id },
+    ...transactions,
+  ];
+  account.balance -= 5;
+  const { balance } = account;
+  await remove.click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => server.workspace.transactions.length).toBe(0);
+  expect(must(server.workspace.accounts[0], "account").balance).toBe(balance);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => server.workspace.transactions.length).toBe(transactions.length + 1);
+  expect(named(server.workspace, "Elsewhere")).toHaveLength(1);
+});

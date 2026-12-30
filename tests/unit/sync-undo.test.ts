@@ -118,6 +118,9 @@ function full() {
     ...items("milestones", kitchen().milestones),
     ...items("documents", kitchen().documents),
     ...items("variations", kitchen().contracts[0]?.variations ?? [], { contractId }),
+    // Taken back the same way, though they take thousands of records with them.
+    ["newStart", {}, ""],
+    ["clearAll", {}, ""],
   ];
   const again = (now: Workspace, kind: string, id: string, more: EntryInput = {}) =>
     save(now, kind, { ...entryForm(kind, id, now).values, date: day, ...more }, id);
@@ -199,6 +202,8 @@ test("a delete is taken back from the parts that are kept exactly as from the wh
     [
       ...kinds.split(" ").map((name) => `delete${name}`),
       ...["categories", "documents", "milestones", "variations"].map((name) => `projectDeleteItem ${name}`),
+      "newStart",
+      "clearAll",
     ].sort(),
   );
 });

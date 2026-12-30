@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useAppearance } from "./appearance.tsx";
 import { Body, Button, Columns, Label, Muted, Section } from "./ui.tsx";
+import { CountRow, kindNames } from "./Counts.tsx";
 import { DetailRow } from "./Detail.tsx";
 import Field from "./Field";
 import ListRow from "./ListRow.tsx";
@@ -17,25 +18,8 @@ import { bahrainDate, formatDate } from "../locale.ts";
 import { say } from "../sentences.ts";
 import { pickFile } from "../platform/files";
 import type { ScreenProps } from "./screenTypes.ts";
-import type { CollectionKey, Workspace } from "../domain/types.ts";
+import type { Workspace } from "../domain/types.ts";
 import { radius, space, type } from "./theme.ts";
-/** Every kind of record a backup replaces. The compiler asks for a name when one is added. */
-const kindNames: Record<CollectionKey, string> = {
-  accounts: "Accounts",
-  transactions: "Transactions",
-  budgets: "Budgets",
-  goals: "Goals",
-  recurring: "Schedules",
-  debts: "Debts & loans",
-  projects: "Projects",
-  warranties: "Warranties",
-  cycleBudgets: "Cycle budgets",
-  templates: "Templates",
-  payees: "Payees & payers",
-  tags: "Tags",
-  subscriptions: "Subscriptions",
-  installments: "Installments",
-};
 type Backup = { workspace: Workspace; exported: string };
 /** The day a backup was made, or "" when the file does not say. */
 function exportedOn(text: string): string {
@@ -308,21 +292,8 @@ function RestoreCheck({
           after: categoryPaths(workspace).length,
           gone: 0,
         },
-      ].map((kind) => (
-        <DetailRow
-          key={kind.key}
-          label={kind.name}
-          value={
-            <Label
-              style={[
-                type.rowAmount,
-                (kind.gone > 0 || kind.after < kind.now) && { color: colors.danger },
-              ]}
-            >
-              {say("{now} → {after}", { now: kind.now, after: kind.after })}
-            </Label>
-          }
-        />
+      ].map(({ key, name, now, after, gone }) => (
+        <CountRow key={key} name={name} now={now} after={after} lost={gone > 0 || after < now} />
       ))}
       <DetailRow
         label="Reporting currency"

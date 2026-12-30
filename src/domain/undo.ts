@@ -66,6 +66,11 @@ function restoredList(
   const was = byKey(before),
     left = byKey(after),
     is = byKey(now);
+  if (!left.size) {
+    // All of them went, which can be thousands. What is there now came later.
+    if (before.some((item) => is.has(keyOf(item)))) conflict();
+    return [...now, ...before];
+  }
   let result = [...now];
   for (const [key, item] of left) {
     const old = was.get(key);

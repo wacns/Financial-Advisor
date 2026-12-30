@@ -12,12 +12,14 @@ const keyOf = (form: FormSpec) => `${form.kind} ${form.id ?? ""} ${JSON.stringif
 export const draftOf = (form: FormSpec) => drafts.get(keyOf(form));
 let owner = "";
 export const draftOwner = () => owner;
+/** Lets go of every unfinished form and every filter, as what they name can be gone. */
+export function forgetForms() {
+  drafts.clear();
+  forgetChoices();
+}
 /** Whose workspace is open. The next person finds nothing of the last one's. */
 export function setDraftOwner(id: string) {
-  if (id !== owner) {
-    drafts.clear();
-    forgetChoices();
-  }
+  if (id !== owner) forgetForms();
   owner = id;
 }
 export function keepDraft(form: FormSpec, draft: Draft, of: string) {

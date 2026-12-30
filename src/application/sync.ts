@@ -442,19 +442,39 @@ export function createSync({
     announce();
     return running;
   }
-  /** Brings in what another device saved. Pending changes read the row themselves. */
-  async function refresh() {
-    if (closed || resting || !shown) return;
-    if (pending.length || !confirmed) return run();
+  /**
+   * Brings in what another device saved. Pending changes read the row themselves. False when the
+   * server did not answer, or something is not on it yet.
+   */
+  async function refresh(): Promise<boolean> {
+    if (closed || resting || !shown) return false;
+    if (pending.length || !confirmed) {
+      await run();
+      return !pending.length && confirmed;
+    }
     const before = ++turn;
     try {
       const row = await server.read();
-      if (closed || before !== turn) return;
+      if (closed || before !== turn) return false;
       receive(row);
       announce();
       void run();
+      return true;
     } catch {
       // Without a connection, the pages go on with what is already open.
+      return false;
+    }
+  }
+  /** What comes of some work, or undefined when that takes too long. */
+  async function within<T>(limit: number, work: Promise<T>): Promise<T | undefined> {
+    let cancel = () => {};
+    const tooLong = new Promise<undefined>((stop) => {
+      cancel = clock.later(limit, () => stop(undefined));
+    });
+    try {
+      return await Promise.race([work, tooLong]);
+    } finally {
+      cancel();
     }
   }
   /** Reads what an earlier start kept. False when the device cannot: then it stays there, untouched. */
@@ -553,18 +573,11 @@ export function createSync({
     },
     /** Tries to write everything for a while. Returns what is still not saved. */
     async flush(limit: number): Promise<Named[]> {
-      if (pending.length) {
-        let cancel = () => {};
-        await Promise.race([
-          run(),
-          new Promise<void>((stop) => {
-            cancel = clock.later(limit, stop);
-          }),
-        ]);
-        cancel();
-      }
+      if (pending.length) await within(limit, run());
       return pending.map(named);
     },
+    /** Whether what is on screen is what the server has, after asking it for a while. */
+    current: async (limit: number): Promise<boolean> => (await within(limit, refresh())) === true,
     /** Stops trying, and keeps what is pending for when the same person signs in again. */
     rest: pauseAll,
     /** Ends it. What is pending is given up, also on the device. */
