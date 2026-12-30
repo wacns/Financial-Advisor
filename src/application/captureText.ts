@@ -32,7 +32,7 @@ export function spellOutNotes(input: string, currency: string): string {
     .flatMap((line) => {
       const parts = line
           .split(/[,،;؛]\s+|[،؛]/)
-          .map((part) => part.trim())
+          .map((part) => part.trim().replace(/\s+/g, " "))
           .filter(Boolean),
         prices = parts.map((part) => priced.exec(part)),
         named = parts.length > 1 && prices.some(Boolean),

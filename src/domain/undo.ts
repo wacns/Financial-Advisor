@@ -39,7 +39,11 @@ function restoredRecord(
     const was = field(before, key),
       left = field(after, key),
       is = field(now, key);
-    if (same(was, left)) continue;
+    if (same(was, left)) {
+      // Empty can mean something else than not there: "no category of income" is one of those.
+      if (was === undefined && is === left) delete result[key];
+      continue;
+    }
     if (key === "balance") {
       // The same number means another amount in another currency.
       if (!same(field(now, "currency"), field(after, "currency"))) conflict();

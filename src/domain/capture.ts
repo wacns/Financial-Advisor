@@ -163,6 +163,7 @@ export function parseTransactionText(
           )
           .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
       )
+        .replace(/\s+/g, " ")
         .replace(/^[\s.,:;،؛-]+|(?<![\s.,:;،؛-])[\s.,:;،؛-]+$/g, "")
         .slice(0, 80) || say("Review captured transaction");
     const category =

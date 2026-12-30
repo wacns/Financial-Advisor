@@ -164,6 +164,8 @@ test("a name ends where the amount begins", () => {
   assert.equal(read("Paid BHD 4.250 at Pearl Cafe")[0]?.[0], "Pearl Cafe");
   assert.equal(read("Purchase at Cafe 21, BHD 3.000")[0]?.[0], "Cafe 21");
   assert.equal(read("Paid BHD 12.500.")[0]?.[0], say("Review captured transaction"));
+  assert.equal(read("Card 4321 BHD 12.500 Pearl Cafe")[0]?.[0], "Card 12.500 Pearl Cafe");
+  assert.deepEqual(read("Coffee   shop    1.200"), [["Coffee shop", "1.2", "BHD", today]]);
 });
 test("BD is the currency it stands for, whichever one is chosen", () => {
   for (const currency of ["BHD", "USD"])

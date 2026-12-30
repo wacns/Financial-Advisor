@@ -4,10 +4,11 @@ import { entryForm } from "../../src/application/forms.ts";
 import { applyAgain, entryStep, firstTime, sameData, undoStep } from "../../src/application/sync-changes.ts";
 import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
+import { incomeCategory } from "../../src/domain/categories.ts";
 import { clone, normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { undoDelete } from "../../src/domain/undo.ts";
-import { blankState } from "../../src/finance.ts";
+import { blankState, categories } from "../../src/finance.ts";
 import { must } from "../../src/guards.ts";
 
 let ids = 0;
@@ -200,4 +201,21 @@ test("a delete is taken back from the parts that are kept exactly as from the wh
       ...["categories", "documents", "milestones", "variations"].map((name) => `projectDeleteItem ${name}`),
     ].sort(),
   );
+});
+test("the category of income is that again when its delete is undone, also one version 1.8.0 renamed", () => {
+  const plain = normalizeWorkspace(blankState()),
+    older = clone(plain);
+  older.settings.hiddenCategories = ["Income"];
+  older.settings.categories = categories.map((path) => (path === "Income" ? "Earnings" : path));
+  for (const [before, name] of [
+    [plain, "Income"],
+    [older, "Earnings"],
+  ] as const) {
+    const source = { uuid, now: () => Date.parse("2026-10-20T09:00:00Z") },
+      gone = firstTime(before, entryStep("deleteCategory", {}, name), source),
+      back = firstTime(gone.next, undoStep(gone.change, before, gone.next), source).next;
+    assert.equal(incomeCategory(gone.next), "Income");
+    assert.equal(incomeCategory(back), name);
+    assert.ok(sameData(back.settings, before.settings));
+  }
 });
