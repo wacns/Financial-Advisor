@@ -143,6 +143,7 @@ test("a new date of maturity counts for more than the tenure it had", () => {
     edit = (typed: Record<string, string>) => of(submit(s, "editAccount", id, typed));
   assert.deepEqual(of(s), ["2027-01-31", 12]);
   assert.deepEqual(edit({ maturity: "2027-06-30" }), ["2027-06-30", 0]);
+  assert.deepEqual(edit({ startDate: "2027-01-31", maturity: "2027-07-31" }), ["2027-07-31", 0]);
   assert.deepEqual(edit({ tenure: "6" }), ["2026-07-31", 6]);
   assert.deepEqual(edit({ startDate: "2026-03-15" }), ["2027-03-15", 12]);
   assert.deepEqual(edit({ apr: "3" }), ["2027-01-31", 12]);

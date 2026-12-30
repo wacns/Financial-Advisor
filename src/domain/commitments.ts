@@ -102,6 +102,12 @@ function goOn(plan: CommitmentBase, today: string): void {
     if (!settled.has(index)) missed.push(index);
   if (missed.length) plan.skipped = [...(plan.skipped ?? []), ...missed];
 }
+/**
+ * The first date a form shows. Before anything is paid that is the next one, so that a plan which
+ * was paused and gets another rhythm goes on from there.
+ */
+export const shownFirstDue = (plan: CommitmentBase): string =>
+  plan.payments.length ? plan.firstDue : commitmentDue(plan, nextCommitmentIndex(plan));
 export function installmentAmount(
   plan: Pick<Installment, "total" | "count">,
   index: number,
@@ -133,7 +139,7 @@ function statsFor(ref: CommitmentRef, today: string) {
   return {
     index,
     /** Which payment it is to the person, who never sees the skipped ones. */
-    number: index + 1 - (plan.skipped ?? []).filter((one) => one < index).length,
+    number: plan.payments.filter((p) => p.index < index).length + 1,
     complete,
     amount,
     due: complete ? "" : commitmentDue(plan, index),
@@ -245,6 +251,14 @@ export function commitmentCommand(
       throw Error(
         "Keep a paid plan's currency and schedule; create a new plan for different terms.",
       );
+    // Whoever leaves the dates alone keeps them, and with them the numbers of the payments.
+    const kept =
+      old &&
+      [old.firstDue, shownFirstDue(old)].includes(String(data.firstDue)) &&
+      old.frequency === data.frequency &&
+      old.interval === Number(data.interval || 1)
+        ? old
+        : null;
     const common = {
       id: id || uuid(),
       name: text(data.name),
@@ -255,18 +269,12 @@ export function commitmentCommand(
       currency: account.currency,
       category: data.category || "Utilities",
       payeeId: data.payeeId || "",
-      firstDue: data.firstDue,
+      firstDue: kept ? kept.firstDue : data.firstDue,
       frequency: data.frequency,
       interval: Number(data.interval || 1),
       status: old?.status || "active",
       payments: old?.payments || [],
-      // The numbers belong to these dates.
-      ...(old?.skipped &&
-      old.firstDue === data.firstDue &&
-      old.frequency === data.frequency &&
-      old.interval === Number(data.interval || 1)
-        ? { skipped: old.skipped }
-        : {}),
+      ...(kept?.skipped ? { skipped: kept.skipped } : {}),
       note: String(data.note || "").slice(0, 500),
     };
     if (installment) {

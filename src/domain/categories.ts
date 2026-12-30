@@ -29,6 +29,14 @@ export function incomeCategory(s: Workspace): string {
     renamed = s.settings?.incomeCategory;
   if (renamed && paths.includes(renamed)) return renamed;
   if (paths.includes("Income")) return "Income";
-  // Older versions rename it without a note, but the salary goes along.
-  return (s.recurring || []).find((row) => row.isSalary)?.category ?? "Income";
+  // Version 1.8.0 renames it without a note, but the salary and the income in it go along. Refunds
+  // and repayments stand in the categories everyone has, which are never the renamed one.
+  const own = (path: string | undefined): path is string => !!path && !categories.includes(path),
+    salary = (s.recurring || []).find((row) => row.isSalary && own(row.category)),
+    counts = new Map<string, number>();
+  if (salary) return salary.category;
+  for (const { type, category } of [...(s.recurring || []), ...(s.transactions || [])])
+    if (type === "income" && own(category)) counts.set(category, (counts.get(category) ?? 0) + 1);
+  const [most] = [...counts].sort((a, b) => b[1] - a[1]);
+  return most?.[0] ?? "Income";
 }

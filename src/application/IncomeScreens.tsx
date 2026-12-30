@@ -16,7 +16,7 @@ import { asTyped, fixed, say } from "../sentences.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 import { planIcon } from "./planKinds.ts";
 import type { Frequency, Recurring, Transaction, Workspace } from "../domain/types.ts";
-const planSalary = { draft: { type: "income", isSalary: "yes", category: "Income" } };
+const planSalary = { draft: { type: "income", isSalary: "yes" } };
 type Source = {
   /** The form that changes it. */
   form: string;
@@ -220,7 +220,7 @@ export function Salary({
                 label="Record income"
                 onPress={() =>
                   open("transaction", null, {
-                    draft: { type: "income", category: "Income", salaryMonth: month },
+                    draft: { type: "income", salaryMonth: month },
                   })
                 }
               >

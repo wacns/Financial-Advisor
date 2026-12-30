@@ -15,6 +15,28 @@ function fingerprint(value: string): string {
       );
   return `text-${hashes.map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("")}`;
 }
+/** What stands in front of the number of a card, an account or a message. */
+const numbered =
+  /(?:\b(?:card|account|acct|a\/c|ending|ends|ref|reference|otp|code|pin|no|number)|(?:بطاق|حساب|رقم|مرجع|رمز)\p{L}*)(?:\s+(?:in|with|no|number|is))?[\s:.#*x•-]{0,9}$/iu;
+/** What stands in front of the last part of a date, a time or a card number. */
+const part =
+  /(?:[0-9][-/:]|(?<![0-9])[0-9]{4} |\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ .-]{0,2})$/i;
+/**
+ * Whether the number in front of a currency may be no amount, as in "card 4321 BHD 5.000" and
+ * "12/12/2026 BHD 5". With its decimals it is one, whatever comes next: "2.500 BHD 10 points".
+ */
+function isOtherNumber(text: string, match: RegExpExecArray): boolean {
+  const number = match[3];
+  if (!number || !/^[0-9]+$/.test(number)) return false;
+  const before = text.slice(Math.max(0, match.index - 40), match.index),
+    after = text.slice(match.index + match[0].length),
+    [, next = ""] = /^[.:]?\s*([0-9][0-9,]*(?:\.[0-9]{1,3}(?![0-9.]))?)/.exec(after) ?? [];
+  return (
+    next.includes(".") ||
+    ((part.test(before) || number.length > (numbered.test(before) ? 3 : 6)) &&
+      (next !== "" || /[0-9]\.[0-9]/.test(after)))
+  );
+}
 export function parseTransactionText(
   input: unknown,
   {
@@ -36,9 +58,9 @@ export function parseTransactionText(
       .replaceAll("٫", ".")
       .replaceAll("٬", ",");
     // split always returns at least one part.
-    const [payment = ""] = text.split(
-      /\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i,
-    );
+    const [payment = ""] = text
+      .replace(/\s{2,}/g, " ")
+      .split(/\b(?:(?:available|remaining|current)\s+)?balance\b|الرصيد/i);
     // Most banks in Bahrain write BD, or د.ب in Arabic.
     const codes = [...currencyCodes, "BD", "د\\.ب"].join("|"),
       words = `${codes}|dinars?|riyals?|درهم|دينار|دنانير`,
@@ -52,22 +74,17 @@ export function parseTransactionText(
       ),
       // What is left beside a currency once those are gone is an amount that cannot be read.
       rest = `(?<![\\p{L}\\p{N}])(?:${codes})\\.?\\s*[0-9]|[0-9]\\s*(?:${words})(?![\\p{L}\\p{N}])`,
-      // In "card 4321 BHD 5" or "12/12/2026 BHD 5" the first number is no amount, and nobody can
-      // tell from "3 BHD 5". A date or a time after an amount is clear, and so is "2.500 BHD 10 points".
-      written = "[0-9]{1,4}[-/:][0-9]|[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]|[0-9]{1,2}\\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)",
-      after = `\\s*(?:${codes})\\.?\\s*(?!${written})`,
-      between = `(?<![0-9.,])[0-9]+${after}[0-9]|[0-9]${after}[0-9][0-9,]*\\.[0-9]`,
+      matches = [...payment.matchAll(pattern)],
       unread =
         new RegExp(rest, "iu").test(payment.replace(pattern, "|")) ||
-        new RegExp(between, "iu").test(payment);
-    const matches = [...payment.matchAll(pattern)],
-      amounts = matches.map((match) => ({
-        currency: (match[1] || match[4] || defaultCurrency)
-          .toUpperCase()
-          .replace(/^(BD|د\.ب)$/, "BHD"),
-        // One side of the alternation always matched.
-        value: must(match[2] || match[3], "amount").replaceAll(",", ""),
-      }));
+        matches.some((match) => isOtherNumber(payment, match));
+    const amounts = matches.map((match) => ({
+      currency: (match[1] || match[4] || defaultCurrency)
+        .toUpperCase()
+        .replace(/^(BD|د\.ب)$/, "BHD"),
+      // One side of the alternation always matched.
+      value: must(match[2] || match[3], "amount").replaceAll(",", ""),
+    }));
     for (const match of amounts)
       if (!isCurrencyCode(match.currency))
         match.currency = defaultCurrency;
@@ -119,7 +136,7 @@ export function parseTransactionText(
     const merchant = payment
       .match(
         new RegExp(
-          `\\b(?:at|from|to)\\s+(.+?)(?=\\s+(?:on|using|with|for|card)\\b|\\s+(?:${codes})\\.?\\s*[0-9]|\\s+[0-9][0-9.,]*\\s*(?:${words})(?![\\p{L}\\p{N}])|[.;]|$)`,
+          `\\b(?:at|from|to)\\s+(.+?)(?=\\s+(?:on|using|with|for|card)\\b|\\s(?:${codes})\\.?\\s?[0-9]|\\s[0-9]{1,9}(?:,[0-9]{3}){0,3}(?:\\.[0-9]{1,3})?\\s?(?:${words})(?![\\p{L}\\p{N}])|[.;]|$)`,
           "iu",
         ),
       )?.[1]
@@ -134,8 +151,9 @@ export function parseTransactionText(
             "",
           )
           .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
-          .trim()
-      ).slice(0, 80) || say("Review captured transaction");
+      )
+        .replace(/^[\s.,:;،؛-]+|[\s.,:;،؛-]+$/g, "")
+        .slice(0, 80) || say("Review captured transaction");
     const category =
       type === "income"
         ? "Income"

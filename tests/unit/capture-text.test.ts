@@ -5,6 +5,7 @@ import { applyEntry } from "../../src/application/workspace.ts";
 import { parseTransactionText } from "../../src/domain/capture.ts";
 import { blankState } from "../../src/finance.ts";
 import { must } from "../../src/guards.ts";
+import { say } from "../../src/sentences.ts";
 const today = "2026-10-20";
 const read = (text: string, currency = "BHD") =>
   parseTransactionText(spellOutNotes(text, currency), { today, defaultCurrency: currency }).map(
@@ -71,14 +72,37 @@ test("an amount that cannot be read counts as one, so that a fee never takes its
     "Purchase with card 4321 BHD 5 at Pearl Cafe",
     "Purchase on 12/12/2026 BHD 1,250.000 at Pearl Cafe",
     "Ref 123456 BHD 1,000.000 credited",
+    "Transferred to 33123456 BHD 10",
+    "12 Dec 2026 BHD 5 Pearl Cafe",
+    "Card 1234 5678 9012 3456 BHD 5 Pearl Cafe",
     "Card 4321 BD. 5.000 at Pearl Cafe",
+    "Your card ending in 4321 BHD: 5.000 at Pearl Cafe",
+    "Your account 4321 BHD has been debited 5.000",
+    "بطاقة 4321 دينار 5.000 لدى مقهى",
+    "12/12/2026 دينار 5 مقهى",
   ])
     assert.deepEqual(seen(text), ["", true], text);
   // Three decimals are a whole amount, whatever number comes next.
   assert.deepEqual(seen("Purchase BHD 12.500 100 points earned"), ["12.5", false]);
   assert.deepEqual(seen("Purchase BHD 4.250 at Pearl Cafe"), ["4.25", false]);
   assert.equal(seen("Paid 1 250 BHD rent")[0], "");
-  // A date after an amount is no amount, and a full stop can end the sentence.
+  // A date, a time or a quantity after an amount is no other amount, nor is a date before it.
+  for (const [text, amount] of [
+    ["Paid 5 BHD 12th Dec", "5"],
+    ["Paid 5 BHD 12-Dec", "5"],
+    ["Paid 5 BHD 12.12.2026", "5"],
+    ["دفعت 5 د.ب 12 ديسمبر", "5"],
+    ["Paid 5 BD 8pm", "5"],
+    ["Paid 5.500 BHD 10.30 am at Pearl Cafe", "5.5"],
+    ["Rent 250 BHD 2026", "250"],
+    ["12.12.2026 BHD 5.000 Pearl Cafe", "5"],
+    ["Petrol 6.300 BD 31.5 litres", "6.3"],
+    ["Meat 4.500 BHD 1.5 kg", "4.5"],
+    ["Dinner 20 BHD 4 people", "20"],
+    ["Salary 1500 BHD credited to your account 4321", "1500"],
+  ] as const)
+    assert.deepEqual(seen(text), [amount, false], text);
+  // A full stop can end the sentence.
   assert.deepEqual(seen("Paid 5 BHD 12/12/2026"), ["5", false]);
   assert.deepEqual(seen("Paid 5 BHD 12 Dec"), ["5", false]);
   assert.deepEqual(seen("Paid BHD 12.500."), ["12.5", false]);
@@ -89,8 +113,23 @@ test("a name ends where the amount begins", () => {
   assert.equal(read("Purchase at PEARL MARKET BHD 12.500 on 12/12/2026")[0]?.[0], "PEARL MARKET");
   assert.equal(read("Purchase at PEARL MARKET 12.500 BHD")[0]?.[0], "PEARL MARKET");
   assert.equal(read("Paid BHD 4.250 at Pearl Cafe")[0]?.[0], "Pearl Cafe");
+  assert.equal(read("Purchase at Cafe 21, BHD 3.000")[0]?.[0], "Cafe 21");
+  assert.equal(read("Paid BHD 12.500.")[0]?.[0], say("Review captured transaction"));
 });
 test("BD is the currency it stands for, whichever one is chosen", () => {
   for (const currency of ["BHD", "USD"])
     assert.deepEqual(read("Coffee BD 1.200", currency), [["Coffee", "1.2", "BHD", today]]);
+});
+test("notes on one line are separate entries, also when one of them says its currency", () => {
+  const amounts = (text: string, currency?: string) =>
+    read(text, currency).map(([name, amount, code]) => `${name} ${amount} ${code}`);
+  const both = ["Coffee 1.2 BHD", "taxi 3 BHD"];
+  for (const text of ["Coffee 1.200, taxi BD 3", "Coffee BD 1.200, taxi 3", "Coffee bd 1.200, taxi 3 BHD"])
+    assert.deepEqual(amounts(text), both, text);
+  assert.deepEqual(amounts("Coffee 1.200, taxi BD 3", "USD"), ["Coffee 1.2 USD", "taxi 3 BHD"]);
+  assert.deepEqual(amounts("قهوة ١٫٢٠٠، تاكسي ٣ دينار"), ["قهوة 1.2 BHD", "تاكسي 3 BHD"]);
+  assert.equal(read("Sara bd gift 10, taxi 3").length, 2);
+  // What a bank writes stays one message.
+  for (const text of ["Debited BHD 4.000, fee BHD 0.100", "Lunch BHD 4.000, balance BHD 900.000"])
+    assert.equal(spellOutNotes(text, "BHD"), text);
 });

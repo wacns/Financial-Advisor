@@ -166,10 +166,12 @@ export function entryForm(
     accounts = state.accounts.map((a) => ({ value: a.id, label: named(a) }));
   const draft: Record<string, unknown> = { ...context.draft },
     income = incomeCategory(state);
-  // The button on the home screen of a phone only says that it is income.
+  // Most buttons only say that it is income. A copy keeps its category while that is in the list.
   if (
     draft.type === "income" &&
-    (draft.category === "Income" || (kind === "transaction" && !draft.category))
+    ["transaction", "recurring"].includes(kind) &&
+    (!draft.category ||
+      (draft.category === "Income" && !categoryPaths(state).includes("Income")))
   )
     draft.category = income;
   const chosenAccount = String(

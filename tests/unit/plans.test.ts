@@ -5,6 +5,7 @@ import { commitmentCalendar, commitmentDue, commitmentStats, settledIndexes } fr
 import { addDays, recurringForecast } from "../../src/domain/cycles.ts";
 import { milestonePaid } from "../../src/domain/milestones.ts";
 import { milestoneStatus } from "../../src/domain/projects.ts";
+import { entryForm } from "../../src/application/forms.ts";
 import { must } from "../../src/guards.ts";
 import { bahrainDate } from "../../src/locale.ts";
 import { calendarEntries, plannedInCycle, shiftMonth } from "../../src/reports.ts";
@@ -239,6 +240,27 @@ test("a payment from before a pause that is taken back is asked for again, and n
     s = save(s, "undoSubscriptionPayment", { index: 1 }, plan(s).id);
     assert.deepEqual([next(s).due, next(s).number], ["2026-11-15", 2]);
     assert.equal(next(payPlan(s, { method: "manual" })).due, "2027-04-15");
+  } finally {
+    mock.timers.reset();
+  }
+});
+test("a plan that was paused before its first payment goes on from its next date with another rhythm", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-20T09:00:00Z") });
+  try {
+    let s = subscription({ firstDue: "2026-10-31" });
+    s = save(s, "pauseSubscription", {}, plan(s).id);
+    s = save(s, "resumeSubscription", {}, plan(s).id);
+    const change = (typed: Record<string, string>) => {
+      const next = submit(s, "subscription", plan(s).id, typed),
+        stats = commitmentStats(next, plan(next), "subscription", bahrainDate());
+      return [stats.due, stats.overdue, commitmentDue(plan(next), stats.index + 1)];
+    };
+    assert.equal(entryForm("subscription", plan(s).id, s).values.firstDue, "2027-03-31");
+    // The day of the month stays the 31st, also when a shorter month was shown.
+    assert.deepEqual(change({ name: "Studio" }), ["2027-03-31", false, "2027-04-30"]);
+    assert.deepEqual(change({ frequency: "yearly" }), ["2027-03-31", false, "2028-03-31"]);
+    assert.deepEqual(change({ interval: "3" }), ["2027-03-31", false, "2027-06-30"]);
+    assert.deepEqual(change({ firstDue: "2027-05-10" }), ["2027-05-10", false, "2027-06-10"]);
   } finally {
     mock.timers.reset();
   }

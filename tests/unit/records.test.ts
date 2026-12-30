@@ -160,6 +160,23 @@ test("new income goes to the category of income, whatever that is called by now"
   s = submit(s, "category", "Earnings", { name: "Money in" });
   s = submit(s, "recurring", undefined, { ...plan, name: "Fourth job" });
   assert.equal(s.recurring.at(-1)?.category, "Money in");
+  // Version 1.8.0 renames it without leaving a note. The income in it says where it went.
+  const older = (income: object[]) => {
+    const old = structuredClone(base());
+    old.settings.hiddenCategories = ["Income"];
+    old.settings.categories = ["Earnings"];
+    return income.reduce<Workspace>((state, typed) => spend(state, { type: "income", ...typed }), old);
+  };
+  const pay = [{ category: "Earnings" }, { category: "Shopping", amount: 6 }, { category: "Shopping", amount: 7 }],
+    added = submit(older(pay), "transaction", undefined, { type: "income", amount: "50" });
+  assert.equal(newest(added).category, "Earnings");
+  assert.equal(submit(older(pay), "recurring", undefined, plan).recurring[0]?.category, "Earnings");
+  const again = submit(submit(older(pay), "category", "Earnings", { name: "Pay" }), "recurring", undefined, plan);
+  assert.equal(again.recurring[0]?.category, "Pay");
+  // A copy stays in the category of the original while that is in the list.
+  const twice = spend(save(s, "category", { name: "Income" }), { type: "income", category: "Income" }),
+    { category } = newest(submit(twice, "transaction", undefined, { amount: "8" }, { draft: { ...newest(twice) } }));
+  assert.equal(category, "Income");
   // It can be renamed before there is any income.
   const early = submit(base(), "category", "Income", { name: "Earnings" });
   assert.equal(submit(early, "recurring", undefined, plan).recurring[0]?.category, "Earnings");

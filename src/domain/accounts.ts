@@ -17,7 +17,6 @@ export function termDetails(data: TermInput, before?: TermInput) {
       maturity &&
       before?.maturity &&
       maturity !== before.maturity &&
-      startDate === before.startDate &&
       given === Number(before.tenure || 0),
     tenure = dated ? 0 : given;
   if (!Number.isInteger(tenure) || tenure < 0 || tenure > 1200)

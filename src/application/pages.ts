@@ -63,7 +63,7 @@ export const pageActions: Partial<Record<PageId, PageForm>> = {
   salary: {
     label: "Plan salary",
     form: "recurring",
-    draft: { type: "income", isSalary: "yes", category: "Income" },
+    draft: { type: "income", isSalary: "yes" },
   },
   subscriptions: { label: "New subscription", form: "subscription" },
   installments: { label: "New installment", form: "installment" },

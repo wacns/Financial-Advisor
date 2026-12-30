@@ -1,6 +1,6 @@
 import { asTyped, categoryChoices, say } from "../sentences.ts";
 import { accountColors, accountIcons } from "../domain/organizing.ts";
-import { commitmentStats, paymentDraft } from "../domain/commitments.ts";
+import { commitmentStats, paymentDraft, shownFirstDue } from "../domain/commitments.ts";
 import { categoryPaths } from "../domain/categories.ts";
 import { accountCurrency, convert } from "../domain/model.ts";
 import { bahrainDate } from "../locale.ts";
@@ -319,7 +319,7 @@ export function enhancementForm(
         f("Plan note (optional)", "note"),
       ].map(extra),
     ];
-    if (row) values = { ...row };
+    if (row) values = { ...row, firstDue: shownFirstDue(row) };
     note =
       kind === "installment"
         ? "The total is divided into exact installments, with any rounding in the last payment. Creating this tracker does not create debt or spend money."
