@@ -11,6 +11,8 @@ import type { Change, Source, Step } from "./sync-changes.ts";
 export class Refused extends Error {}
 /** The person is no longer signed in here. A missing connection does not tell that. */
 export class SessionOver extends Refused {}
+/** The server did not answer, so what had to be done at once was not, as far as is known. */
+export class NotReached extends Error {}
 /** A workspace as it is saved: with the ids of the changes that were last written into it. */
 export type SavedWorkspace = Workspace & { savedChanges: string[] };
 export interface Server {
@@ -73,6 +75,12 @@ export type Snapshot = {
   behind: boolean;
 };
 
+/** A step that is on the server, with the workspace right before and after it. */
+export type Written = { change: Change; before: Workspace; after: Workspace };
+const noConnection = "There is no connection, so nothing was changed. Try again when there is one.",
+  notSaved = "Your last changes are not saved yet. Try again once they are.",
+  notKnown =
+    "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.";
 const longestPause = 60_000,
   /** How many of the last changes a saved workspace names. */
   remembered = 200,
@@ -442,27 +450,19 @@ export function createSync({
     announce();
     return running;
   }
-  /**
-   * Brings in what another device saved. Pending changes read the row themselves. False when the
-   * server did not answer, or something is not on it yet.
-   */
-  async function refresh(): Promise<boolean> {
-    if (closed || resting || !shown) return false;
-    if (pending.length || !confirmed) {
-      await run();
-      return !pending.length && confirmed;
-    }
+  /** Brings in what another device saved. Pending changes read the row themselves. */
+  async function refresh() {
+    if (closed || resting || !shown) return;
+    if (pending.length || !confirmed) return run();
     const before = ++turn;
     try {
       const row = await server.read();
-      if (closed || before !== turn) return false;
+      if (closed || before !== turn) return;
       receive(row);
       announce();
       void run();
-      return true;
     } catch {
       // Without a connection, the pages go on with what is already open.
-      return false;
     }
   }
   /** What comes of some work, or undefined when that takes too long. */
@@ -476,6 +476,58 @@ export function createSync({
     } finally {
       cancel();
     }
+  }
+  /**
+   * Writes a step on the row the server has now, and shows it only once it is there. Null when that
+   * row is not what the person saw.
+   */
+  async function writeNow(step: Step, limit: number, seen?: Workspace): Promise<Written | null> {
+    const read = () =>
+      within(
+        limit,
+        server.read().then((row) => ({ row })),
+      );
+    const open = () => {
+      if (closed || resting || !shown) throw Error("Sign in before saving.");
+      return shown;
+    };
+    const found = await read().catch((error: unknown) => {
+      if (error instanceof Refused) throw error;
+    });
+    open();
+    if (!found) throw new NotReached(noConnection);
+    receive(found.row);
+    announce();
+    const before = open();
+    // A device with an older copy saved over some changes. They go first.
+    if (pending.length) throw new NotReached(notSaved);
+    if (seen && !sameData(before, seen)) return null;
+    const { change, next } = firstTime(before, step, source);
+    check(next);
+    const names = [...done, change.id].slice(-remembered),
+      sent = { ...next, savedChanges: names };
+    let arrived = false;
+    try {
+      if (!(await server.write(sent, found.row))) return null;
+      arrived = true;
+    } catch (error) {
+      if (error instanceof Refused) throw error;
+      // Only the answer can be lost, so the server is asked what it has.
+      const again = await read().catch(() => undefined);
+      if (!again) throw new NotReached(notKnown);
+      arrived = again.row !== null && openRow(again.row).done.includes(change.id);
+    }
+    if (!arrived) throw new NotReached(noConnection);
+    if (closed || resting) return { change, before, after: next };
+    // Nothing from before it goes again.
+    written = [];
+    base = next;
+    done = names;
+    rowExists = true;
+    // What was saved in the meantime goes on top.
+    rebuild(next);
+    keepCopy(sent, next);
+    return { change, before, after: next };
   }
   /** Reads what an earlier start kept. False when the device cannot: then it stays there, untouched. */
   async function takeKept(): Promise<boolean> {
@@ -576,8 +628,33 @@ export function createSync({
       if (pending.length) await within(limit, run());
       return pending.map(named);
     },
-    /** Whether what is on screen is what the server has, after asking it for a while. */
-    current: async (limit: number): Promise<boolean> => (await within(limit, refresh())) === true,
+    /**
+     * Makes a step on the server right away or not at all, for one that takes a lot away. It never
+     * waits for a connection and never goes again, so it cannot meet records that nobody saw go.
+     * Null, and nothing done, when `seen` is no longer what there is; that is then on screen.
+     */
+    async now(step: Step, limit: number, seen?: Workspace): Promise<Written | null> {
+      if (closed || resting || !shown) throw Error("Sign in before saving.");
+      // What is on its way goes first.
+      if (running || pending.length || !confirmed) await within(limit, run());
+      if (running || pending.length) throw new NotReached(notSaved);
+      if (!confirmed) throw new NotReached(noConnection);
+      const work = writeNow(step, limit, seen);
+      cancelPause();
+      turn++;
+      // Other saves wait for it, as they do for each other.
+      running = work.then(
+        () => {},
+        () => {},
+      ).then(() => {
+        running = null;
+        turn++;
+        announce();
+        void run();
+      });
+      await running;
+      return work;
+    },
     /** Stops trying, and keeps what is pending for when the same person signs in again. */
     rest: pauseAll,
     /** Ends it. What is pending is given up, also on the device. */

@@ -71,7 +71,7 @@ const ar: Record<string, string> = {
   Theme: "المظهر",
   "Reporting currency": "عملة التقارير",
   "Reporting cycle starts on day": "يوم بداية دورة التقارير",
-  Animations: "الحركة",
+  Animations: "تأثيرات الحركة",
   English: "الإنجليزية",
   light: "فاتح",
   dark: "داكن",
@@ -1588,12 +1588,15 @@ const ar: Record<string, string> = {
   "Removes your transactions and payment history. Accounts keep their balances, and your budgets, bills, categories and settings stay.":
     "تُحذف حركاتك وسجل دفعاتك. تحتفظ الحسابات بأرصدتها، وتبقى ميزانياتك وفواتيرك وتصنيفاتك وإعداداتك.",
   "Removes all your own records, accounts and budgets included. Only your sign-in, language, theme and animations stay.":
-    "تُحذف كل سجلاتك الخاصة، ومنها الحسابات والميزانيات. لا يبقى إلا تسجيل دخولك واللغة والمظهر والحركة.",
+    "تُحذف كل سجلاتك الخاصة، ومنها الحسابات والميزانيات. لا يبقى إلا تسجيل دخولك واللغة والمظهر وتأثيرات الحركة.",
   "There is nothing to remove.": "لا يوجد ما يُحذف.",
   "Now and afterwards": "الآن وبعد ذلك",
   "Payments of subscriptions": "دفعات الاشتراكات",
   "Debts and installments that are paid off go as well.": "تُحذف أيضاً الديون والأقساط المسددة بالكامل.",
-  "What you spent on projects counts from zero again.": "يبدأ حساب ما أنفقته على المشاريع من الصفر.",
+  "Your budgets count what you spend from zero again, this month as well.":
+    "تبدأ ميزانياتك حساب ما تنفقه من الصفر، ويشمل ذلك هذا الشهر.",
+  "What you spent on projects counts from zero again. Paid milestones stay paid.":
+    "يبدأ حساب ما أنفقته على المشاريع من الصفر. تبقى المراحل المدفوعة مدفوعة.",
   "Installments remember what you paid, so what is left stays right.":
     "تحتفظ الأقساط بما دفعته، فيبقى المتبقي صحيحاً.",
   "Your currency, the first day of the month, categories and reminders go back to how they were at the start.":
@@ -1611,8 +1614,16 @@ const ar: Record<string, string> = {
   "Keep everything": "الإبقاء على كل شيء",
   "Your history is gone. Your balances are as they were.": "حُذف سجلك، وبقيت أرصدتك كما كانت.",
   "Everything is cleared.": "تم مسح كل شيء.",
-  "There is no connection. Starting fresh needs one, so that all your devices agree.":
-    "لا يوجد اتصال. يحتاج البدء من جديد إلى اتصال لتتوافق كل أجهزتك.",
+  "Your records changed on another device. Look at what goes now, and confirm again.":
+    "تغيرت سجلاتك على جهاز آخر. راجع ما سيُحذف الآن ثم أكّد من جديد.",
+  "There is no connection, so nothing was changed. Try again when there is one.":
+    "لا يوجد اتصال، فلم يتغير شيء. حاول مرة أخرى عند توفر الاتصال.",
+  "Your last changes are not saved yet. Try again once they are.":
+    "لم تُحفظ تغييراتك الأخيرة بعد. حاول مرة أخرى بعد حفظها.",
+  "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.":
+    "انقطع الاتصال، فلا يُعرف هل تم ذلك. راجع سجلاتك عند توفر الاتصال.",
+  "Bringing your records back…": "جارٍ استعادة سجلاتك…",
+  "A fresh start removed this transaction.": "حُذفت هذه الحركة عند البدء من جديد.",
   "Review backup before replacing records": "مراجعة النسخة قبل استبدال السجلات",
   "Replace workspace with this backup": "استبدال مساحة العمل بهذه النسخة",
   "Cancel restore": "إلغاء الاستعادة",

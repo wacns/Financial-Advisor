@@ -26,6 +26,7 @@ import Press from "./kit/Press";
 import { useGrowing } from "./kit/growing.ts";
 import {
   accumulatedSavings,
+  finishedCycles,
   budgetHistory,
   budgetParts,
   budgetStats,
@@ -597,7 +598,7 @@ function PastCycles({
   today: string;
 }) {
   const { rows, saved, finished } = useMemo(() => {
-    const done = state.cycleBudgets.filter((one) => one.until <= today && one.id !== b.id),
+    const done = finishedCycles(state, today).filter((one) => one.id !== b.id),
       budgeted = done.map((one) => {
         const { spent, remaining } = budgetStats(state, one, one, today);
         return { key: one.key, spent, remaining, currency: one.currency };

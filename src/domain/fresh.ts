@@ -1,39 +1,54 @@
 // Starting fresh: without the history but with everything that was set up, or with nothing at all.
+import { bahrainDate, toFils } from "../locale.ts";
 import { categoryPaths, namedIncome } from "./categories.ts";
-import { commitmentDue, nextCommitmentIndex, settledIndexes } from "./commitments.ts";
+import { nextCommitmentIndex, settledIndexes } from "./commitments.ts";
+import { milestonePaid } from "./milestones.ts";
 import { normalizeWorkspace } from "./model.ts";
+import { accountColors } from "./organizing.ts";
 import { blankState } from "../finance.ts";
-import type { Subscription, Workspace } from "./types.ts";
+import type { Workspace } from "./types.ts";
 /** The two ways to start fresh. Their names are also the kinds of the entries that do it. */
 export type FreshStart = "newStart" | "clearAll";
 export const isFreshStart = (kind: string): kind is FreshStart =>
   kind === "newStart" || kind === "clearAll";
-/** Takes the payments off a subscription. What is still to pay keeps its dates. */
-function withoutPayments(plan: Subscription): void {
-  if (!plan.payments.length) return;
-  const settled = [...settledIndexes(plan)].sort((a, b) => a - b),
-    next = nextCommitmentIndex(plan),
-    due = commitmentDue(plan, next),
-    // A 28 February can stand for the 31st, which only the first date still knows.
-    begins = ["daily", "weekly"].includes(plan.frequency) || due.slice(8) === plan.firstDue.slice(8),
-    from = begins ? next : 0,
-    skipped = settled.filter((index) => index >= from).map((index) => index - from);
-  plan.payments = [];
-  if (begins) plan.firstDue = due;
-  if (skipped.length) plan.skipped = skipped;
-  else delete plan.skipped;
+/** Keeps what only the transactions know and what is not history: points, tags and categories. */
+function keepFromTransactions(s: Workspace, uuid: () => string): void {
+  for (const account of s.accounts) {
+    const points = s.transactions
+      .filter((t) => t.accountId === account.id)
+      .reduce((sum, t) => sum + toFils(t.rewardPoints ?? 0), toFils(account.pointsBefore ?? 0));
+    if (points) account.pointsBefore = points / 1000;
+  }
+  // What is paid of a bill is not owed again.
+  for (const project of s.projects)
+    for (const milestone of project.milestones) {
+      const paid = milestonePaid(s, project, milestone);
+      if (paid > 0) milestone.paidBefore = paid;
+    }
+  const saved = new Set(s.tags.map(({ name }) => name.toLowerCase()));
+  for (const name of new Set(s.transactions.flatMap(({ labels }) => labels ?? [])))
+    if (name.trim() && !saved.has(name.toLowerCase())) {
+      saved.add(name.toLowerCase());
+      s.tags.push({ id: uuid(), name, color: accountColors[0] });
+    }
 }
 /**
  * The history goes, and what it led to stays: balances, what is still owed and the next dates. So
  * nothing is taken back here the way deleting a single transaction does.
  */
-function newStart(s: Workspace): Workspace {
+function newStart(s: Workspace, uuid: () => string): Workspace {
   const paths = categoryPaths(s),
     income = namedIncome(s),
     { settings } = s,
     hidden = new Set(settings.hiddenCategories);
+  keepFromTransactions(s, uuid);
   s.transactions = [];
-  s.subscriptions.forEach(withoutPayments);
+  // Every date keeps its number, for a payment that is still on its way from another device.
+  for (const plan of s.subscriptions)
+    if (plan.payments.length) {
+      plan.skipped = [...settledIndexes(plan)].sort((a, b) => a - b);
+      plan.payments = [];
+    }
   // What is paid off is nothing but history.
   s.debts = s.debts.filter((debt) => debt.balance > 0);
   s.installments = s.installments.filter((plan) => nextCommitmentIndex(plan) < plan.count);
@@ -50,12 +65,23 @@ function newStart(s: Workspace): Workspace {
   return s;
 }
 /** Everything goes. The app looks and moves as it did. */
-function clearAll({ settings: { language, theme, motion } }: Workspace): Workspace {
+function clearAll({ settings: { language, theme, motion, freshStart } }: Workspace): Workspace {
   const next = normalizeWorkspace(blankState());
-  Object.assign(next.settings, { language, theme, motion });
+  Object.assign(next.settings, { language, theme, motion, ...(freshStart && { freshStart }) });
   return next;
 }
-export function startFresh(input: unknown, kind: FreshStart): Workspace {
-  const s = normalizeWorkspace(input);
-  return kind === "newStart" ? newStart(s) : clearAll(s);
+/**
+ * The workspace after a fresh start. With `mark` it also says that there was one, for the other
+ * devices: without, it only shows what would be left.
+ */
+export function startFresh(
+  input: unknown,
+  kind: FreshStart,
+  { uuid = () => crypto.randomUUID(), mark = false }: { uuid?: () => string; mark?: boolean } = {},
+): Workspace {
+  const s = normalizeWorkspace(input),
+    next = kind === "newStart" ? newStart(s, uuid) : clearAll(s);
+  if (mark)
+    next.settings.freshStart = { id: uuid(), ...(kind === "newStart" && { since: bahrainDate() }) };
+  return next;
 }

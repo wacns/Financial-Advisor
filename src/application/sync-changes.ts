@@ -1,7 +1,6 @@
 // One change someone made, kept so that it gives the same result whenever it is applied again: on
 // what another device saved meanwhile, or after a restart.
 import { validateCycleBudgets } from "../domain/cycles.ts";
-import { isFreshStart } from "../domain/fresh.ts";
 import { saveTransaction } from "../domain/ledger.ts";
 import { clone, collectionKeys, normalizeWorkspace, validateWorkspace } from "../domain/model.ts";
 import { validateProjects } from "../domain/projects.ts";
@@ -9,7 +8,6 @@ import type { CollectionKey, Transaction, Workspace } from "../domain/types.ts";
 import { undoDelete } from "../domain/undo.ts";
 import { field } from "../guards.ts";
 import { requireBahrainWorkspace, toFils } from "../locale.ts";
-import { say } from "../sentences.ts";
 import { applyEntry, togglePlan } from "./workspace.ts";
 import type { EntryInput } from "./workspace.ts";
 
@@ -46,6 +44,8 @@ export type Change = {
   ids: string[];
   /** What it filled in by itself, such as today's date, by the id of the new record. */
   made: Record<string, Record<string, unknown>>;
+  /** The last fresh start that the workspace had when it was made. */
+  since?: string;
 };
 /** Where new ids and the time come from. */
 export type Source = { uuid: () => string; now: () => number };
@@ -180,15 +180,36 @@ function take(state: Workspace, step: Step, uuid: () => string): Workspace {
   if (moved !== undefined) data.balance = (balanceOf(state, target) + moved) / 1000;
   return applyEntry(state, kind, data, target, uuid);
 }
+const freshStartTook = "A fresh start removed this transaction.";
+/** Whether a step changes a transaction that is not there. */
+const missesTransaction = (state: Workspace, step: Step) =>
+  step.type === "entry" &&
+  ["editTransaction", "deleteTransaction", "pinTransaction"].includes(step.kind) &&
+  !!step.target &&
+  !state.transactions.some(({ id }) => id === step.target);
+/**
+ * Whether a fresh start, on another device, took the transaction that a change is about. The
+ * balance kept what it had moved, so making it again would count that twice.
+ */
+function overtaken(state: Workspace, { step, since }: Pick<Change, "step" | "since">): boolean {
+  const { freshStart } = state.settings;
+  if (!freshStart || freshStart.id === since) return false;
+  if (step.type !== "undo") return missesTransaction(state, step);
+  const left = idsIn(step.after.transactions),
+    here = idsIn(state.transactions);
+  return [...idsIn(step.before.transactions)].some((id) => !left.has(id) && !here.has(id));
+}
 /** Applies a change for the second time or later. The result is the same as the first time. */
 export function applyAgain(state: Workspace, change: Change, uuid: () => string): Workspace {
+  if (overtaken(state, change)) throw Error(freshStartTook);
   let used = 0;
   // A newer workspace can need one more id than before; it is then kept as well.
   const next = take(state, change.step, () => (change.ids[used++] ??= uuid()));
   return next === state ? state : settle(next, change);
 }
 /** Whether a delete has nothing left to do, because the record is gone already, or its undo. */
-export function alreadyDone(state: Workspace, { step }: Change): boolean {
+export function alreadyDone(state: Workspace, { step, since }: Pick<Change, "step" | "since">): boolean {
+  if (overtaken(state, { step, since })) return false;
   if (step.type === "undo") {
     const left = idsIn(step.after),
       gone = [...idsIn(step.before)].filter((id) => !left.has(id)),
@@ -302,8 +323,6 @@ export function wholeStep(state: Workspace, whole: Workspace): Step {
 /** The name of the record a change is about, with the amount as typed. */
 function nameOf(state: Workspace, step: Step): string {
   if (step.type === "undo") return step.name;
-  if (step.type === "entry" && isFreshStart(step.kind)) 
-    return say(step.kind === "newStart" ? "New start" : "Clear all");
   if (step.type === "add" || step.type === "replace") return "";
   const data = step.type === "entry" ? step.data : {},
     named = (value: unknown): string | undefined => {
@@ -326,6 +345,9 @@ function nameOf(state: Workspace, step: Step): string {
 }
 /** Applies a step for the first time. Throws the problem when it cannot be done. */
 export function firstTime(state: Workspace, step: Step, { uuid, now }: Source): { change: Change; next: Workspace } {
+  const { freshStart } = state.settings;
+  // A form can still be open for one that went.
+  if (freshStart && missesTransaction(state, step)) throw Error(freshStartTook);
   const change: Change = {
     id: uuid(),
     at: new Date(now()).toISOString(),
@@ -333,6 +355,7 @@ export function firstTime(state: Workspace, step: Step, { uuid, now }: Source): 
     step,
     ids: [],
     made: {},
+    ...(freshStart && { since: freshStart.id }),
   };
   const next = take(state, step, () => {
     const id = uuid();

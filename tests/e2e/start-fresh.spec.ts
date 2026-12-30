@@ -45,7 +45,10 @@ test("a new start removes the history, keeps the balances, and can be undone", a
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Your history is gone. Your balances are as they were.");
   await expect.poll(async () => (await saved(page)).transactions).toHaveLength(0);
-  expect((await saved(page)).accounts).toEqual(state.accounts);
+  // The points of the card stay as well, though only its transactions told them.
+  expect((await saved(page)).accounts).toEqual(
+    state.accounts.map((account) => (account.id === "card" ? { ...account, pointsBefore: 90 } : account)),
+  );
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(async () => (await saved(page)).transactions).toHaveLength(state.transactions.length);
   expect((await saved(page)).subscriptions).toEqual(state.subscriptions);

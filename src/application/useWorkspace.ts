@@ -26,6 +26,7 @@ import type { Notice } from "./sync-notices.ts";
 import { createCopies } from "./sync-copy.ts";
 import { forgetForms } from "./formState.ts";
 import { cloudServer, demoServer } from "./sync-servers.ts";
+import { NotReached } from "./sync.ts";
 import type { Clock, Report, SyncState } from "./sync.ts";
 import { createWorkspaces } from "./sync-workspaces.ts";
 import type { Opened } from "./sync-workspaces.ts";
@@ -34,7 +35,7 @@ type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
 /** How long a sign-out waits for changes that are still on their way. */
 const signOutPatience = 5000;
-/** How long starting fresh waits for the server. */
+/** How long starting fresh waits for the server to answer. */
 const freshPatience = 15_000;
 const clock: Clock = {
   now: () => Date.now(),
@@ -459,26 +460,44 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     });
   }
   /**
-   * Takes away the history, or everything. It has to be up to date first: a phone without a
-   * connection would later take away what was added on other devices in the meantime.
+   * Takes away the history, or everything, at once or not at all: a phone without a connection
+   * would later take away what was added on other devices in the meantime. False, and nothing done,
+   * when the workspace is no longer what the person saw.
    */
-  async function startFresh(kind: FreshStart) {
-    if (!(await target().sync.current(freshPatience)))
-      throw Error("There is no connection. Starting fresh needs one, so that all your devices agree.");
-    const { opened, sync, workspace } = target(),
-      change = sync.save(entryStep(kind, {})),
-      after = sync.snapshot().workspace;
+  async function startFresh(kind: FreshStart, seen: Workspace): Promise<boolean> {
+    const { opened } = target(),
+      made = await opened.sync.now(entryStep(kind, {}), freshPatience, seen);
+    if (!made) return false;
+    if (shown.current !== opened) return true;
     forgetForms();
-    if (!after) return;
-    const step = undoStep(change, workspace, after);
+    const step = undoStep(made.change, made.before, made.after);
     tell({
       text:
         kind === "newStart"
           ? "Your history is gone. Your balances are as they were."
           : "Everything is cleared.",
       tone: "good",
-      action: { label: "Undo", onPress: () => undo(opened, step) },
+      action: { label: "Undo", onPress: () => void bringBack(opened, step) },
     });
+    return true;
+  }
+  /** Undoes a fresh start, at once as well: until the server has it, it is not on screen either. */
+  async function bringBack(opened: Opened, step: Step) {
+    if (shown.current !== opened) return putNotice(null);
+    putNotice({ text: t("Bringing your records back…"), tone: "good" });
+    try {
+      await opened.sync.now(step, freshPatience);
+      if (shown.current === opened) putNotice({ text: t("Restored."), tone: "good" });
+    } catch (error) {
+      if (shown.current !== opened) return;
+      putNotice({
+        text: t(errorMessage(error) || "The request could not be completed. Please try again."),
+        tone: "problem",
+        ...(error instanceof NotReached && {
+          action: { label: "Undo", onPress: () => void bringBack(opened, step) },
+        }),
+      });
+    }
   }
   async function toggle(kind: string, id: string | null | undefined) {
     try {

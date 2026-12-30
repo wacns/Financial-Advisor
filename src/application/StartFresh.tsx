@@ -17,19 +17,19 @@ import { errorMessage } from "../guards.ts";
 import type { ScreenProps } from "./screenTypes.ts";
 const choices: Record<
   FreshStart,
-  { name: string; what: string; ask: string; sure: string; yes: string }
+  { name: string; what: string; question: string; sure: string; yes: string }
 > = {
   newStart: {
     name: "New start",
     what: "Removes your transactions and payment history. Accounts keep their balances, and your budgets, bills, categories and settings stay.",
-    ask: "Remove your history?",
+    question: "Remove your history?",
     sure: "Your transactions and payment history go. You can undo this for a few seconds, and later only with a backup.",
     yes: "Remove history",
   },
   clearAll: {
     name: "Clear all",
     what: "Removes all your own records, accounts and budgets included. Only your sign-in, language, theme and animations stay.",
-    ask: "Clear everything?",
+    question: "Clear everything?",
     sure: "All your own records go. You can undo this for a few seconds, and later only with a backup.",
     yes: "Clear everything",
   },
@@ -55,8 +55,11 @@ function notes(state: Workspace, next: Workspace, choice: FreshStart, demo: bool
           next.debts.length < state.debts.length || next.installments.length < state.installments.length
             ? "Debts and installments that are paid off go as well."
             : "",
+          state.budgets.length || state.cycleBudgets.length
+            ? "Your budgets count what you spend from zero again, this month as well."
+            : "",
           state.transactions.some((row) => row.projectId)
-            ? "What you spent on projects counts from zero again."
+            ? "What you spent on projects counts from zero again. Paid milestones stay paid."
             : "",
           next.installments.some((plan) => plan.payments.length)
             ? "Installments remember what you paid, so what is left stays right."
@@ -67,12 +70,12 @@ function notes(state: Workspace, next: Workspace, choice: FreshStart, demo: bool
 function Choice({ workspace: w, sheet }: { workspace: ScreenProps["workspace"]; sheet: SheetState }) {
   const [choice, setChoice] = useState<FreshStart>("newStart"),
     [exporting, setExporting] = useState(false),
-    // What was there before still shows while the sheet goes.
+    // What the question is about: that stays on screen, also while the sheet goes.
     [before, setBefore] = useState<Workspace | null>(null),
     [done, setDone] = useState(false),
     [problem, setProblem] = useState<string>();
   const asked = useSheet(),
-    { name, what, ask, sure, yes } = choices[choice],
+    { name, what, question, sure, yes } = choices[choice],
     { demo } = w,
     state = before ?? w.state;
   const { rows, about, nothing } = useMemo(() => {
@@ -86,8 +89,15 @@ function Choice({ workspace: w, sheet }: { workspace: ScreenProps["workspace"]; 
   const { close } = sheet;
   // One after the other, as a phone cannot take two sheets away at once.
   useEffect(() => {
-    if (done && !asked.shown) close();
+    if (asked.shown) return;
+    if (done) close();
+    else setBefore(null);
   }, [done, asked.shown, close]);
+  function ask() {
+    setProblem(undefined);
+    setBefore(state);
+    asked.show();
+  }
   async function download() {
     setExporting(true);
     setProblem(undefined);
@@ -131,24 +141,18 @@ function Choice({ workspace: w, sheet }: { workspace: ScreenProps["workspace"]; 
           </Button>
         </>
       )}
-      <Button danger icon="delete" disabled={nothing || done} onPress={asked.show}>
+      <Button danger icon="delete" disabled={nothing || done} onPress={ask}>
         {name}
       </Button>
       <ConfirmSheet
         sheet={asked}
-        title={ask}
+        title={question}
         icon="delete"
         yes={yes}
         no="Keep everything"
         onYes={async () => {
-          setBefore(state);
-          try {
-            await w.startFresh(choice);
-            setDone(true);
-          } catch (error) {
-            setBefore(null);
-            throw error;
-          }
+          if (await w.startFresh(choice, state)) setDone(true);
+          else setProblem("Your records changed on another device. Look at what goes now, and confirm again.");
         }}
       >
         {sure}

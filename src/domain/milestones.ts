@@ -1,16 +1,19 @@
 import { accountCurrency, convert, rateBetween, recordValue } from "./model.ts";
 import { toFils } from "../locale.ts";
 import type { CurrencyCode, Milestone, Project, Transaction, Workspace } from "./types.ts";
-/** What was paid for a milestone, in the currency of its project and at the rates of each payment. */
+/**
+ * What was paid for a milestone, in the currency of its project and at the rates of each payment,
+ * with what was paid before a new start.
+ */
 export function milestonePaid(
   s: Workspace,
   p: Pick<Project, "id" | "currency">,
-  m: Pick<Milestone, "id">,
+  m: Pick<Milestone, "id" | "paidBefore">,
 ): number {
   return (
     s.transactions
       .filter((t) => t.projectId === p.id && t.milestoneId === m.id && t.type === "expense")
-      .reduce((sum, t) => sum + toFils(projectValue(s, t, p)), 0) / 1000
+      .reduce((sum, t) => sum + toFils(projectValue(s, t, p)), toFils(m.paidBefore ?? 0)) / 1000
   );
 }
 /** What an expense is worth to its project. A payment for a milestone keeps what it was worth. */

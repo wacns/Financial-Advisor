@@ -338,9 +338,6 @@ export const sentences = {
   "Interest · {name}": "فائدة · {name}",
   "{name} installment": "قسط {name}",
   "Imported entry": "إدخال مستورد",
-  // What a notice calls a change without a record of its own
-  "New start": "بداية جديدة",
-  "Clear all": "مسح الكل",
   "Account transfer": "تحويل بين الحسابات",
   "Balance reconciliation": "مطابقة الرصيد",
   "Opening balance correction": "تصحيح الرصيد الافتتاحي",

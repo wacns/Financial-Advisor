@@ -148,7 +148,7 @@ function changed(
   // Each of these works on a copy of its own, which takes long for thousands of records. So the
   // everyday entries below skip them, and nothing is copied for them beforehand.
   if (!everyday.has(kind)) {
-    if (isFreshStart(kind)) return validateWorkspace(startFresh(state, kind));
+    if (isFreshStart(kind)) return validateWorkspace(startFresh(state, kind, { uuid, mark: true }));
     const organized =
       organizeCommand(state, kind, data, id, uuid) ||
       commitmentCommand(state, kind, data, id, uuid);

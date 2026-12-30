@@ -419,7 +419,7 @@ function AccountSheet({
       .sort((x, y) => y.date.localeCompare(x.date)),
     points = own.reduce(
       (sum, t) => sum + (t.accountId === a.id ? Number(t.rewardPoints || 0) : 0),
-      0,
+      a.pointsBefore ?? 0,
     ),
     original = a.loanOriginal ?? 0;
   return (

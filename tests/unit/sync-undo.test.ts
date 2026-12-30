@@ -175,7 +175,9 @@ test("a delete is taken back from the parts that are kept exactly as from the wh
       const now = attempt(() => change(removed.next));
       if (!now) continue;
       const whole = undoDelete(s, removed.next, now),
-        part = attempt(() => applyAgain(now, { ...removed.change, step }, uuid));
+        // It is pressed on the workspace as it is by then.
+        since = now.settings.freshStart?.id,
+        part = attempt(() => applyAgain(now, { ...removed.change, step, since }, uuid));
       if (whole) restored++;
       else refused.add(name);
       if (!sameData(part, whole))

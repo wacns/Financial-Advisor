@@ -1,17 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entryForm } from "../../src/application/forms.ts";
-import { alreadyDone, applyAgain, check, entryStep, firstTime, sameData, undoStep } from "../../src/application/sync-changes.ts";
-import { changeName } from "../../src/application/sync-notices.ts";
+import { check, entryStep, firstTime, sameData, undoStep } from "../../src/application/sync-changes.ts";
 import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import { categoryPaths, incomeCategory } from "../../src/domain/categories.ts";
 import { commitmentStats } from "../../src/domain/commitments.ts";
+import { accumulatedSavings, cycleRange, finishedCycles } from "../../src/domain/cycles.ts";
+import { startFresh } from "../../src/domain/fresh.ts";
+import { milestonePaid } from "../../src/domain/milestones.ts";
 import { clone, collectionKeys, normalizeWorkspace } from "../../src/domain/model.ts";
+import { milestoneStatus, projectTotals } from "../../src/domain/projects.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { blankState, categories, demoState } from "../../src/finance.ts";
 import { must } from "../../src/guards.ts";
-import { setDisplayPreferences } from "../../src/locale.ts";
+import { bahrainDate } from "../../src/locale.ts";
 import { upcomingPayments } from "../../src/planning.ts";
 import { fullWorkspace } from "../e2e/full-workspace.ts";
 import { base, submit } from "./filled.ts";
@@ -46,19 +49,73 @@ test("a new start takes the history and leaves balances, debts, budgets and sett
     after = newStart(before);
   assert.ok(before.transactions.length > 0);
   assert.deepEqual(after.transactions, []);
-  for (const key of ["accounts", "budgets", "cycleBudgets", "goals", "recurring", "templates", "payees", "tags", "warranties"] as const)
+  for (const key of ["budgets", "cycleBudgets", "goals", "recurring", "templates", "payees", "warranties"] as const)
     assert.ok(sameData(after[key], before[key]), key);
+  assert.ok(sameData(after.accounts.map(({ pointsBefore: _, ...account }) => account), before.accounts), "accounts");
+  assert.ok(sameData(after.tags.slice(0, before.tags.length), before.tags), "tags");
   assert.ok(sameData(after.debts, before.debts.filter((debt) => debt.balance > 0)), "debts");
   const { categories: _, incomeCategory: __, ...rest } = before.settings,
-    { categories: ___, incomeCategory: ____, ...left } = after.settings;
+    { categories: ___, incomeCategory: ____, freshStart, ...left } = after.settings;
   assert.ok(sameData(left, rest), "settings");
-  assert.deepEqual(
-    after.projects.map(({ documents, ...project }) => ({ ...project, documents: documents.map(({ transactionId: _, ...file }) => file) })),
-    before.projects.map(({ documents, ...project }) => ({ ...project, documents: documents.map(({ transactionId: _, ...file }) => file) })),
-  );
-  // What was on screen is not touched, and a second time changes nothing more.
+  assert.equal(freshStart?.since, bahrainDate());
+  const setUp = ({ documents, milestones, ...project }: Workspace["projects"][number]) => ({
+    ...project,
+    documents: documents.map(({ transactionId: _, ...file }) => file),
+    milestones: milestones.map(({ paidBefore: _, ...milestone }) => milestone),
+  });
+  assert.deepEqual(after.projects.map(setUp), before.projects.map(setUp));
+  // What was on screen is not touched, and there is nothing left to remove.
   assert.ok(sameData(before, copy));
-  assert.ok(sameData(newStart(after), after));
+  assert.ok(sameData(startFresh(after, "newStart"), after));
+});
+test("what only the transactions told and what is not history stays after a new start", () => {
+  let s = fullWorkspace();
+  const account = first(s.accounts);
+  account.rewardRate = 1.5;
+  for (const [name, labels] of [["Hotel", "Trip, work"], ["Bag", "Trip"]] as const)
+    s = save(s, "transaction", { name, type: "expense", amount: 60, category: "Travel", accountId: account.id, date: "2026-10-15", labels });
+  const owed = s.projects.map((p) => projectTotals(s, p).owed),
+    paid = (state: Workspace) => state.projects.map((p) => p.milestones.map((m) => [milestonePaid(state, p, m), milestoneStatus(state, p, m) === "Paid"]));
+  assert.ok(paid(s).flat().some(([amount]) => Number(amount) > 0));
+  // The second time adds to the first.
+  let after = newStart(s);
+  for (const round of [180, 270]) {
+    assert.equal(after.accounts.find(({ id }) => id === account.id)?.pointsBefore, round);
+    assert.deepEqual(after.projects.map((p) => projectTotals(after, p).owed), owed);
+    assert.deepEqual(paid(after), paid(s));
+    assert.deepEqual(after.tags.map(({ name }) => name.toLowerCase()).filter((name) => ["trip", "work"].includes(name)).sort(), ["trip", "work"]);
+    after = save(after, "transaction", { name: "Hotel", type: "expense", amount: 60, category: "Travel", accountId: account.id, date: "2026-10-15" });
+    after = newStart(after);
+  }
+  // What was paid before still counts when a milestone is edited, and it cannot be paid again.
+  const project = must(after.projects.find((p) => p.milestones.some((m) => m.paidBefore === m.amount)), "project"),
+    milestone = must(project.milestones.find((m) => m.paidBefore === m.amount), "milestone"),
+    form = { ...milestone, projectId: project.id };
+  assert.throws(() => save(after, "projectMilestone", { ...form, amount: milestone.amount / 2 }, milestone.id), /less than payments/);
+  const renamed = check(save(after, "projectMilestone", { ...form, name: "Renamed" }, milestone.id));
+  assert.deepEqual(paid(renamed).flat().length, paid(after).flat().length);
+  assert.deepEqual(renamed.projects.map((p) => projectTotals(renamed, p).owed), owed);
+  assert.throws(
+    () => save(after, "projectPayment", { projectId: project.id, milestoneId: milestone.id, accountId: account.id, amount: 1, date: "2026-10-15" }),
+    /exceeds the remaining/,
+  );
+});
+test("a cycle whose spending went with a new start does not look like savings", () => {
+  const entry = { limit: 900, weeks: [225, 225, 225, 225], include: [], exclude: [], categoryMode: "all" },
+    s = check(normalizeWorkspace({
+      ...base(),
+      cycleBudgets: ["2025-11", "2025-12"].map((key) => ({
+        ...entry, id: key, name: key, key, currency: "BHD", day: 1, ...cycleRange({ settings: { cycleStartDay: 1 } }, key), children: [],
+      })),
+    })),
+    spent = save(s, "transaction", { name: "Rent", type: "expense", amount: 880, category: "Home", accountId: "bank", date: "2025-11-15" });
+  assert.deepEqual(accumulatedSavings(spent).map(({ key, amount }) => [key, amount]), [["2025-11", 20], ["2025-12", 900]]);
+  const after = newStart(spent);
+  assert.equal(after.cycleBudgets.length, 2);
+  assert.deepEqual([accumulatedSavings(after), finishedCycles(after)], [[], []]);
+  // Later cycles count again, and so does everything after the undo.
+  after.settings.freshStart = { id: "earlier", since: "2025-12-01" };
+  assert.deepEqual(accumulatedSavings(after).map(({ key }) => key), ["2025-12"]);
 });
 test("after a new start every plan asks for the same payment on the same day", () => {
   for (const s of [
@@ -146,23 +203,10 @@ test("clearing everything leaves only how the app looks", () => {
   const after = clearAll(s),
     { settings } = normalizeWorkspace(blankState());
   for (const key of collectionKeys) assert.deepEqual(after[key], [], key);
-  assert.ok(sameData(after.settings, { ...settings, language: "ar", theme: "dark", motion: false }));
-  assert.ok(sameData(clearAll(after), after));
+  assert.ok(sameData({ ...after.settings, freshStart: undefined }, { ...settings, language: "ar", theme: "dark", motion: false }));
+  assert.ok(sameData(startFresh(after, "clearAll"), after));
   // The app goes on from there.
   assert.equal(save(after, "account", { name: "Bank", type: "Current account", balance: 5 }).accounts.length, 1);
-});
-test("starting fresh is worked out again on what another device saved, and never counts as done before", () => {
-  const s = normalizeWorkspace(demoState());
-  for (const kind of ["newStart", "clearAll"] as const) {
-    const { change, next } = firstTime(s, entryStep(kind, {}), source);
-    assert.equal(alreadyDone(s, change), false);
-    let other = save(s, "account", { name: "New", type: "Cash", balance: 7 });
-    other = save(other, "transaction", { name: "Taxi", type: "expense", amount: 2, category: "Transport", accountId: "current", date: "2026-12-20" });
-    const again = check(applyAgain(other, change, source.uuid));
-    assert.deepEqual(again.transactions, []);
-    if (kind === "clearAll") assert.ok(sameData(again, next));
-    else assert.ok(sameData(again.accounts, other.accounts), "the balances of the other device");
-  }
 });
 test("thousands of records go and come back in a moment, with what was saved in between", () => {
   const s = normalizeWorkspace(demoState()),
@@ -179,21 +223,5 @@ test("thousands of records go and come back in a moment, with what was saved in 
     assert.equal(both.accounts.length, s.accounts.length + 1);
     // It takes a tenth of this. Comparing every record with every other took many times as long.
     assert.ok(performance.now() - started < 5000, `${kind}: ${performance.now() - started} ms`);
-  }
-});
-test("a notice calls it by its name in both languages", () => {
-  const s = normalizeWorkspace(demoState()),
-    t = (text: string) => text;
-  try {
-    for (const [language, start, clear] of [["en", "New start", "Clear all"], ["ar", "بداية جديدة", "مسح الكل"]] as const) {
-      setDisplayPreferences({ ...s.settings, language });
-      const name = (kind: string) => {
-        const { change } = firstTime(s, entryStep(kind, {}), source);
-        return changeName({ ...change, type: change.step.type }, t).replace(/[\u2066-\u2069]/g, "");
-      };
-      assert.deepEqual([name("newStart"), name("clearAll")], [start, clear]);
-    }
-  } finally {
-    setDisplayPreferences(s.settings);
   }
 });

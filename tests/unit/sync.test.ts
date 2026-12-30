@@ -8,9 +8,10 @@ import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import { entryStep, idsIn, planStep, sameData, undoStep, wholeStep } from "../../src/application/sync-changes.ts";
 import { keepChanges } from "../../src/application/sync-keep.ts";
-import { Refused, createSync } from "../../src/application/sync.ts";
+import { NotReached, Refused, createSync } from "../../src/application/sync.ts";
 import { reportNotice, unsavedText } from "../../src/application/sync-notices.ts";
 import type { Clock, Keep, Report, Server, Snapshot } from "../../src/application/sync.ts";
+import { commitmentStats } from "../../src/domain/commitments.ts";
 import { importCSV } from "../../src/domain/imports.ts";
 
 const start = (): Workspace => normalizeWorkspace(demoState());
@@ -688,52 +689,259 @@ test("someone who was signed out finds the changes when they sign in again", asy
   assert.equal(balance(cloud.saved()), 1238);
   assert.equal(phone.sync.snapshot().sync, "saved");
 });
-test("whether the workspace is up to date is known only from the server", async () => {
-  const cloud = fakeServer(),
-    phone = device(cloud.server);
-  await phone.open();
-  cloud.other("transaction", coffee("Tea", "1"));
-  assert.equal(await phone.sync.current(4000), true);
-  assert.equal(called(phone.shown(), "Tea").length, 1);
-  phone.save("transaction", coffee());
-  assert.equal(await phone.sync.current(4000), true);
-  assert.equal(called(cloud.saved(), "Coffee").length, 1);
-  cloud.offline = true;
-  assert.equal(await phone.sync.current(4000), false);
-  phone.save("transaction", coffee("Later", "1"));
-  assert.equal(await phone.sync.current(4000), false);
-  cloud.offline = false;
-  // A write that hangs is not waited for longer than that.
-  let release = () => {};
-  cloud.held = new Promise((done) => (release = done));
-  const hasty = phone.sync.current(4000);
-  await phone.time.pass(4000);
-  assert.equal(await hasty, false);
-  release();
-  cloud.held = null;
-  await idle();
-  assert.equal(await phone.sync.current(4000), true);
-  assert.equal(called(cloud.saved(), "Later").length, 1);
+const fresh = (phone: ReturnType<typeof device>, kind: "newStart" | "clearAll" = "newStart", seen = phone.shown()) =>
+  phone.sync.now(entryStep(kind, {}), 4000, seen);
+test("a fresh start is on the server before it is on screen, and its undo as well", async () => {
+  for (const kind of ["newStart", "clearAll"] as const) {
+    const cloud = fakeServer(),
+      { values, store } = memory(),
+      phone = device(cloud.server, { keep: keepChanges(store, "me") });
+    await phone.open();
+    const before = phone.shown();
+    let release = () => {};
+    cloud.held = new Promise((done) => (release = done));
+    const work = fresh(phone, kind);
+    await idle();
+    assert.equal(phone.shown(), before);
+    // Nothing waits, so nothing can go later by itself.
+    assert.deepEqual([phone.sync.snapshot().unsaved, values.size], [0, 0]);
+    cloud.held = null;
+    release();
+    const made = must(await work, "written");
+    assert.deepEqual([cloud.saved().transactions, phone.shown().transactions], [[], []]);
+    assert.equal(balance(cloud.saved()), kind === "newStart" ? opening : undefined);
+    assert.equal(phone.sync.snapshot().sync, "saved");
+    // Another device goes on from there, and that stays.
+    cloud.other("account", { name: "New bank", type: "Cash", balance: "7", currency: "BHD" });
+    await phone.sync.now(undoStep(made.change, made.before, made.after), 4000);
+    for (const state of [cloud.saved(), phone.shown()]) {
+      assert.equal(state.transactions.length, before.transactions.length);
+      assert.equal(state.accounts.length, before.accounts.length + 1);
+      assert.equal(balance(state), opening);
+      assert.equal(state.settings.freshStart, undefined);
+    }
+    assert.deepEqual(phone.reports, []);
+  }
 });
-test("a new start keeps what another device added to an account, and its undo what came later", async () => {
+test("a fresh start that does not reach the server never happens later", async () => {
+  for (const kind of ["newStart", "clearAll"] as const)
+    for (const trouble of ["read", "write"]) {
+      const cloud = fakeServer(),
+        { values, store } = memory(),
+        phone = device(cloud.server, { keep: keepChanges(store, "me") });
+      await phone.open();
+      if (trouble === "read") cloud.offline = true;
+      else cloud.trouble = ["offline"];
+      await assert.rejects(fresh(phone, kind), (error) => error instanceof NotReached && /no connection/.test(error.message));
+      cloud.offline = false;
+      assert.deepEqual([phone.sync.snapshot().unsaved, phone.sync.snapshot().sync, values.size], [0, "saved", 0]);
+      for (let i = 0; i < 5; i++) cloud.other("transaction", coffee(`Lunch ${i}`, "1"));
+      await phone.time.pass(60_000);
+      await phone.sync.wake();
+      const again = device(cloud.server, { keep: keepChanges(store, "me") });
+      await again.open();
+      for (const state of [cloud.saved(), phone.shown(), again.shown()])
+        assert.equal(state.transactions.length, start().transactions.length + 5);
+    }
+});
+test("a fresh start whose answer was lost is recognized, or said to be unknown", async () => {
   const cloud = fakeServer(),
     phone = device(cloud.server);
   await phone.open();
-  const { length } = phone.shown().transactions;
+  cloud.trouble = ["lost"];
+  assert.ok(await fresh(phone));
+  assert.deepEqual([cloud.writes, phone.shown().transactions], [1, []]);
+  const other = fakeServer(),
+    tablet = device(other.server);
+  await tablet.open();
+  other.trouble = ["lost"];
+  other.beforeWrite = () => (other.offline = true);
+  await assert.rejects(fresh(tablet), /not known whether/);
+  other.offline = false;
+  await tablet.sync.wake();
+  assert.deepEqual([other.writes, tablet.shown().transactions, tablet.reports], [1, [], []]);
+});
+test("a fresh start that takes too long is given up, and one behind another read is not", async () => {
+  const cloud = fakeServer(),
+    phone = device({ ...cloud.server, read: () => (slow ? new Promise(() => {}) : cloud.server.read()) });
+  let slow = false;
+  await phone.open();
+  slow = true;
+  const hasty = assert.rejects(fresh(phone), NotReached);
+  await idle();
+  await phone.time.pass(4000);
+  await hasty;
+  slow = false;
+  // Coming back to the app asks the server as well.
+  const work = fresh(phone);
+  await phone.sync.wake();
+  assert.ok(await work);
+  assert.deepEqual([cloud.saved().transactions, phone.shown().transactions], [[], []]);
+});
+test("a fresh start takes nothing that the person did not see", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const seen = phone.shown();
   cloud.other("transaction", coffee("Tea", "1"));
-  assert.ok(await phone.sync.current(4000));
-  const before = phone.shown(),
-    change = phone.save("newStart", {}),
-    after = phone.shown();
-  await idle();
-  assert.deepEqual(cloud.saved().transactions, []);
+  assert.equal(await fresh(phone, "newStart", seen), null);
+  assert.equal(cloud.writes, 0);
+  assert.equal(called(phone.shown(), "Tea").length, 1);
+  assert.ok(await fresh(phone));
   assert.equal(balance(cloud.saved()), opening - 1);
-  cloud.other("transaction", coffee("Lunch", "3"));
-  phone.sync.save(undoStep(change, before, after));
+  // The same goes for one that another device already made.
+  const tablet = device(cloud.server);
+  await tablet.open();
+  assert.ok(await fresh(phone, "clearAll"));
+  assert.equal(await fresh(tablet), null);
+  assert.deepEqual(tablet.shown().accounts, []);
+});
+test("a fresh start waits for what is not saved yet, and what is saved meanwhile goes on top", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  cloud.trouble = ["refused"];
+  phone.save("transaction", coffee("Early", "1"));
   await idle();
-  assert.equal(cloud.saved().transactions.length, length + 2);
+  cloud.trouble = ["refused"];
+  await assert.rejects(fresh(phone), /not saved yet/);
+  assert.equal(phone.sync.snapshot().unsaved, 1);
+  let release = () => {};
+  const work = fresh(phone);
+  await idle();
+  assert.ok(await work);
+  assert.equal(balance(cloud.saved()), opening - 1);
+  assert.deepEqual(cloud.saved().transactions, []);
+  cloud.held = new Promise((done) => (release = done));
+  const clear = fresh(phone, "clearAll");
+  await idle();
+  phone.save("account", { name: "Wallet", type: "Cash", balance: "3", currency: "BHD" });
+  phone.save("transaction", coffee("Late", "1"));
+  cloud.held = null;
+  release();
+  assert.ok(await clear);
+  await idle();
+  assert.deepEqual(cloud.saved().accounts.map(({ name }) => name), ["Wallet"]);
+  assert.deepEqual(phone.shown().accounts.map(({ name }) => name), ["Wallet"]);
+  // The expense was for an account that is gone, which is said.
+  assert.ok(phone.reports.some((report) => report.type === "dropped" && report.changes[0]?.change.name === "Late · 1"));
+});
+test("a fresh start is not made again over a backup or an older copy", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  const made = must(await fresh(phone, "clearAll"), "written");
+  // Version 1.8.0 writes a restored backup without the list of changes.
+  cloud.row = jsonb(start());
+  await phone.time.pass(5 * 60_000);
+  await phone.sync.refresh();
+  assert.equal(cloud.saved().accounts.length, start().accounts.length);
+  assert.equal(phone.shown().accounts.length, start().accounts.length);
+  // An undo that has nothing left to bring back changes nothing.
+  await phone.sync.now(undoStep(made.change, made.before, made.after), 4000).catch(() => {});
+  assert.equal(cloud.saved().transactions.length, start().transactions.length);
+  const old = structuredClone(cloud.row),
+    next = must(await fresh(phone), "written");
+  await phone.sync.now(undoStep(next.change, next.before, next.after), 4000);
+  cloud.other("transaction", coffee("Taxi", "4"), null, old);
+  await phone.sync.refresh();
+  await idle();
+  assert.equal(called(cloud.saved(), "Taxi").length, 1);
   assert.equal(balance(cloud.saved()), opening - 4);
-  assert.equal(called(cloud.saved(), "Tea").length + called(cloud.saved(), "Lunch").length, 2);
+});
+/** Two devices, one of which does something without a connection while the other starts fresh. */
+async function apart(offline: (laptop: ReturnType<typeof device>) => void, prepare: (phone: ReturnType<typeof device>) => void = () => {}) {
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  phone.save("transaction", coffee("Lunch", "10"));
+  prepare(phone);
+  await idle();
+  const laptop = device(cloud.server);
+  await laptop.open();
+  cloud.offline = true;
+  offline(laptop);
+  await idle();
+  cloud.offline = false;
+  assert.ok(await fresh(phone));
+  await laptop.sync.wake();
+  await idle();
+  assert.equal(laptop.sync.snapshot().sync, "saved");
+  assert.ok(sameData(laptop.shown(), { ...cloud.saved(), savedChanges: undefined }));
+  return { cloud, laptop, dropped: laptop.reports.flatMap((report) => (report.type === "dropped" ? report.changes : [])) };
+}
+test("what another device still had waiting for a removed transaction is said, and counts once", async () => {
+  const lunch = (device_: ReturnType<typeof device>) => must(called(device_.shown(), "Lunch")[0], "Lunch");
+  const edited = await apart((laptop) => void laptop.save("editTransaction", { ...lunch(laptop), amount: "12" }, lunch(laptop).id));
+  assert.equal(balance(edited.cloud.saved()), opening - 10);
+  assert.deepEqual(edited.dropped.map(({ change, problem }) => [change.name, problem]), [["Lunch · 12", "A fresh start removed this transaction."]]);
+  const deleted = await apart((laptop) => void laptop.save("deleteTransaction", {}, lunch(laptop).id));
+  assert.equal(balance(deleted.cloud.saved()), opening - 10);
+  assert.equal(deleted.dropped.length, 1);
+  const undone = await apart((laptop) => {
+    const before = laptop.shown(),
+      change = laptop.save("deleteTransaction", {}, lunch(laptop).id);
+    laptop.sync.save(undoStep(change, before, laptop.shown()));
+  });
+  assert.equal(balance(undone.cloud.saved()), opening - 10);
+  assert.deepEqual(undone.cloud.saved().transactions, []);
+  // Something new is no part of the history that went.
+  const added = await apart((laptop) => {
+    laptop.save("transaction", coffee("Taxi", "4"));
+    laptop.save("editTransaction", coffee("Taxi home", "5"), must(called(laptop.shown(), "Taxi")[0], "Taxi").id);
+  });
+  assert.equal(balance(added.cloud.saved()), opening - 15);
+  assert.deepEqual([added.cloud.saved().transactions.map(({ name }) => name), added.dropped], [["Taxi home"], []]);
+});
+test("a form that was open for a removed transaction does not record it again", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server),
+    laptop = device(cloud.server);
+  await phone.open();
+  phone.save("transaction", coffee("Lunch", "10"));
+  await idle();
+  await laptop.open();
+  const lunch = must(called(laptop.shown(), "Lunch")[0], "Lunch");
+  assert.ok(await fresh(phone));
+  await laptop.sync.refresh();
+  assert.throws(() => laptop.save("editTransaction", { ...lunch, note: "With Sam" }, lunch.id), /fresh start removed/);
+  assert.equal(balance(laptop.shown()), opening - 10);
+});
+test("a payment of a subscription that was waiting on another device stays the payment it was", async () => {
+  const plan = (state: Workspace) => must(state.subscriptions.find(({ name }) => name === "Films"), "Films"),
+    add = (phone: ReturnType<typeof device>) =>
+      void phone.save("subscription", { name: "Films", amount: "3", accountId: "current", category: "Entertainment", frequency: "monthly", interval: "1", firstDue: "2026-11-15" }),
+    pay = (one: ReturnType<typeof device>, index: number) =>
+      void one.save("subscriptionPayment", { index, method: "transaction", date: "2026-12-20", accountId: "current", amount: "3" }, plan(one.shown()).id),
+    due = (state: Workspace) => commitmentStats(state, plan(state), "subscription").due;
+  // December goes on top of a November that was paid before.
+  const later = await apart((laptop) => pay(laptop, 1), (phone) => (add(phone), pay(phone, 0)));
+  assert.deepEqual([balance(later.cloud.saved()), due(later.cloud.saved()), later.dropped], [opening - 16, "2027-01-15", []]);
+  // Both recorded November, so it counts once.
+  const cloud = fakeServer(),
+    phone = device(cloud.server);
+  await phone.open();
+  add(phone);
+  await idle();
+  const laptop = device(cloud.server);
+  await laptop.open();
+  cloud.offline = true;
+  pay(laptop, 0);
+  await idle();
+  cloud.offline = false;
+  pay(phone, 0);
+  await idle();
+  const made = must(await fresh(phone), "written");
+  await laptop.sync.wake();
+  await idle();
+  assert.deepEqual([balance(cloud.saved()), due(cloud.saved())], [opening - 3, "2026-12-15"]);
+  assert.equal(laptop.reports.filter(({ type }) => type === "dropped").length, 1);
+  // December is paid, and then the new start is taken back.
+  await phone.sync.refresh();
+  pay(phone, 1);
+  await phone.sync.now(undoStep(made.change, made.before, made.after), 4000);
+  assert.deepEqual([plan(cloud.saved()).payments.map(({ index }) => index).sort(), due(cloud.saved())], [[0, 1], "2027-01-15"]);
+  assert.equal(balance(cloud.saved()), opening - 6);
 });
 test("coming back brings in what is new, and draws nothing when nothing is", async () => {
   const cloud = fakeServer(),
