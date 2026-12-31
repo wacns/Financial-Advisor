@@ -4,7 +4,7 @@ import { normalizeWorkspace } from "../../src/domain/model.ts";
 import type { Workspace } from "../../src/domain/types.ts";
 import { demoState } from "../../src/finance.ts";
 import { must } from "../../src/guards.ts";
-import { entryStep } from "../../src/application/sync-changes.ts";
+import { entryStep, undoStep } from "../../src/application/sync-changes.ts";
 import { noticeAfter, noticeWhenSaved, reportNotice } from "../../src/application/sync-notices.ts";
 import type { Notice } from "../../src/application/sync-notices.ts";
 import { Refused } from "../../src/application/sync.ts";
@@ -20,7 +20,7 @@ const idle = async () => {
 function app(encrypted = true) {
   const rows = new Map<string, unknown>(),
     kept = new Map<string, string>(),
-    trouble = { offline: false, refused: false },
+    trouble = { offline: false, refused: false, storage: false },
     told: Report[] = [];
   let shown: Opened | null = null,
     number = 0;
@@ -44,8 +44,14 @@ function app(encrypted = true) {
       store: encrypted
         ? {
             get: async (key) => kept.get(key),
-            set: async (key, value) => void kept.set(key, value),
-            remove: async (key) => void kept.delete(key),
+            async set(key, value) {
+              if (trouble.storage) throw Error("Keystore operation failed");
+              kept.set(key, value);
+            },
+            async remove(key) {
+              if (trouble.storage) throw Error("Keystore operation failed");
+              kept.delete(key);
+            },
           }
         : null,
       clock: { now: () => Date.now(), later: () => () => {} },
@@ -89,6 +95,65 @@ const coffee = (name = "Coffee") =>
   });
 const names = (row: unknown) => normalizeWorkspace(row).transactions.map((t) => t.name);
 
+test("a delete that was taken back is not sent after the session ended on a storage that failed", async () => {
+  // The session can end before it is known that the storage failed.
+  for (const [next, known] of [["sam", true], ["sam", false], ["laila", true]] as const) {
+    const phone = app(),
+      { signIn, workspaces } = phone.launch(),
+      { opened } = await signIn("sam");
+    opened.sync.save(coffee());
+    await idle();
+    phone.trouble.offline = true;
+    const seen = () => must(opened.sync.snapshot().workspace, "workspace"),
+      before = seen(),
+      coffeeId = must(before.transactions.find(({ name }) => name === "Coffee"), "coffee").id,
+      deleted = opened.sync.save(entryStep("deleteTransaction", {}, coffeeId));
+    await idle();
+    phone.trouble.storage = true;
+    opened.sync.save(undoStep(deleted, before, seen()));
+    if (known) await idle();
+    assert.equal(workspaces.rest(), 0);
+    await idle();
+    phone.trouble.storage = phone.trouble.offline = false;
+    await signIn(next);
+    await idle();
+    assert.ok(names(phone.rows.get("sam")).includes("Coffee"), next);
+    assert.equal(phone.kept.size, 0, next);
+    assert.deepEqual(phone.told.filter(({ type }) => type === "lost" || type === "dropped"), []);
+  }
+});
+test("a delete that was taken back is over once something else is saved, however the session ends", async () => {
+  for (const ends of ["by itself", "signed out"]) {
+    const phone = app(),
+      before = phone.launch(),
+      { opened } = await before.signIn("sam");
+    opened.sync.save(coffee());
+    await idle();
+    phone.trouble.offline = true;
+    opened.sync.save(coffee("Tea"));
+    const seen = () => must(opened.sync.snapshot().workspace, "workspace"),
+      was = seen(),
+      coffeeId = must(was.transactions.find(({ name }) => name === "Coffee"), "coffee").id,
+      deleted = opened.sync.save(entryStep("deleteTransaction", {}, coffeeId));
+    await idle();
+    phone.trouble.storage = true;
+    opened.sync.save(undoStep(deleted, was, seen()));
+    await idle();
+    phone.trouble.offline = false;
+    await opened.sync.wake();
+    await idle();
+    assert.equal(before.workspaces.unsaved(), 0, ends);
+    // The storage fails once more when the session ends, and works from then on.
+    if (ends === "by itself") before.workspaces.rest();
+    else await before.workspaces.leave();
+    await idle();
+    phone.trouble.storage = false;
+    await phone.launch().signIn("sam");
+    await idle();
+    const saved = names(phone.rows.get("sam"));
+    assert.ok(saved.includes("Coffee") && saved.includes("Tea"), ends);
+  }
+});
 test("someone else who signs in gets their own workspace, and none of the changes before", async () => {
   for (const encrypted of [true, false]) {
     const phone = app(encrypted),

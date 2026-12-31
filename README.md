@@ -20,6 +20,8 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **New in 1.10.0:** Start fresh in Settings: remove the history and keep the accounts, budgets and bills, or clear everything. See the [1.10.0 notes](docs/releases/1.10.0.md).
 
+**New in 1.10.1:** Deleting something without a connection and then undoing it no longer replaces a newer change from another device. See the [1.10.1 notes](docs/releases/1.10.1.md).
+
 ## Quick start
 
 The repository root is the application root. Use Node.js 26 (`nvm use` reads `.nvmrc`).

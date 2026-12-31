@@ -38,6 +38,8 @@ function readChange(text: string | null | undefined, id: string): Change | null 
 /** The changes one person made on this device. Another person's are deleted when these are loaded. */
 export function keepChanges(store: Preferences, owner: string): Keep {
   let list: List = { owner, changes: [] },
+    // What the device could not delete yet, and the list no longer names.
+    left: List["changes"] = [],
     queue: Promise<unknown> = Promise.resolve();
   // The storage can't take two writes of the same key at once.
   const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
@@ -75,6 +77,8 @@ export function keepChanges(store: Preferences, owner: string): Keep {
       inTurn(async () => {
         const text = change.step.type === "replace" ? "" : JSON.stringify(change),
           whole = !!text && text.length <= largest;
+        // It is wanted again.
+        left = left.filter(({ id }) => id !== change.id);
         list.changes = [
           ...list.changes.filter(({ id }) => id !== change.id),
           { id: change.id, name: change.name, type: change.step.type, whole },
@@ -93,19 +97,21 @@ export function keepChanges(store: Preferences, owner: string): Keep {
       }),
     remove: (ids) =>
       inTurn(async () => {
-        const removed = list.changes.filter(({ id }) => ids.includes(id));
-        if (!removed.length) return;
+        left = [...left, ...list.changes.filter(({ id }) => ids.includes(id))];
+        if (!left.length) return;
         list.changes = list.changes.filter(({ id }) => !ids.includes(id));
         // The list goes last, so nothing stays on the device that it does not name.
-        await removeAll(removed);
+        await removeAll(left);
         await saveList();
+        left = [];
       }),
     clear: () =>
       inTurn(async () => {
-        const removed = (await readList(store))?.changes ?? list.changes;
+        const removed = [...left, ...((await readList(store))?.changes ?? list.changes)];
         list.changes = [];
         await removeAll(removed);
         await store.remove(listKey);
+        left = [];
       }),
   };
 }

@@ -44,6 +44,7 @@ export interface Keep {
   add(change: Change): Promise<boolean>;
   /** The server has these. They stay until they are removed, to be shown but not sent. */
   settle(ids: string[]): Promise<void>;
+  /** Also deletes what an earlier removal could not. */
   remove(ids: string[]): Promise<void>;
   clear(): Promise<void>;
 }
@@ -161,6 +162,10 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
+    // The changes that were sent, or can have been before a restart. They can still arrive.
+    tried = new Set<string>(),
+    // Whether the server is still to be asked for its row, although nothing waits to be written.
+    looking = false,
     // Counts saves and writes, to tell an answer that is out of date.
     turn = 0,
     failures = 0,
@@ -184,6 +189,12 @@ export function createSync({
     // Transactions that a fresh start took from the screen.
     taken = new Set<string>();
   const unkept = new Set<string>();
+  // Whether something is still on the device that it has to delete.
+  let undeleted = false,
+    // The deletes that were let go of, as long as the device can still have them.
+    undoneDeletes: string[] = [],
+    removals = 0,
+    cancelDeleting = () => {};
   let keptUntilNow: Promise<unknown> = Promise.resolve();
   const sync = (): SyncState =>
       unreached ? "waiting" : !pending.length ? "saved" : running ? "saving" : "waiting",
@@ -212,8 +223,31 @@ export function createSync({
   const forget = (changes: Change[]) => {
     if (!changes.length) return;
     for (const { id } of changes) unkept.delete(id);
-    keeping?.remove(changes.map((change) => change.id)).catch(() => {});
+    deleteKept(changes.map((change) => change.id));
   };
+  /**
+   * What stays on the device is sent at the next start. So when the device cannot delete it, this goes
+   * on until it can, while this person is signed in: the next one uses the same storage.
+   */
+  function deleteKept(ids: string[], pause = 0) {
+    if (!keeping) return;
+    const removal = ++removals;
+    undeleted = true;
+    keeping.remove(ids).then(
+      () => {
+        // A later one can still fail.
+        if (removal !== removals) return;
+        undeleted = false;
+        undoneDeletes = [];
+      },
+      () => {
+        undeleted = true;
+        if (closed || resting) return;
+        cancelDeleting();
+        cancelDeleting = clock.later(pause, () => deleteKept([], Math.min(longestPause, pause * 2 || 1000)));
+      },
+    );
+  }
   /**
    * The server has these. They stay on the device until the copy has them too: without them, a start
    * without a connection would not show them, and the person would enter them again.
@@ -269,7 +303,8 @@ export function createSync({
   /** Says that changes wait, once it is known whether they would survive a restart. */
   async function reportWaiting() {
     await keptUntilNow;
-    if (!closed && !resting && pending.length)
+    // Keeping them can take longer than saving them.
+    if (!closed && !resting && behind && pending.length)
       report({ type: "waiting", kept: !!keeping && !unkept.size });
   }
 
@@ -279,6 +314,33 @@ export function createSync({
     say = false;
     void reportWaiting();
   }
+  /** Nothing waits any more, which is said when it was said that something did. */
+  function allSaved() {
+    if (behind && !closed) report({ type: "saved" });
+    behind = false;
+    say = true;
+  }
+  /**
+   * Lets go of a delete that was taken back before it was ever sent. Sending both would put an old
+   * copy over what another device saved since. And on a phone the undo can be too large to keep, so
+   * the delete would go alone after a restart.
+   */
+  function letGo(deleted: Change) {
+    pending = pending.filter((change) => change !== deleted);
+    if (keeping) undoneDeletes.push(deleted.id);
+    forget([deleted]);
+    // The delete made an answer that was on its way out of date, so that one is asked for again.
+    looking = true;
+    // The server can have answered since the delete, with a newer record than the undo holds.
+    if (base) rebuild(base);
+    if (!pending.length && !lost.length) allSaved();
+  }
+  /**
+   * What a saved workspace names once it has these changes too. An undone delete is named as well: if
+   * the app closes before the device could delete it, the next start knows that it is over.
+   */
+  const namesWith = (ids: string[]) =>
+    [...done, ...undoneDeletes.filter((id) => !done.includes(id)), ...ids].slice(-remembered);
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
     let next = from;
@@ -354,17 +416,19 @@ export function createSync({
   /** The server answered, so what is on screen is no longer only the copy. */
   function confirm() {
     confirmed = true;
-    unreached = false;
+    looking = unreached = false;
     cancelPatience();
+    if (undeleted && !resting) deleteKept([]);
   }
   /** The session is over, so of what is on the device only the unsaved changes stay. */
   function pauseAll() {
     resting = true;
     cancelPause();
     cancelPatience();
+    cancelDeleting();
     copied = null;
     const ids = [...settled.splice(0), ...accepted.splice(0).map(({ id }) => id)];
-    if (ids.length) keeping?.remove(ids).catch(() => {});
+    if (ids.length || undeleted) deleteKept(ids);
     void copy?.clear().catch(() => {});
   }
   /** Closes the workspace. What is pending waits for the person, also on the device. */
@@ -427,10 +491,11 @@ export function createSync({
     if (!pending.length || !shown) return;
     const batch = [...pending],
       next = shown,
-      names = [...done, ...batch.map((change) => change.id)].slice(-remembered);
+      names = namesWith(batch.map((change) => change.id));
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
+      for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
@@ -447,11 +512,12 @@ export function createSync({
   }
   /** Writes until nothing is pending. False when it stopped before that. */
   async function writeAll(): Promise<boolean> {
-    while ((pending.length || !confirmed) && !closed) {
+    while ((pending.length || !confirmed || looking) && !closed) {
       hurry = false;
       try {
         await writeOnce();
         failures = 0;
+        if (confirmed && !pending.length) allSaved();
       } catch (error) {
         if (closed || resting) return false;
         if (!confirmed) {
@@ -462,6 +528,8 @@ export function createSync({
           unreached = true;
         }
         if (error instanceof Refused) {
+          // Nothing waits for this one, so it is as silent as any other look at the server.
+          if (confirmed && !pending.length) return false;
           report({ type: pending.length ? "refused" : "unread", problem: error.message });
           behind = true;
           return false;
@@ -476,13 +544,11 @@ export function createSync({
         return false;
       }
     }
-    if (behind && !closed) report({ type: "saved" });
-    behind = false;
-    say = true;
     return true;
   }
   function run(): Promise<void> {
-    if (closed || resting || !shown || (!pending.length && confirmed)) return running ?? Promise.resolve();
+    if (closed || resting || !shown || (!pending.length && confirmed && !looking))
+      return running ?? Promise.resolve();
     if (running) return running;
     cancelPause();
     turn++;
@@ -499,7 +565,7 @@ export function createSync({
   /** Brings in what another device saved. Pending changes read the row themselves. */
   async function refresh() {
     if (closed || resting || !shown) return;
-    if (pending.length || !confirmed) return run();
+    if (pending.length || !confirmed || looking) return run();
     const before = ++turn;
     try {
       const row = await server.read();
@@ -565,7 +631,7 @@ export function createSync({
     if (seen && !sameData(before, seen)) return null;
     const { change, next } = firstTime(before, step, source);
     check(next);
-    const names = [...done, change.id].slice(-remembered),
+    const names = namesWith([change.id]),
       sent = { ...next, savedChanges: names };
     let arrived = false;
     try {
@@ -605,6 +671,7 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
+      for (const { id } of kept.changes) tried.add(id);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
@@ -647,7 +714,7 @@ export function createSync({
       resting = false;
       await takeKept();
       if (closed) return;
-      if (shown && pending.length) return void run();
+      if (shown && (pending.length || looking)) return void run();
       const before = ++turn;
       try {
         const row = await server.read();
@@ -672,12 +739,16 @@ export function createSync({
       check(next);
       // Nothing from before a restore is left in it.
       if (step.type === "replace") forget(pending.splice(0));
-      pending.push(change);
+      const last = pending.at(-1);
       shown = next;
       turn++;
       say = true;
-      remember(change);
-      if (unreached) sayNow();
+      if (last && step.type === "undo" && step.of === last.id && !tried.has(last.id)) letGo(last);
+      else {
+        pending.push(change);
+        remember(change);
+      }
+      if (unreached && pending.length) sayNow();
       if (running) announce();
       else void run();
       return change;
@@ -728,11 +799,14 @@ export function createSync({
     },
     /** Stops trying, and keeps what is pending for when the same person signs in again. */
     rest: pauseAll,
+    /** Whether something is on the device that would be sent at the next start, and must not be. */
+    undeleted: () => undeleted,
     /** Ends it. What is pending is given up, also on the device. */
     async close() {
       closed = true;
       cancelPause();
       cancelPatience();
+      cancelDeleting();
       pending = [];
       written = [];
       base = shown = copied = unknown = null;
