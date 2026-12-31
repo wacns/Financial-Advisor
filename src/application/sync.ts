@@ -94,7 +94,7 @@ const noConnection = "There is no connection, so nothing was changed. Try again 
   notKnown =
     "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.";
 const longestPause = 60_000,
-  /** How many of the last changes a saved workspace names. */
+  /** How many of the last changes a saved workspace names, apart from what is still looked for. */
   remembered = 200,
   /** How long a written change is still looked for, in case an older copy was saved over it. */
   watched = 10 * 60_000,
@@ -162,8 +162,9 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
-    // The changes that were sent, or can have been before a restart. They can still arrive.
-    tried = new Set<string>(),
+    // The changes that were sent, or can have been before a restart, in that order. They can still
+    // arrive. With whether they were made since then.
+    tried = new Map<string, boolean>(),
     // Whether the server is still to be asked for its row, although nothing waits to be written.
     looking = false,
     // Counts saves and writes, to tell an answer that is out of date.
@@ -336,16 +337,31 @@ export function createSync({
     if (!pending.length && !lost.length) allSaved();
   }
   /**
-   * What a saved workspace names once it has these changes too. An undone delete is named as well: if
-   * the app closes before the device could delete it, the next start knows that it is over. One that
-   * no longer fits goes in front, on top of the others, so that it takes the place of none of them.
+   * What a saved workspace names once it has these changes too: all of them, as one that is not named
+   * looks as if an older copy was saved over it, and is then made again. So the names from before are
+   * only cut when this device wrote nothing for a while. An undone delete is named as well: if the
+   * app closes before the device could delete it, the next start knows that it is over.
    */
   const namesWith = (ids: string[]) => {
-    const before = done.slice(-remembered),
-      unnamed = undoneDeletes.filter((id) => !before.includes(id)),
-      names = [...before, ...unnamed, ...ids].slice(-remembered);
-    return [...undoneDeletes.filter((id) => !names.includes(id)), ...names];
+    const before = written.length ? done : done.slice(-remembered);
+    return [...before, ...undoneDeletes.filter((id) => !before.includes(id)), ...ids];
   };
+  /**
+   * The changes of this device that the row has for sure. Each time it saves, all it made before is in
+   * there too. So the last one that is named tells of the earlier ones, of which another device can
+   * have cut the names. A fresh start is also known without its name.
+   */
+  function provenBy(names: Set<string>, { settings: { freshStart } }: Workspace, since = false): Set<string> {
+    const begun =
+        !!freshStart &&
+        unknown?.change.step.type === "entry" &&
+        unknown.after.settings.freshStart?.id === freshStart.id,
+      sent = [...tried];
+    const last = sent.findLastIndex(
+      ([id, made]) => (made || !since) && (names.has(id) || (begun && id === unknown?.change.id)),
+    );
+    return new Set(sent.slice(0, last + 1).map(([id]) => id));
+  }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
     let next = from;
@@ -463,8 +479,11 @@ export function createSync({
       names.has(change.id) || change.ids.some((id) => (ids ??= idsIn(workspace)).has(id));
     written = written.filter(({ until }) => until > clock.now());
     // A device with an older copy saved over these, so they go again.
-    const undone = written.filter(({ change }) => !isIn(change)).map(({ change }) => change),
-      arrived = pending.filter(isIn);
+    const proven = provenBy(names, workspace),
+      undone = written.filter(({ change }) => !proven.has(change.id) && !isIn(change)).map(({ change }) => change);
+    // One from before a restart can have gone without what waits here, so it proves nothing about that.
+    const here = provenBy(names, workspace, true),
+      arrived = pending.filter((change) => here.has(change.id) || isIn(change));
     written = written.filter(({ change }) => !undone.includes(change));
     undone.forEach(remember);
     settled = settled.filter((id) => !undone.some((change) => change.id === id));
@@ -500,7 +519,7 @@ export function createSync({
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
-      for (const { id } of batch) tried.add(id);
+      for (const { id } of batch) if (!tried.has(id)) tried.set(id, true);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
@@ -639,6 +658,7 @@ export function createSync({
     const names = namesWith([change.id]),
       sent = { ...next, savedChanges: names };
     let arrived = false;
+    tried.set(change.id, true);
     try {
       if (!(await server.write(sent, found.row))) return null;
       arrived = true;
@@ -676,7 +696,7 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
-      for (const { id } of kept.changes) tried.add(id);
+      for (const { id } of kept.changes) if (!tried.has(id)) tried.set(id, false);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
