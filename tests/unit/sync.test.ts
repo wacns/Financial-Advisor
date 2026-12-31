@@ -2077,23 +2077,38 @@ test("many changes come again when an older copy is saved over them", async () =
     }
 });
 test("a change comes again when an older copy was saved over it, also when a later one is named", async () => {
+  for (const more of [0, 205]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server),
+      other = device(cloud.server, { time: phone.time });
+    await phone.open();
+    await other.open();
+    const older = structuredClone(cloud.row);
+    phone.save(...goalIs("11"));
+    await idle();
+    other.save("transaction", coffee("Tea", "1"));
+    await idle();
+    await phone.sync.refresh();
+    // The other device makes its own again first, so that one is the first in the list.
+    cloud.row = older;
+    await other.sync.refresh();
+    await idle();
+    if (more) await saveMany(other, cloud, more);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [2500, 1], `${more}`);
+    await lookAgain(phone, other);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1], `${more}`);
+  }
+});
+test("a change comes again when an older version saved over it and names nothing that is known here", async () => {
   const cloud = fakeServer(),
-    phone = device(cloud.server),
-    other = device(cloud.server, { time: phone.time });
+    phone = device(cloud.server);
   await phone.open();
-  await other.open();
   const older = structuredClone(cloud.row);
   phone.save(...goalIs("11"));
+  phone.save("transaction", coffee("Tea", "1"));
   await idle();
-  other.save("transaction", coffee("Tea", "1"));
-  await idle();
-  await phone.sync.refresh();
-  // The other device makes its own again first, so that one is the first in the list.
-  cloud.row = older;
-  await other.sync.refresh();
-  await idle();
-  assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [2500, 1]);
-  await lookAgain(phone, other);
+  cloud.row = { ...Object(older), savedChanges: Array.from({ length: 200 }, (_, i) => `theirs ${i}`) };
+  await lookAgain(phone);
   assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1]);
 });
 test("an undone delete is one of the last names again with each save, however many came after it", async () => {
