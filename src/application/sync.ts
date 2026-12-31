@@ -23,11 +23,11 @@ export class SessionOver extends Refused {}
 /** The server did not answer, so what had to be done at once was not, as far as is known. */
 export class NotReached extends Error {}
 /**
- * A workspace as it is saved: with the ids of the changes that were last written into it. In front of
- * them is when that was, with the ids from before those. Versions up to 1.10.1 pass over anything
- * that is not an id and leave it out when they save, so for them nothing is different.
+ * A workspace as it is saved: with the ids of the changes that were last written into it. The first
+ * entry holds those from before the last 200. Versions 1.9.0 to 1.10.1 pass over what is not an id
+ * and leave it out when they save, so they see and write the list that they know.
  */
-export type SavedWorkspace = Workspace & { savedChanges: [{ at: number; older: string[] }, ...string[]] };
+export type SavedWorkspace = Workspace & { savedChanges: [string[], ...string[]] };
 export interface Server {
   /** Asks whether the person is still signed in. Throws SessionOver, or anything else to try again. */
   confirm?(): Promise<void>;
@@ -98,12 +98,12 @@ const noConnection = "There is no connection, so nothing was changed. Try again 
   notKnown =
     "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.";
 const longestPause = 60_000,
-  /** How many of the last changes a saved workspace always names. Version 1.10.1 names no others. */
-  remembered = 200,
+  /** How many of the last changes a saved workspace names. */
+  remembered = 1000,
+  /** How many of those versions up to 1.10.1 see. They name no others. */
+  listed = 200,
   /** How long a written change is still looked for, in case an older copy was saved over it. */
   watched = 10 * 60_000,
-  /** How long nobody may have saved before the older names go. Clocks can differ, so it is longer. */
-  quiet = 2 * watched,
   /** How long an answer may take before a workspace from the copy shows as waiting. */
   patience = 3000,
   /** How many saved changes the device keeps for a copy that cannot be written. */
@@ -111,23 +111,21 @@ const longestPause = 60_000,
 const named = ({ id, name, step }: Change): Named => ({ id, name, type: step.type });
 const problemOf = (error: unknown) =>
   errorMessage(error) || "The request could not be completed. Please try again.";
-/** What a saved workspace says about the changes in it. */
-const listOf = (names: string[], at: number): SavedWorkspace["savedChanges"] => [
-  { at, older: names.slice(0, -remembered) },
-  ...names.slice(-remembered),
+const listOf = (names: string[]): SavedWorkspace["savedChanges"] => [
+  names.slice(0, -listed),
+  ...names.slice(-listed),
 ];
-/** A saved row as the workspace it holds, the changes that are in it, and when it was saved. */
-function openRow(row: unknown): { workspace: Workspace; done: string[]; at: number } {
+/**
+ * A saved row as the workspace it holds and the changes that it names. When it names as many as the
+ * version that saved it can, there can have been more.
+ */
+function openRow(row: unknown): { workspace: Workspace; done: string[]; full: boolean } {
   try {
     const { savedChanges, ...workspace }: Workspace & { savedChanges?: unknown } =
       normalizeWorkspace(requireBahrainWorkspace(row));
     const list: unknown[] = Array.isArray(savedChanges) ? savedChanges : [],
-      { at, older }: { at?: unknown; older?: unknown } = Object(list[0]);
-    return {
-      workspace,
-      done: [...(Array.isArray(older) ? older : []), ...list].filter((id) => typeof id === "string"),
-      at: typeof at === "number" ? at : -Infinity,
-    };
+      done = list.flat().filter((id) => typeof id === "string");
+    return { workspace, done, full: done.length >= (Array.isArray(list[0]) ? remembered : listed) };
   } catch (error) {
     throw new Refused(problemOf(error));
   }
@@ -165,8 +163,6 @@ export function createSync({
   let base: Workspace | null = null,
     shown: Workspace | null = null,
     done: string[] = [],
-    // When the server's row was saved, by the clock of the device that did it.
-    doneAt = -Infinity,
     rowExists = false,
     blank: Workspace | null = null;
   let pending: Change[] = [],
@@ -351,16 +347,16 @@ export function createSync({
   }
   /**
    * What a saved workspace names once it has these changes too. A device takes one of its changes that
-   * is not named for one that an older copy was saved over, and makes it again. So all names stay
-   * while a device can look for them. The last ones are those that version 1.10.1 would write, as it
-   * sees no others. An undone delete is named as well: if the app closes before the device could
-   * delete it, the next start knows that it is over.
+   * is not named for one that an older copy was saved over, and makes it again. So there are many more
+   * than anyone makes before the others have looked. The last ones are those that version 1.10.1 would
+   * write, as it sees no others. An undone delete is named as well: if the app closes before the
+   * device could delete it, the next start knows that it is over.
    */
   const namesWith = (ids: string[]) => {
-    const last = done.slice(-remembered),
+    const last = done.slice(-listed),
       unnamed = undoneDeletes.filter((id) => !last.includes(id)),
-      older = Math.abs(clock.now() - doneAt) < quiet ? done.slice(0, -remembered) : [];
-    return [...older.filter((id) => !unnamed.includes(id)), ...last, ...unnamed, ...ids];
+      older = done.slice(0, -listed).filter((id) => !unnamed.includes(id));
+    return [...older, ...last, ...unnamed, ...ids].slice(-remembered);
   };
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
@@ -471,20 +467,20 @@ export function createSync({
   function receive(row: unknown) {
     if (row === null && rowExists)
       throw new Refused("Your saved workspace could not be found. Sign in again.");
-    const { workspace, done: inRow, at } = row === null ? { workspace: blank, done: [], at: -Infinity } : openRow(row);
+    const { workspace, done: inRow, full } = row === null ? { workspace: blank, done: [], full: false } : openRow(row);
     if (!workspace) throw Error("Sign in before saving.");
     const names = new Set(inRow),
-      last = new Set(inRow.slice(-remembered));
+      // A full list loses names at the front. So those that stood before the first one that is left
+      // were cut, by an older version or by many others, and nothing was saved over them.
+      cut = new Set(full ? done.slice(0, Math.max(0, done.indexOf(inRow[0] ?? ""))) : []);
     let ids: Set<string> | undefined;
-    const isThere = (change: Change) => change.ids.some((id) => (ids ??= idsIn(workspace)).has(id)),
-      isIn = (change: Change) => names.has(change.id) || isThere(change);
+    const isIn = (change: Change) =>
+      names.has(change.id) || change.ids.some((id) => (ids ??= idsIn(workspace)).has(id));
     written = written.filter(({ until }) => until > clock.now());
     // A device with an older copy saved over these, so they go again.
-    const undone = written.filter(({ change }) => !isIn(change)).map(({ change }) => change),
+    const undone = written.flatMap(({ change }) => (isIn(change) || cut.has(change.id) ? [] : change)),
       arrived = pending.filter(isIn);
-    // Version 1.10.1 leaves the older names out when it saves. One that is only named there is in the
-    // row now, and is not looked for any longer: made again later, it could replace something newer.
-    written = written.filter(({ change }) => last.has(change.id) || isThere(change));
+    written = written.filter(({ change }) => isIn(change));
     undone.forEach(remember);
     settled = settled.filter((id) => !undone.some((change) => change.id === id));
     pending = [...undone, ...pending.filter((change) => !arrived.includes(change))];
@@ -494,7 +490,6 @@ export function createSync({
     noteTaken(workspace);
     base = workspace;
     done = inRow;
-    doneAt = at;
     rowExists = row !== null;
     if (lost.length) {
       // One can be in the row all the same, when the app closed right after it was written.
@@ -519,13 +514,11 @@ export function createSync({
       names = namesWith(batch.map((change) => change.id));
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
-      const at = clock.now(),
-        sent = { ...next, savedChanges: listOf(names, at) };
+      const sent = { ...next, savedChanges: listOf(names) };
       for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
-      doneAt = at;
       rowExists = true;
       const until = clock.now() + watched;
       written = batch.some(({ step }) => step.type === "replace")
@@ -659,8 +652,7 @@ export function createSync({
     const { change, next } = firstTime(before, step, source);
     check(next);
     const names = namesWith([change.id]),
-      at = clock.now(),
-      sent = { ...next, savedChanges: listOf(names, at) };
+      sent = { ...next, savedChanges: listOf(names) };
     let arrived = false;
     try {
       if (!(await server.write(sent, found.row))) return null;
@@ -682,7 +674,6 @@ export function createSync({
     noteTaken(next);
     base = next;
     done = names;
-    doneAt = at;
     rowExists = true;
     // What was saved in the meantime goes on top.
     rebuild(next);

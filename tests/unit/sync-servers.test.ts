@@ -54,7 +54,7 @@ function cloud(stored: string | null, answer: (request: { method: string; url: U
   signIn(stored);
   return { server: cloudServer(client, sam), client, storage: kept, requests, signIn };
 }
-const next: SavedWorkspace = { ...normalizeWorkspace(demoState()), savedChanges: [{ at: 0, older: [] }, "a"] };
+const next: SavedWorkspace = { ...normalizeWorkspace(demoState()), savedChanges: [[], "a"] };
 const passing = (error: unknown) => error instanceof Error && !(error instanceof Refused);
 
 test("a person's row is read and written with their id", async () => {
