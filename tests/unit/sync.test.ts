@@ -1449,6 +1449,52 @@ test("what the phone could not delete is over once something else is saved, also
     assert.deepEqual(second.reports, [], about);
   }
 });
+test("what the phone could not delete stays named however many changes are saved", async () => {
+  for (const [before, after] of [
+    [199, 0],
+    [120, 100],
+    [50, 149],
+  ] as const) {
+    const cloud = fakeServer(),
+      { phone: storage, keep } = weakStorage(),
+      first = device(cloud.server, { keep: keep() }),
+      about = `${before} before the delete, ${after} after the first write`,
+      named = (): unknown[] => [Reflect.get(Object(cloud.row), "savedChanges")].flat();
+    await first.open();
+    const already = first.shown().transactions.length;
+    cloud.offline = true;
+    for (let count = 0; count < before; count++) first.save("transaction", coffee(`Before ${count}`));
+    const undo = removeGoal(first);
+    // The phone keeps them one after the other.
+    for (let count = 0; count < before; count++) await idle();
+    storage.fails = (_call, reads) => !reads;
+    undo();
+    first.save("transaction", coffee("Tea"));
+    await idle();
+    cloud.offline = false;
+    await first.sync.wake();
+    await idle();
+    for (let count = 0; count < after; count++) {
+      first.save("transaction", coffee(`After ${count}`));
+      await idle();
+    }
+    assert.equal(first.sync.snapshot().unsaved, 0, about);
+    const names = named();
+    storage.fails = () => false;
+    const second = device(cloud.server, { keep: keep() });
+    await second.open();
+    await second.time.pass(60_000);
+    assert.equal(goalOf(cloud.saved()), 2500, about);
+    assert.equal(second.shown().transactions.length, already + before + after + 1, about);
+    assert.deepEqual(second.reports, [], about);
+    // The last 200, and the delete when it is no longer one of those.
+    assert.ok(names.length >= 200 && names.length <= 201, about);
+    assert.equal(new Set(names).size, names.length, about);
+    second.save("transaction", coffee("Bread"));
+    await idle();
+    assert.ok(named().length <= 200, about);
+  }
+});
 test("an undone delete is named once, and only while the phone can still have it", async () => {
   const cloud = fakeServer(),
     { phone: storage, keep } = weakStorage(),
