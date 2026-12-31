@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cloudServer, demoServer } from "../../src/application/sync-servers.ts";
-import { Refused, SessionOver } from "../../src/application/sync.ts";
+import { Refused, SessionOver, type SavedWorkspace } from "../../src/application/sync.ts";
 import { normalizeWorkspace } from "../../src/domain/model.ts";
 import { demoState } from "../../src/finance.ts";
 import { DEMO_STORAGE_KEY } from "../../src/locale.ts";
@@ -54,7 +54,7 @@ function cloud(stored: string | null, answer: (request: { method: string; url: U
   signIn(stored);
   return { server: cloudServer(client, sam), client, storage: kept, requests, signIn };
 }
-const next = { ...normalizeWorkspace(demoState()), savedChanges: ["a"] };
+const next: SavedWorkspace = { ...normalizeWorkspace(demoState()), savedChanges: [[], "a"] };
 const passing = (error: unknown) => error instanceof Error && !(error instanceof Refused);
 
 test("a person's row is read and written with their id", async () => {

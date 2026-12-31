@@ -22,8 +22,13 @@ export class Refused extends Error {}
 export class SessionOver extends Refused {}
 /** The server did not answer, so what had to be done at once was not, as far as is known. */
 export class NotReached extends Error {}
-/** A workspace as it is saved: with the ids of the changes that were last written into it. */
-export type SavedWorkspace = Workspace & { savedChanges: string[] };
+/**
+ * A workspace as it is saved: with the ids of the changes that were last written into it. The first
+ * entry holds those from before the last 200. Versions 1.9.0 to 1.10.1 pass over what is not an id
+ * and leave it out when they save, so they see and write the list that they know. Version 1.8.0
+ * knows no list and saves it back as it was.
+ */
+export type SavedWorkspace = Workspace & { savedChanges: [string[], ...string[]] };
 export interface Server {
   /** Asks whether the person is still signed in. Throws SessionOver, or anything else to try again. */
   confirm?(): Promise<void>;
@@ -95,7 +100,9 @@ const noConnection = "There is no connection, so nothing was changed. Try again 
     "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.";
 const longestPause = 60_000,
   /** How many of the last changes a saved workspace names. */
-  remembered = 200,
+  remembered = 1000,
+  /** How many of those versions 1.9.0 to 1.10.1 see. They name no others. */
+  listed = 200,
   /** How long a written change is still looked for, in case an older copy was saved over it. */
   watched = 10 * 60_000,
   /** How long an answer may take before a workspace from the copy shows as waiting. */
@@ -105,17 +112,17 @@ const longestPause = 60_000,
 const named = ({ id, name, step }: Change): Named => ({ id, name, type: step.type });
 const problemOf = (error: unknown) =>
   errorMessage(error) || "The request could not be completed. Please try again.";
+const listOf = (names: string[]): SavedWorkspace["savedChanges"] => [
+  names.slice(0, -listed),
+  ...names.slice(-listed),
+];
 /** A saved row as the workspace it holds and the changes that are in it. */
 function openRow(row: unknown): { workspace: Workspace; done: string[] } {
   try {
     const { savedChanges, ...workspace }: Workspace & { savedChanges?: unknown } =
       normalizeWorkspace(requireBahrainWorkspace(row));
-    return {
-      workspace,
-      done: Array.isArray(savedChanges)
-        ? savedChanges.filter((id): id is string => typeof id === "string")
-        : [],
-    };
+    const list: unknown[] = Array.isArray(savedChanges) ? savedChanges.flat() : [];
+    return { workspace, done: list.filter((id) => typeof id === "string") };
   } catch (error) {
     throw new Refused(problemOf(error));
   }
@@ -336,15 +343,17 @@ export function createSync({
     if (!pending.length && !lost.length) allSaved();
   }
   /**
-   * What a saved workspace names once it has these changes too. An undone delete is named as well: if
-   * the app closes before the device could delete it, the next start knows that it is over. One that
-   * no longer fits goes in front, on top of the others, so that it takes the place of none of them.
+   * What a saved workspace names once it has these changes too. A device makes a change again that is
+   * not named, as an older copy can have been saved over it. One that only went out of the list looks
+   * the same, so the list is much longer than what is saved before every device has looked. The last
+   * ones are those that version 1.10.1 would write, as it sees no others. An undone delete is named
+   * as well: if the app closes before the device could delete it, the next start knows that it is over.
    */
   const namesWith = (ids: string[]) => {
-    const before = done.slice(-remembered),
-      unnamed = undoneDeletes.filter((id) => !before.includes(id)),
-      names = [...before, ...unnamed, ...ids].slice(-remembered);
-    return [...undoneDeletes.filter((id) => !names.includes(id)), ...names];
+    const last = done.slice(-listed),
+      unnamed = undoneDeletes.filter((id) => !last.includes(id)),
+      older = done.slice(0, -listed).filter((id) => !unnamed.includes(id));
+    return [...older, ...last, ...unnamed, ...ids].slice(-remembered);
   };
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
@@ -499,7 +508,7 @@ export function createSync({
       names = namesWith(batch.map((change) => change.id));
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
-      const sent = { ...next, savedChanges: names };
+      const sent = { ...next, savedChanges: listOf(names) };
       for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
@@ -637,7 +646,7 @@ export function createSync({
     const { change, next } = firstTime(before, step, source);
     check(next);
     const names = namesWith([change.id]),
-      sent = { ...next, savedChanges: names };
+      sent = { ...next, savedChanges: listOf(names) };
     let arrived = false;
     try {
       if (!(await server.write(sent, found.row))) return null;

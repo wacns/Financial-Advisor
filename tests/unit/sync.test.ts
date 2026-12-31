@@ -1459,7 +1459,7 @@ test("what the phone could not delete stays named however many changes are saved
       { phone: storage, keep } = weakStorage(),
       first = device(cloud.server, { keep: keep() }),
       about = `${before} before the delete, ${after} after the first write`,
-      named = (): unknown[] => [Reflect.get(Object(cloud.row), "savedChanges")].flat();
+      named = () => namesIn(cloud);
     await first.open();
     const already = first.shown().transactions.length;
     cloud.offline = true;
@@ -1487,19 +1487,16 @@ test("what the phone could not delete stays named however many changes are saved
     assert.equal(goalOf(cloud.saved()), 2500, about);
     assert.equal(second.shown().transactions.length, already + before + after + 1, about);
     assert.deepEqual(second.reports, [], about);
-    // The last 200, and the delete when it is no longer one of those.
-    assert.ok(names.length >= 200 && names.length <= 201, about);
+    // Every change, and the delete once.
+    assert.equal(names.length, before + after + 2, about);
     assert.equal(new Set(names).size, names.length, about);
-    second.save("transaction", coffee("Bread"));
-    await idle();
-    assert.ok(named().length <= 200, about);
   }
 });
 test("an undone delete is named once, and only while the phone can still have it", async () => {
   const cloud = fakeServer(),
     { phone: storage, keep } = weakStorage(),
     phone = device(cloud.server, { keep: keep() }),
-    named = (): unknown[] => [Reflect.get(Object(cloud.row), "savedChanges")].flat();
+    named = () => namesIn(cloud);
   await phone.open();
   cloud.offline = true;
   const undo = removeGoal(phone);
@@ -1870,4 +1867,317 @@ test("data is compared without the order of its keys", () => {
     assert.ok(!sameData(a, b));
   assert.deepEqual([...idsIn({ id: "a", rows: [{ id: "b", inner: { rows: [{ id: "c" }] } }] })], ["a", "b", "c"]);
   assert.equal(field(jsonb({ a: undefined }), "a"), undefined);
+});
+const goalIs = (saved: string): [string, EntryInput, string] => ["fund", { saved }, "emergency"];
+type Phone = ReturnType<typeof device>;
+type Cloud = ReturnType<typeof fakeServer>;
+/** The names in the saved row that version 1.10.1 sees too. */
+function lastNamesIn(cloud: Cloud): unknown[] {
+  return [field(Object(cloud.row), "savedChanges")].flat().filter((name) => typeof name === "string");
+}
+/** All names in the saved row. */
+const namesIn = (cloud: Cloud): unknown[] => [field(Object(cloud.row), "savedChanges")].flat(2);
+/** A device on version 1.10.1 saves an entry. */
+function olderSaves(cloud: Cloud, name: string) {
+  const names = [...lastNamesIn(cloud), `theirs ${name}`].slice(-200);
+  cloud.other("transaction", coffee(name, "1"));
+  cloud.row = { ...cloud.saved(), savedChanges: names };
+}
+/** Saves entries while there is no connection, and brings them to the server in one go. */
+async function saveMany(phone: Phone, cloud: Cloud, count: number) {
+  cloud.offline = true;
+  for (let i = 0; i < count; i++) phone.save("transaction", coffee(`Many ${i}`, "1"));
+  await idle();
+  cloud.offline = false;
+  await phone.sync.wake();
+  await idle();
+  assert.equal(phone.sync.snapshot().unsaved, 0);
+}
+/** Looks at the server a few times, as an open app does. */
+async function lookAgain(...phones: Phone[]) {
+  for (let i = 0; i < 3; i++)
+    for (const phone of phones) {
+      await phone.time.pass(20_000);
+      await phone.sync.refresh();
+      await idle();
+    }
+}
+const manyOf = (state: Workspace) => state.transactions.filter(({ name }) => name.startsWith("Many ")).length;
+test("nothing is made again because many changes were saved at once", async () => {
+  for (const count of [150, 199, 200, 205, 450])
+    for (const restart of [false, true]) {
+      const about = `${count}, ${restart ? "restarted" : "here"}`,
+        cloud = fakeServer(),
+        { store } = memory(),
+        keep = () => keepChanges(store, "me");
+      let phone = device(cloud.server, { keep: keep() });
+      await phone.open();
+      cloud.offline = true;
+      phone.save(...goalIs("11"));
+      if (restart) {
+        for (let i = 0; i < count; i++) phone.save("transaction", coffee(`Many ${i}`, "1"));
+        for (let i = 0; i < count / 4; i++) await idle();
+        cloud.offline = false;
+        phone = device(cloud.server, { keep: keep() });
+        await phone.open();
+        await idle();
+        assert.equal(phone.sync.snapshot().unsaved, 0, about);
+      } else await saveMany(phone, cloud, count);
+      const writes = cloud.writes;
+      phone.save("deleteTransaction", {}, must(called(phone.shown(), "Many 0")[0], "entry").id);
+      phone.save(...goalIs("22"));
+      await idle();
+      await lookAgain(phone);
+      assert.equal(manyOf(cloud.saved()), count - 1, about);
+      assert.equal(balance(cloud.saved()), opening - (count - 1), about);
+      assert.equal(goalOf(cloud.saved()), 22, about);
+      assert.ok(cloud.writes - writes <= 2, `${about}: ${cloud.writes - writes} writes`);
+      assert.ok(sameData(phone.shown(), { ...cloud.saved(), savedChanges: undefined }), about);
+    }
+});
+test("many changes saved at once do not come back after a fresh start of which the answer was lost", async () => {
+  for (const count of [198, 199, 200, 205]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server);
+    await phone.open();
+    await saveMany(phone, cloud, count);
+    cloud.trouble = ["lost"];
+    cloud.beforeWrite = () => (cloud.offline = true);
+    await assert.rejects(phone.sync.now(entryStep("newStart", {}), 15_000, phone.shown()), NotReached);
+    cloud.offline = false;
+    assert.equal(manyOf(cloud.saved()), 0, `${count}`);
+    await lookAgain(phone);
+    assert.equal(manyOf(cloud.saved()), 0, `${count}`);
+    assert.equal(balance(cloud.saved()), opening - count, `${count}`);
+  }
+});
+test("an old change does not replace a newer one when the answer to many was lost", async () => {
+  for (const [count, theirs] of [[150, 1], [199, 1], [205, 1], [205, 205]] as const)
+    for (const restart of [false, true]) {
+      const about = `${count}, then ${theirs}, ${restart ? "restarted" : "here"}`,
+        cloud = fakeServer(),
+        { store } = memory(),
+        keep = () => keepChanges(store, "me");
+      let phone = device(cloud.server, { keep: keep() });
+      await phone.open();
+      cloud.offline = true;
+      phone.save(...goalIs("11"));
+      for (let i = 0; i < count; i++) phone.save("transaction", coffee(`Many ${i}`, "1"));
+      phone.save(...goalIs("22"));
+      for (let i = 0; i < count / 4; i++) await idle();
+      cloud.offline = false;
+      cloud.trouble = ["lost"];
+      await phone.sync.wake();
+      await idle();
+      assert.equal(goalOf(cloud.saved()), 22, about);
+      // The phone does not look for a while, and another device saves before it does.
+      phone.sync.rest();
+      await phone.time.pass(25 * 60_000);
+      const other = device(cloud.server, { time: phone.time });
+      await other.open();
+      await saveMany(other, cloud, theirs);
+      if (restart) phone = device(cloud.server, { keep: keep(), time: phone.time });
+      await phone.open();
+      await lookAgain(phone);
+      assert.equal(phone.sync.snapshot().unsaved, 0, about);
+      assert.equal(goalOf(cloud.saved()), 22, about);
+      assert.equal(balance(cloud.saved()), opening - count - theirs, about);
+    }
+});
+test("many changes of one device do not make another one repeat its own", async () => {
+  for (const count of [150, 198, 199, 205, 300])
+    for (const looks of [true, false])
+      for (const last of ["nobody", "a third device", "the same one, opened again", "the same one, after a fresh start", "an older version"]) {
+        const about = `${count}, first device ${looks ? "looks" : "does not look"}, then ${last} saves`,
+          cloud = fakeServer(),
+          first = device(cloud.server),
+          { time } = first,
+          { store } = memory();
+        let second = device(cloud.server, { time, keep: keepChanges(store, "me") });
+        await first.open();
+        await second.open();
+        first.save(...goalIs("11"));
+        await idle();
+        await saveMany(second, cloud, count);
+        if (looks) await first.sync.refresh();
+        second.save(...goalIs("22"));
+        await idle();
+        if (looks) await first.sync.refresh();
+        if (last === "an older version") olderSaves(cloud, "Tea");
+        else if (last !== "nobody") {
+          if (last.endsWith("fresh start")) await second.sync.now(entryStep("newStart", {}), 15_000, second.shown());
+          else second = device(cloud.server, { time, keep: last.startsWith("a third") ? null : keepChanges(store, "me") });
+          await second.open();
+          second.save("transaction", coffee("Tea", "1"));
+          await idle();
+        }
+        await lookAgain(first, second);
+        // An older version still names only 200, and then the first device makes its own again.
+        if (last === "an older version" && count >= 198) continue;
+        assert.equal(goalOf(cloud.saved()), 22, about);
+        assert.equal(goalOf(first.shown()), 22, about);
+        assert.ok(called(cloud.saved(), "Tea").length === (last === "nobody" ? 0 : 1), about);
+      }
+});
+test("a change is still made again after a restart when an older copy with a later one is saved over it", async () => {
+  // The order in which the phone keeps its changes is not always the one in which they were sent.
+  const cloud = fakeServer(),
+    { store } = memory(),
+    keep = () => keepChanges(store, "me"),
+    first = device(cloud.server, { keep: keep() }),
+    { write } = cloud.server;
+  await first.open();
+  const empty = structuredClone(cloud.row);
+  let late = () => {};
+  cloud.server.write = async (next) => {
+    late = () => (cloud.row = jsonb(next));
+    throw Error("Failed to fetch");
+  };
+  first.save("transaction", coffee("Tea", "1"));
+  await idle();
+  cloud.server.write = write;
+  await first.time.pass(3000);
+  assert.equal(called(cloud.saved(), "Tea").length, 1);
+  cloud.other("transaction", coffee("Milk", "1"), null, empty);
+  cloud.trouble = ["offline"];
+  first.save("transaction", coffee("Bread", "1"));
+  await idle();
+  first.sync.rest();
+  const second = device(cloud.server, { keep: keep(), time: first.time });
+  await second.open();
+  assert.deepEqual(["Tea", "Bread"].map((name) => called(cloud.saved(), name).length), [1, 1]);
+  late();
+  await lookAgain(second);
+  assert.deepEqual(["Tea", "Bread"].map((name) => called(cloud.saved(), name).length), [1, 1]);
+});
+test("many changes come again when an older copy is saved over them", async () => {
+  for (const count of [150, 205])
+    for (const between of ["nothing", "a look", "another change"]) {
+      const about = `${count}, ${between} in between`,
+        cloud = fakeServer(),
+        phone = device(cloud.server);
+      await phone.open();
+      phone.save("transaction", coffee("Tea", "1"));
+      phone.save("transaction", coffee("Milk", "1"));
+      await idle();
+      const older = structuredClone(cloud.row);
+      // Changes without a record of their own are only known by their names.
+      phone.save(...goalIs("11"));
+      phone.save("deleteTransaction", {}, must(called(phone.shown(), "Milk")[0], "entry").id);
+      await saveMany(phone, cloud, count);
+      if (between === "a look") await lookAgain(phone);
+      if (between === "another change") phone.save("transaction", coffee("Eggs", "1"));
+      await idle();
+      cloud.other("transaction", coffee("Bread", "1"), null, older);
+      await lookAgain(phone);
+      assert.equal(manyOf(cloud.saved()), count, about);
+      assert.equal(goalOf(cloud.saved()), 11, about);
+      assert.deepEqual(["Tea", "Bread", "Milk"].map((name) => called(cloud.saved(), name).length), [1, 1, 0], about);
+    }
+});
+test("a change comes again when an older copy was saved over it, also when a later one is named", async () => {
+  for (const more of [0, 205]) {
+    const cloud = fakeServer(),
+      phone = device(cloud.server),
+      other = device(cloud.server, { time: phone.time });
+    await phone.open();
+    await other.open();
+    const older = structuredClone(cloud.row);
+    phone.save(...goalIs("11"));
+    await idle();
+    other.save("transaction", coffee("Tea", "1"));
+    await idle();
+    await phone.sync.refresh();
+    // The other device makes its own again first, so that one is the first in the list.
+    cloud.row = older;
+    await other.sync.refresh();
+    await idle();
+    if (more) await saveMany(other, cloud, more);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [2500, 1], `${more}`);
+    await lookAgain(phone, other);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1], `${more}`);
+  }
+});
+test("a change comes again when an older copy was saved over it, whatever that copy names", async () => {
+  const names = (from: number, count: number) => Array.from({ length: count }, (_, i) => `earlier ${from + i}`);
+  for (const [about, first, copy] of [
+    ["nothing that is known here", names(0, 199), Array.from({ length: 200 }, (_, i) => `theirs ${i}`)],
+    ["first one that was made again since", names(0, 200), names(0, 200)],
+    ["first one that was made again since, on this version", [names(0, 800), ...names(800, 200)], [names(0, 800), ...names(800, 200)]],
+  ] as const) {
+    const cloud = fakeServer({ ...start(), savedChanges: first }),
+      phone = device(cloud.server);
+    await phone.open();
+    const older = { ...cloud.saved(), savedChanges: copy };
+    phone.save(...goalIs("11"));
+    phone.save("transaction", coffee("Tea", "1"));
+    await idle();
+    // The first name went out of the list, so the device it came from made that change again.
+    const now = namesIn(cloud).filter((name) => name !== "earlier 0");
+    cloud.row = { ...cloud.saved(), savedChanges: [...now.slice(-199), "earlier 0"] };
+    await phone.sync.refresh();
+    cloud.row = older;
+    await lookAgain(phone);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1], about);
+  }
+});
+test("an undone delete is back among the last names with the next save, however many came after it", async () => {
+  for (const last of ["another device", "the phone, opened again", "an older version"]) {
+    const cloud = fakeServer(),
+      { phone: storage, keep } = weakStorage(),
+      first = device(cloud.server, { keep: keep() });
+    await first.open();
+    cloud.offline = true;
+    const undo = removeGoal(first);
+    await idle();
+    storage.fails = (_call, reads) => !reads;
+    undo();
+    await idle();
+    cloud.offline = false;
+    first.save("transaction", coffee("Tea", "1"));
+    await idle();
+    await saveMany(first, cloud, 250);
+    first.save("transaction", coffee("Milk", "1"));
+    await idle();
+    if (last === "an older version") olderSaves(cloud, "Bread");
+    else {
+      const other = device(cloud.server, { time: first.time, keep: last.startsWith("the phone") ? keep() : null });
+      await other.open();
+      other.save("transaction", coffee("Bread", "1"));
+      await idle();
+    }
+    storage.fails = () => false;
+    const again = device(cloud.server, { keep: keep(), time: first.time });
+    await again.open();
+    await lookAgain(again);
+    assert.equal(goalOf(cloud.saved()), 2500, last);
+    assert.equal(manyOf(cloud.saved()), 250, last);
+    assert.deepEqual(again.reports, [], last);
+  }
+});
+test("a saved workspace names the last thousand changes, and version 1.10.1 sees those that it would name", async () => {
+  const cloud = fakeServer(),
+    phone = device(cloud.server),
+    save = async (name: string) => {
+      phone.save("transaction", coffee(name));
+      await idle();
+    };
+  await phone.open();
+  await save("Tea");
+  assert.deepEqual([namesIn(cloud).length, lastNamesIn(cloud).length], [1, 1]);
+  const all = Array.from({ length: 999 }, (_, i) => `earlier ${i}`);
+  cloud.row = { ...cloud.saved(), savedChanges: [all.slice(0, -200), ...all.slice(-200)] };
+  await save("Milk");
+  assert.deepEqual(namesIn(cloud).slice(0, -1), all);
+  assert.deepEqual(lastNamesIn(cloud), namesIn(cloud).slice(-200));
+  await save("Bread");
+  assert.deepEqual(namesIn(cloud).slice(0, -2), all.slice(1));
+  assert.deepEqual(lastNamesIn(cloud), namesIn(cloud).slice(-200));
+  // What is no name is passed over, wherever it comes from.
+  const last = all.slice(-3);
+  for (const first of [[], [[]], [null], [5], [{ at: 1, older: ["a"] }], [[null, 5, {}]]]) {
+    cloud.row = { ...cloud.saved(), savedChanges: [...first, ...last] };
+    await save("Eggs");
+    assert.deepEqual([namesIn(cloud).length, namesIn(cloud).slice(0, 3)], [4, last]);
+  }
 });
