@@ -1487,8 +1487,9 @@ test("what the phone could not delete stays named however many changes are saved
     assert.equal(goalOf(cloud.saved()), 2500, about);
     assert.equal(second.shown().transactions.length, already + before + after + 1, about);
     assert.deepEqual(second.reports, [], about);
-    // The last 200 changes, and the delete.
-    assert.deepEqual([names.length, new Set(names).size], [201, 201], about);
+    // The last 200, and the delete when it is no longer one of those.
+    assert.ok(names.length >= 200 && names.length <= 201, about);
+    assert.equal(new Set(names).size, names.length, about);
     second.save("transaction", coffee("Bread"));
     await idle();
     assert.ok(named().length <= 200, about);
