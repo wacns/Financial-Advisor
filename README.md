@@ -18,6 +18,8 @@ An English/Arabic personal finance app for Bahrain, built with React, React Nati
 
 **New in 1.9.1:** on an iPhone, only one Done is left above the number keyboard. The second one saved the form. See the [1.9.1 notes](docs/releases/1.9.1.md).
 
+**New in 1.10.0:** Start fresh in Settings: remove the history and keep the accounts, budgets and bills, or clear everything. See the [1.10.0 notes](docs/releases/1.10.0.md).
+
 ## Quick start
 
 The repository root is the application root. Use Node.js 26 (`nvm use` reads `.nvmrc`).
