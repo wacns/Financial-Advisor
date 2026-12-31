@@ -337,10 +337,13 @@ export function createSync({
   }
   /**
    * What a saved workspace names once it has these changes too. An undone delete is named as well: if
-   * the app closes before the device could delete it, the next start knows that it is over.
+   * the app closes before the device could delete it, the next start knows that it is over. However
+   * many changes there are, it stays named for as long as the device can have it.
    */
-  const namesWith = (ids: string[]) =>
-    [...done, ...undoneDeletes.filter((id) => !done.includes(id)), ...ids].slice(-remembered);
+  const namesWith = (ids: string[]) => [
+    ...[...done.filter((id) => !undoneDeletes.includes(id)), ...ids].slice(-remembered),
+    ...undoneDeletes,
+  ];
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
     let next = from;
