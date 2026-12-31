@@ -36,6 +36,12 @@ Settings provide English/Arabic, RTL layout, light/dark/system themes, motion, r
 
 Full JSON backups include attachments, settings, templates and every collection. Restore validates and previews counts before explicitly replacing the current workspace. Accepts this app's version-2 format, earlier BHD workspace exports and reference `financial-advisor-backup` version 1 (including nested projects and cycle budgets). Reference integer-thousandth fields and decimal goal/basic-budget values are converted separately. CSV imports accept `date,type,amount` plus optional `category,name,note,time,labels`; our exported `Description` and `Amount (currency)` headers are also accepted. A CSV currency must match the selected account; import into a selected account, skip exact duplicates and validate all rows before saving. CSV imports support income and expenses. JSON backups are unencrypted exports; keep them private. Maximum import: 16 MB; CSV: 5,000 rows.
 
+**Start fresh** in Settings → Data has two choices. **New start** removes the transactions and payment history and keeps everything else: accounts keep their balances and reward points, bills and subscriptions their next dates, installments and project milestones what is paid of them, and categories and tags stay. Debts and installments that are paid off go as well. Budgets and project spending count from zero, and past cycles are no longer counted as savings. **Clear all** removes every record and setting of the personal workspace except the language, theme and animations. Both show what goes, offer a backup and ask once more.
+
+A fresh start is made on the server at once or not at all, and so is its Undo. Without a connection nothing happens, also not later. When another device saved something after the numbers were shown, nothing goes either: the new numbers are shown and the question is asked again. An edit or delete that still waits on another device for a transaction that is gone is reported there and changes no balance. Shared accounts are not changed.
+
+After a new start, a CSV import asks about new rows dated on that day or before, as the balance may have them already. A captured message from that day or before says so too.
+
 ## Native release features
 
 Android Quick Entry widgets show income/expense buttons and up to four template names after opt-in. Balances stay inside the app. Opening a widget verifies its owner and opens a draft; sign-out or disabling clears widget data. iOS home-screen widgets are not provided (the inspected reference exposes Android widgets only).

@@ -6,6 +6,7 @@ import { termDetails } from "../domain/accounts.ts";
 import { normalizeWorkspace, validateWorkspace, clone } from "../domain/model.ts";
 import { featureCommand } from "../domain/commands.ts";
 import type { FeatureInput } from "../domain/commands.ts";
+import { isFreshStart, startFresh } from "../domain/fresh.ts";
 import { projectCommand, validateProjects } from "../domain/projects.ts";
 import type { ProjectInput } from "../domain/projects.ts";
 import { nameFromCategory, saveTransaction } from "../domain/ledger.ts";
@@ -147,6 +148,7 @@ function changed(
   // Each of these works on a copy of its own, which takes long for thousands of records. So the
   // everyday entries below skip them, and nothing is copied for them beforehand.
   if (!everyday.has(kind)) {
+    if (isFreshStart(kind)) return validateWorkspace(startFresh(state, kind, { uuid, mark: true }));
     const organized =
       organizeCommand(state, kind, data, id, uuid) ||
       commitmentCommand(state, kind, data, id, uuid);

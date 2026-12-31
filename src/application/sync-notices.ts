@@ -18,6 +18,7 @@ type Translate = (text: string) => string;
 /** What the person calls a change. */
 export function changeName({ name, type }: Named, t: Translate): string {
   if (name) return asTyped(name);
+  if (type === "undo") return t("Undo");
   if (type === "add") return t("Imported records");
   if (type === "replace") return t("Restored workspace");
   return t("A change");

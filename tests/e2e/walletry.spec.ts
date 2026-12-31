@@ -272,7 +272,7 @@ test("subscription manual payment updates its calendar and history without posti
   );
   expect(after.transactions).toEqual(before.transactions);
   expect(after.accounts).toEqual(before.accounts);
-  await expect(detail.getByTestId("plan-payment")).toContainText("Marked as paid only");
+  await expect(detail.getByTestId("plan-payment")).toContainText("Paid, without an expense");
   await expect(detail).toContainText("30 Apr 2026");
   await expect(p.getByTestId("subscriptions-monthly")).toContainText("2.000");
   await p.reload();

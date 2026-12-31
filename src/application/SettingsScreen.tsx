@@ -5,6 +5,8 @@ import AppUpdates from "./AppUpdates.tsx";
 import { LookSettings, MoneySettings, WidgetSettings, keep } from "./ExtendedSettings.tsx";
 import Problem from "./Problem.tsx";
 import SettingRow, { ChoiceRow, SwitchRow } from "./SettingRow.tsx";
+import StartFresh from "./StartFresh.tsx";
+import { useSheet } from "./TitledSheet.tsx";
 import { useAppearance } from "./appearance.tsx";
 import { capital } from "./fieldOptions.ts";
 import { exportBackup } from "./backup.ts";
@@ -127,6 +129,7 @@ function NotificationSettings({ workspace: w }: Pick<ScreenProps, "workspace">) 
   );
 }
 export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" | "open">) {
+  const fresh = useSheet();
   async function download() {
     try {
       await exportBackup(w.state);
@@ -171,6 +174,14 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             opens
             onPress={() => w.navigate("data")}
           />
+          <SettingRow
+            icon="delete"
+            title="Start fresh"
+            about="Remove your history, or everything"
+            danger
+            opens
+            onPress={fresh.show}
+          />
           {w.demo ? (
             <SettingRow
               icon="undo"
@@ -181,6 +192,7 @@ export function Settings({ workspace: w, open }: Pick<ScreenProps, "workspace" |
             />
           ) : null}
         </Section>
+        <StartFresh workspace={w} sheet={fresh} />
         <AppUpdates />
         <Section>
           <SettingRow

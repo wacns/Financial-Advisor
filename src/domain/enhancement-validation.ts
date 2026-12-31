@@ -39,6 +39,13 @@ export function validateEnhancements(s: Workspace): Workspace {
     fail("Invalid date format.");
   if (s.settings.incomeCategory != null && typeof s.settings.incomeCategory !== "string")
     throw Error("Invalid category settings.");
+  const { freshStart } = s.settings;
+  if (
+    freshStart != null &&
+    (typeof freshStart.id !== "string" ||
+      (freshStart.since != null && !isCivilDate(freshStart.since)))
+  )
+    fail("Invalid workspace settings.");
   if (s.settings.rateHistory != null) {
     if (
       !Array.isArray(s.settings.rateHistory) ||
@@ -96,6 +103,7 @@ export function validateEnhancements(s: Workspace): Workspace {
         a.rewardRate > 100000)
     )
       fail("Invalid account reward rate.");
+    if (a.pointsBefore != null && toFils(a.pointsBefore) < 0) fail("Invalid reward points.");
   }
   const contact = (t: { payeeId?: string }) => {
     if (t.payeeId && !s.payees.some((p) => p.id === t.payeeId))

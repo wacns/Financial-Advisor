@@ -314,6 +314,9 @@ export const sentences = {
     "لم تُستورد التحويلات وعددها {transfers}، فسجّلها بين حساباتك.",
   "{rows} rows of other accounts were left out: choose their account to import them.":
     "لم تُستورد صفوف الحسابات الأخرى وعددها {rows}، فاختر حسابها لاستيرادها.",
+  "{rows} rows are from {date}, the day of your new start, or earlier. Your balance may already include them.":
+    "عدد الصفوف من {date}، يوم بدايتك الجديدة، أو قبله: {rows}. قد يكون رصيدك شاملاً لها.",
+  "{rows} earlier rows were left out.": "لم تُستورد الصفوف الأقدم وعددها {rows}.",
   "Use at most {max} characters.": "استخدم {max} حرفاً كحد أقصى.",
   "Deleted. The next due date is still {date}.": "تم الحذف. ما زال تاريخ الاستحقاق التالي {date}.",
   "Version {version}": "الإصدار {version}",

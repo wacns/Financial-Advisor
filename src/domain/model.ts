@@ -455,6 +455,7 @@ export function validateWorkspace(s: Workspace | null | undefined): Workspace {
     for (const m of p.milestones) {
       amount(m.amount, true);
       date(m.due);
+      if (m.paidBefore != null) nonnegative(m.paidBefore);
     }
     for (const d of p.documents)
       if (

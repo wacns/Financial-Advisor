@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { client } from "./client.ts";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { NotificationStatus } from "../notifications.ts";
+import type { FreshStart } from "../domain/fresh.ts";
 import type { Settings, Workspace } from "../domain/types.ts";
 import type { EntryInput } from "./workspace.ts";
 import { errorMessage, field, must } from "../guards.ts";
@@ -23,7 +24,9 @@ import type { Step } from "./sync-changes.ts";
 import { changeName, noticeAfter, noticeWhenSaved, reportNotice, unsavedText } from "./sync-notices.ts";
 import type { Notice } from "./sync-notices.ts";
 import { createCopies } from "./sync-copy.ts";
+import { forgetForms } from "./formState.ts";
 import { cloudServer, demoServer } from "./sync-servers.ts";
+import { NotReached } from "./sync.ts";
 import type { Clock, Report, SyncState } from "./sync.ts";
 import { createWorkspaces } from "./sync-workspaces.ts";
 import type { Opened } from "./sync-workspaces.ts";
@@ -32,6 +35,8 @@ type PushState = Pick<NotificationStatus, "supported" | "enabled" | "busy"> &
 export type WorkspaceController = ReturnType<typeof useWorkspace>;
 /** How long a sign-out waits for changes that are still on their way. */
 const signOutPatience = 5000;
+/** How long starting fresh waits for the server to answer. */
+const freshPatience = 15_000;
 const clock: Clock = {
   now: () => Date.now(),
   later(ms, run) {
@@ -454,6 +459,56 @@ export function useWorkspace(startLanguage: Settings["language"]) {
       action: { label: "Undo", onPress: () => undo(opened, step) },
     });
   }
+  /**
+   * Takes away the history, or everything, at once or not at all: a phone without a connection
+   * would later take away what was added on other devices in the meantime. False, and nothing done,
+   * when the workspace is no longer what the person saw.
+   */
+  async function startFresh(kind: FreshStart, seen: Workspace): Promise<boolean> {
+    const { opened } = target(),
+      made = await opened.sync.now(entryStep(kind, {}), freshPatience, seen);
+    if (!made) return false;
+    if (shown.current !== opened) return true;
+    forgetForms();
+    const step = undoStep(made.change, made.before, made.after),
+      text =
+        kind === "newStart"
+          ? "Your history is gone. Your balances are as they were."
+          : "Everything is cleared.";
+    tell({
+      text,
+      tone: "good",
+      action: { label: "Undo", onPress: () => void bringBack(opened, step, text) },
+    });
+    return true;
+  }
+  /**
+   * Undoes a fresh start, at once as well: until the server has it, it is not on screen either.
+   * `said` is what offered it, which goes from the notice. A problem that is told beside it stays.
+   */
+  async function bringBack(opened: Opened, step: Step, said: string) {
+    if (shown.current !== opened) return putNotice(null);
+    const now = noticeRef.current,
+      left = now?.text.split("\n").filter((line) => line !== t(said)).join("\n");
+    putNotice(
+      now && left
+        ? { ...now, text: left, action: undefined }
+        : { text: t("Bringing your records back…"), tone: "good" },
+    );
+    try {
+      await opened.sync.now(step, freshPatience);
+      if (shown.current === opened) tell({ text: "Restored.", tone: "good" });
+    } catch (error) {
+      if (shown.current !== opened) return;
+      if (!(error instanceof NotReached)) return tellProblem(error);
+      const text = error.message;
+      tell({
+        text,
+        tone: "problem",
+        action: { label: "Undo", onPress: () => void bringBack(opened, step, text) },
+      });
+    }
+  }
   async function toggle(kind: string, id: string | null | undefined) {
     try {
       const { sync, workspace } = target();
@@ -566,6 +621,7 @@ export function useWorkspace(startLanguage: Settings["language"]) {
     notifications,
     navigate,
     save,
+    startFresh,
     toggle,
     authenticate,
     /** Ending a session waits for changes on their way, and longer without a connection. */

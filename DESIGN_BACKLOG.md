@@ -79,6 +79,7 @@ Target: 9.5 in every category. An open high-severity item caps its category at 6
 | 4 | F19 | A warranty starts with one year. A credit card shows what is used, its limit and what is left. "Record income" is a short form with the salary month. The backup is a labeled button, and has one name. | Unit tests, browser |
 | 4 | L15 | A subscription keeps the number and date of every payment through a pause, so taking one back asks for the right month, also when the phone was offline. Income follows its category under any name. Card numbers and dates in a message are not read as amounts: when two numbers could be the amount, the app asks. Tags that differ only in capitals are one tag. | Unit tests that failed before, a random comparison with a separate model |
 | 4 | V5 | Overdue plans have a heading of their own. Amounts stay in their column. The same thing has one name and one icon: Edit, Type, Repeats, Overdue. | Browser |
+| 5 | F20 | Start fresh in Settings: a new start without the history, or everything cleared. It shows what goes, offers a backup, asks once more and can be undone. | Unit tests, browser tests |
 
 ## Not tested yet
 

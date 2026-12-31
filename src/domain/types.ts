@@ -37,6 +37,8 @@ export interface Account {
   icon?: string;
   includeInTotal?: boolean;
   rewardRate?: number;
+  /** The reward points of transactions that a new start removed. */
+  pointsBefore?: number;
 }
 
 export interface Transaction {
@@ -173,6 +175,8 @@ export interface Milestone {
   due: string;
   kind?: string;
   complete?: boolean;
+  /** What was paid with transactions that a new start removed. */
+  paidBefore?: number;
 }
 
 export interface ProjectDocument {
@@ -323,6 +327,11 @@ export interface Settings {
   incomeCategory?: string;
   /** Deleting a category with no id hides `undefined`, as it always has; see typescript-findings.md. */
   hiddenCategories?: (string | null | undefined)[];
+  /**
+   * The last fresh start, so that another device does not change or delete what it removed. `since`
+   * is the day the spending counts from.
+   */
+  freshStart?: { id: string; since?: string };
   widgetsEnabled?: boolean;
   ratesAsOf?: string;
   ratesSource?: string;

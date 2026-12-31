@@ -336,14 +336,15 @@ export function validateCycleBudgets(s: Workspace): Workspace {
   }
   return s;
 }
+/** The budgets of past cycles, without those whose spending went with a new start. */
+export const finishedCycles = (s: Workspace, today: string = bahrainDate()): CycleBudget[] =>
+  s.cycleBudgets.filter((b) => b.until <= today && b.from >= (s.settings.freshStart?.since ?? ""));
 export function accumulatedSavings(s: Workspace, today: string = bahrainDate()) {
-  return (s.cycleBudgets || [])
-    .filter((b) => b.until <= today)
-    .map((b) => ({
-      key: b.key,
-      name: b.name,
-      amount: convert(s, budgetStats(s, b, b, today).remaining, b.currency),
-    }));
+  return finishedCycles(s, today).map((b) => ({
+    key: b.key,
+    name: b.name,
+    amount: convert(s, budgetStats(s, b, b, today).remaining, b.currency),
+  }));
 }
 /** A regular payment and what it comes to in a month, in the reporting currency. */
 export type ForecastRow =

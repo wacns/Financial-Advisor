@@ -41,7 +41,8 @@ function restoredRecord(
       is = field(now, key);
     if (same(was, left)) {
       // Empty can mean something else than not there: "no category of income" is one of those.
-      if (was === undefined && is === left) delete result[key];
+      if (is === left) result[key] = was;
+      if (result[key] === undefined) delete result[key];
       continue;
     }
     if (key === "balance") {
@@ -66,6 +67,11 @@ function restoredList(
   const was = byKey(before),
     left = byKey(after),
     is = byKey(now);
+  if (!left.size) {
+    // All of them went, which can be thousands. What is there now came later.
+    if (before.some((item) => is.has(keyOf(item)))) conflict();
+    return [...now, ...before];
+  }
   let result = [...now];
   for (const [key, item] of left) {
     const old = was.get(key);

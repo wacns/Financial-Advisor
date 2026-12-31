@@ -191,6 +191,19 @@ test("a server that does not answer shows as waiting after a moment, not at once
   assert.equal(opened.sync.snapshot().behind, true);
   assert.deepEqual(app.told, [{ type: "waiting", kept: true }]);
 });
+test("a fresh start without an answer says that there is no connection, and is not made later", async () => {
+  const { used, launch, trouble, count, saved } = world();
+  await used([add("Coffee")]);
+  trouble.hangs = true;
+  const app = launch(),
+    { opened } = await app.open(),
+    asked = assert.rejects(opened.sync.now(entryStep("newStart", {}), 15_000), /There is no connection, so nothing was changed/);
+  await idle();
+  await app.time.pass(15_000);
+  await asked;
+  assert.deepEqual([opened.sync.snapshot().unsaved, opened.sync.snapshot().making, count.writes], [0, false, 1]);
+  assert.equal(times(saved(), "Coffee"), 1);
+});
 test("a change made in the first moment of a start without an answer is said to wait too", async () => {
   const { used, launch, trouble } = world();
   await used();

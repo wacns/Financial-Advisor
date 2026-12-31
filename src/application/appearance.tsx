@@ -71,7 +71,7 @@ const ar: Record<string, string> = {
   Theme: "المظهر",
   "Reporting currency": "عملة التقارير",
   "Reporting cycle starts on day": "يوم بداية دورة التقارير",
-  Animations: "الحركة",
+  Animations: "تأثيرات الحركة",
   English: "الإنجليزية",
   light: "فاتح",
   dark: "داكن",
@@ -698,12 +698,12 @@ const ar: Record<string, string> = {
   "Paid so far": "المدفوع حتى الآن",
   "Left to pay": "المتبقي للدفع",
   "Upcoming payments": "الدفعات القادمة",
-  "Marked as paid only": "وُضعت عليها علامة مدفوعة فقط",
+  "Paid, without an expense": "مدفوعة، دون مصروف مسجل",
   "Undo payment": "التراجع عن الدفعة",
   "Keep payment": "الإبقاء على الدفعة",
   "Undo this payment?": "هل تريد التراجع عن هذه الدفعة؟",
-  "It was only marked as paid, so no account balance changes. Its due date becomes the next payment again.":
-    "وُضعت عليها علامة مدفوعة فقط، لذلك لا يتغير رصيد أي حساب. ويعود موعدها ليكون الدفعة القادمة.",
+  "There is no expense for this payment, so no account balance changes. Its due date becomes the next payment again.":
+    "لا يوجد مصروف مسجل لهذه الدفعة، لذلك لا يتغير رصيد أي حساب. ويعود موعدها ليكون الدفعة القادمة.",
   "Payment undone.": "تم التراجع عن الدفعة.",
   "Show in calendar": "عرض في التقويم",
   "Open website": "فتح الموقع",
@@ -1580,6 +1580,50 @@ const ar: Record<string, string> = {
   "The AI service could not complete this question. Hosted reservations are refunded when possible; check your credit balance before retrying. Your own provider may charge failed requests. No other funding option was used.":
     "تعذر على خدمة الذكاء الاصطناعي إكمال هذا السؤال. يُعاد الرصيد المحجوز عند الإمكان؛ راجع رصيدك قبل المحاولة مرة أخرى. قد يحاسبك مزودك على الطلبات الفاشلة. لم يُستخدم أي خيار دفع آخر.",
   "Export full backup": "تصدير نسخة احتياطية كاملة",
+  "Start fresh": "البدء من جديد",
+  "Remove your history, or everything": "حذف سجلك أو كل شيء",
+  "What to remove": "ما الذي يُحذف",
+  "New start": "بداية جديدة",
+  "Clear all": "مسح الكل",
+  "Removes your transactions and payment history. Accounts keep their balances, and your budgets, bills, categories and settings stay.":
+    "تُحذف حركاتك وسجل دفعاتك. تحتفظ الحسابات بأرصدتها، وتبقى ميزانياتك وفواتيرك وتصنيفاتك وإعداداتك.",
+  "Removes all your own records, accounts and budgets included. Only your sign-in, language, theme and animations stay.":
+    "تُحذف كل سجلاتك الخاصة، ومنها الحسابات والميزانيات. لا يبقى إلا تسجيل دخولك واللغة والمظهر وتأثيرات الحركة.",
+  "There is nothing to remove.": "لا يوجد ما يُحذف.",
+  "Now and afterwards": "الآن وبعد ذلك",
+  "Payments of subscriptions": "دفعات الاشتراكات",
+  "Debts and installments that are paid off go as well.": "تُحذف أيضاً الديون والأقساط المسددة بالكامل.",
+  "Your budgets count what you spend from zero again, this month as well.":
+    "تبدأ ميزانياتك حساب ما تنفقه من الصفر، ويشمل ذلك هذا الشهر.",
+  "What you spent on projects counts from zero again. Paid milestones stay paid.":
+    "يبدأ حساب ما أنفقته على المشاريع من الصفر. تبقى المراحل المدفوعة مدفوعة.",
+  "Installments remember what you paid, so what is left stays right.":
+    "تحتفظ الأقساط بما دفعته، فيبقى المتبقي صحيحاً.",
+  "Your currency, the first day of the month, categories and the times and kinds of reminders go back to how they were at the start. Reminders stay on where you turned them on.":
+    "تعود العملة وأول يوم في الشهر والتصنيفات ومواعيد التذكيرات وأنواعها إلى ما كانت عليه في البداية. وتبقى التذكيرات مفعّلة حيث فعّلتها.",
+  "It applies on all your devices. Shared accounts stay as they are.":
+    "يسري ذلك على كل أجهزتك. تبقى الحسابات المشتركة كما هي.",
+  "Remove your history?": "هل تريد حذف سجلك؟",
+  "Your transactions and payment history go. You can undo this for a few seconds, and later only with a backup.":
+    "ستُحذف حركاتك وسجل دفعاتك. يمكنك التراجع خلال ثوانٍ، وبعدها بنسخة احتياطية فقط.",
+  "Remove history": "حذف السجل",
+  "Clear everything?": "هل تريد مسح كل شيء؟",
+  "All your own records go. You can undo this for a few seconds, and later only with a backup.":
+    "ستُحذف كل سجلاتك الخاصة. يمكنك التراجع خلال ثوانٍ، وبعدها بنسخة احتياطية فقط.",
+  "Clear everything": "مسح كل شيء",
+  "Keep everything": "الإبقاء على كل شيء",
+  "Your history is gone. Your balances are as they were.": "حُذف سجلك، وبقيت أرصدتك كما كانت.",
+  "Everything is cleared.": "تم مسح كل شيء.",
+  "Your records changed on another device. Look at what goes now, and confirm again.":
+    "تغيرت سجلاتك على جهاز آخر. راجع ما سيُحذف الآن ثم أكّد من جديد.",
+  "There is no connection, so nothing was changed. Try again when there is one.":
+    "لا يوجد اتصال، فلم يتغير شيء. حاول مرة أخرى عند توفر الاتصال.",
+  "Your last changes are not saved yet. Try again once they are.":
+    "لم تُحفظ تغييراتك الأخيرة بعد. حاول مرة أخرى بعد حفظها.",
+  "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.":
+    "انقطع الاتصال، فلا يُعرف هل تم ذلك. راجع سجلاتك عند توفر الاتصال.",
+  "Bringing your records back…": "جارٍ استعادة سجلاتك…",
+  "A fresh start removed this transaction.": "حُذفت هذه الحركة عند البدء من جديد.",
   "Review backup before replacing records": "مراجعة النسخة قبل استبدال السجلات",
   "Replace workspace with this backup": "استبدال مساحة العمل بهذه النسخة",
   "Cancel restore": "إلغاء الاستعادة",
@@ -1596,6 +1640,12 @@ const ar: Record<string, string> = {
   "Choose CSV file": "اختيار ملف CSV",
   "Paste the text instead": "لصق النص بدلاً من ذلك",
   "Check and import": "التحقق والاستيراد",
+  "Leave them out": "استبعادها",
+  "Import all rows": "استيراد كل الصفوف",
+  "This is from the day of your new start or before, so your balance may already include it.":
+    "هذه الحركة من يوم بدايتك الجديدة أو قبله، فقد يكون رصيدك شاملاً لها.",
+  "This milestone was paid before your new start, so it stays.":
+    "دُفعت هذه المرحلة قبل بدايتك الجديدة، لذلك تبقى.",
   "Add an account first. The records go into it.": "أضف حساباً أولاً لتُحفظ السجلات فيه.",
   "There is no text in this file. Choose a CSV file.": "لا يوجد نص في هذا الملف. اختر ملف CSV.",
   "The file needs the columns date, type and amount, and can have category, name, note and time. Write dates as YYYY-MM-DD. Rows you already have are skipped, and nothing is saved until every row is checked.":

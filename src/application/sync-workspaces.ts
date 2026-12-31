@@ -71,6 +71,8 @@ export function createWorkspaces({
     return closing;
   };
   const unsavedIn = (opened: Opened | null) => opened?.sync.snapshot().unsaved ?? 0;
+  /** The same, with what is on its way and would be lost when the page closes. */
+  const openIn = (opened: Opened | null) => unsavedIn(opened) + (opened?.sync.snapshot().making ? 1 : 0);
   /** Gives up what one person has not saved, also on the device. */
   function end() {
     if (person) closing = Promise.allSettled([closing, person.sync.close()]);
@@ -100,7 +102,7 @@ export function createWorkspaces({
     },
     /** The person whose workspace is open, also while the demo is on screen. */
     person: () => person,
-    unsaved: () => unsavedIn(person) + unsavedIn(demo),
+    unsaved: () => openIn(person) + openIn(demo),
     /** What happened to a workspace before it came on screen, as far as it still matters. */
     heard: (opened: Opened) =>
       opened.held

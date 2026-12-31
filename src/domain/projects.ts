@@ -34,7 +34,11 @@ export function projectTotals(s: Workspace, p: Project) {
     contracted,
     remaining: sum([p.budget, -paid]),
     // Only what was paid for an agreement comes off the agreements, not every project expense.
-    owed: sum([contracted, -spent(payments.filter((t) => t.milestoneId))]),
+    owed: sum([
+      contracted,
+      -spent(payments.filter((t) => t.milestoneId)),
+      ...p.milestones.map((m) => -(m.paidBefore ?? 0)),
+    ]),
     forecast: sum([
       contracted,
       Math.max(0, sum([p.budget, -p.reserve, -contracted])),
@@ -230,6 +234,7 @@ export function projectCommand(
         due: date(data.due),
         kind: data.kind || old?.kind || "Milestone",
         complete: old?.complete || false,
+        ...(old?.paidBefore && { paidBefore: old.paidBefore }),
       });
     // One that is outside since the project got other dates can still be named.
     if (m.due !== old?.due) milestoneInPeriod(p, m);
@@ -329,6 +334,9 @@ export function projectCommand(
         s.transactions.some((t) => t.milestoneId === id))
     )
       throw Error("Unlink or remove child records before deleting this item.");
+    // Only the milestone knows of that payment, so it would be owed again.
+    if (collection === "milestones" && p.milestones.some((m) => m.id === id && m.paidBefore))
+      throw Error("This milestone was paid before your new start, so it stays.");
     if (collection === "variations") {
       const c = p.contracts.find((c) => c.id === data.contractId);
       if (!c) throw Error("Contract not found.");
