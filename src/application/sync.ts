@@ -22,8 +22,12 @@ export class Refused extends Error {}
 export class SessionOver extends Refused {}
 /** The server did not answer, so what had to be done at once was not, as far as is known. */
 export class NotReached extends Error {}
-/** A workspace as it is saved: with the ids of the changes that were last written into it. */
-export type SavedWorkspace = Workspace & { savedChanges: string[] };
+/**
+ * A workspace as it is saved: with the ids of the changes that were last written into it. In front of
+ * them is when that was, with the ids from before those. Versions up to 1.10.1 pass over anything
+ * that is not an id and leave it out when they save, so for them nothing is different.
+ */
+export type SavedWorkspace = Workspace & { savedChanges: [{ at: number; older: string[] }, ...string[]] };
 export interface Server {
   /** Asks whether the person is still signed in. Throws SessionOver, or anything else to try again. */
   confirm?(): Promise<void>;
@@ -94,10 +98,12 @@ const noConnection = "There is no connection, so nothing was changed. Try again 
   notKnown =
     "The connection was lost, so it is not known whether this was done. Look at your records when there is a connection.";
 const longestPause = 60_000,
-  /** How many of the last changes a saved workspace names, apart from what is still looked for. */
+  /** How many of the last changes a saved workspace always names. Version 1.10.1 names no others. */
   remembered = 200,
   /** How long a written change is still looked for, in case an older copy was saved over it. */
   watched = 10 * 60_000,
+  /** How long nobody may have saved before the older names go. Clocks can differ, so it is longer. */
+  quiet = 2 * watched,
   /** How long an answer may take before a workspace from the copy shows as waiting. */
   patience = 3000,
   /** How many saved changes the device keeps for a copy that cannot be written. */
@@ -105,16 +111,22 @@ const longestPause = 60_000,
 const named = ({ id, name, step }: Change): Named => ({ id, name, type: step.type });
 const problemOf = (error: unknown) =>
   errorMessage(error) || "The request could not be completed. Please try again.";
-/** A saved row as the workspace it holds and the changes that are in it. */
-function openRow(row: unknown): { workspace: Workspace; done: string[] } {
+/** What a saved workspace says about the changes in it. */
+const listOf = (names: string[], at: number): SavedWorkspace["savedChanges"] => [
+  { at, older: names.slice(0, -remembered) },
+  ...names.slice(-remembered),
+];
+/** A saved row as the workspace it holds, the changes that are in it, and when it was saved. */
+function openRow(row: unknown): { workspace: Workspace; done: string[]; at: number } {
   try {
     const { savedChanges, ...workspace }: Workspace & { savedChanges?: unknown } =
       normalizeWorkspace(requireBahrainWorkspace(row));
+    const list: unknown[] = Array.isArray(savedChanges) ? savedChanges : [],
+      { at, older }: { at?: unknown; older?: unknown } = Object(list[0]);
     return {
       workspace,
-      done: Array.isArray(savedChanges)
-        ? savedChanges.filter((id): id is string => typeof id === "string")
-        : [],
+      done: [...(Array.isArray(older) ? older : []), ...list].filter((id) => typeof id === "string"),
+      at: typeof at === "number" ? at : -Infinity,
     };
   } catch (error) {
     throw new Refused(problemOf(error));
@@ -153,6 +165,8 @@ export function createSync({
   let base: Workspace | null = null,
     shown: Workspace | null = null,
     done: string[] = [],
+    // When the server's row was saved, by the clock of the device that did it.
+    doneAt = -Infinity,
     rowExists = false,
     blank: Workspace | null = null;
   let pending: Change[] = [],
@@ -162,9 +176,8 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
-    // The changes that were sent, or can have been before a restart, in that order. They can still
-    // arrive. With whether they were made since then.
-    tried = new Map<string, boolean>(),
+    // The changes that were sent, or can have been before a restart. They can still arrive.
+    tried = new Set<string>(),
     // Whether the server is still to be asked for its row, although nothing waits to be written.
     looking = false,
     // Counts saves and writes, to tell an answer that is out of date.
@@ -337,31 +350,18 @@ export function createSync({
     if (!pending.length && !lost.length) allSaved();
   }
   /**
-   * What a saved workspace names once it has these changes too: all of them, as one that is not named
-   * looks as if an older copy was saved over it, and is then made again. So the names from before are
-   * only cut when this device wrote nothing for a while. An undone delete is named as well: if the
-   * app closes before the device could delete it, the next start knows that it is over.
+   * What a saved workspace names once it has these changes too. A device takes one of its changes that
+   * is not named for one that an older copy was saved over, and makes it again. So all names stay
+   * while a device can look for them. The last ones are those that version 1.10.1 would write, as it
+   * sees no others. An undone delete is named as well: if the app closes before the device could
+   * delete it, the next start knows that it is over.
    */
   const namesWith = (ids: string[]) => {
-    const before = written.length ? done : done.slice(-remembered);
-    return [...before, ...undoneDeletes.filter((id) => !before.includes(id)), ...ids];
+    const last = done.slice(-remembered),
+      unnamed = undoneDeletes.filter((id) => !last.includes(id)),
+      older = Math.abs(clock.now() - doneAt) < quiet ? done.slice(0, -remembered) : [];
+    return [...older.filter((id) => !unnamed.includes(id)), ...last, ...unnamed, ...ids];
   };
-  /**
-   * The changes of this device that the row has for sure. Each time it saves, all it made before is in
-   * there too. So the last one that is named tells of the earlier ones, of which another device can
-   * have cut the names. A fresh start is also known without its name.
-   */
-  function provenBy(names: Set<string>, { settings: { freshStart } }: Workspace, since = false): Set<string> {
-    const begun =
-        !!freshStart &&
-        unknown?.change.step.type === "entry" &&
-        unknown.after.settings.freshStart?.id === freshStart.id,
-      sent = [...tried];
-    const last = sent.findLastIndex(
-      ([id, made]) => (made || !since) && (names.has(id) || (begun && id === unknown?.change.id)),
-    );
-    return new Set(sent.slice(0, last + 1).map(([id]) => id));
-  }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
     let next = from;
@@ -471,20 +471,20 @@ export function createSync({
   function receive(row: unknown) {
     if (row === null && rowExists)
       throw new Refused("Your saved workspace could not be found. Sign in again.");
-    const { workspace, done: inRow } = row === null ? { workspace: blank, done: [] } : openRow(row);
+    const { workspace, done: inRow, at } = row === null ? { workspace: blank, done: [], at: -Infinity } : openRow(row);
     if (!workspace) throw Error("Sign in before saving.");
-    const names = new Set(inRow);
+    const names = new Set(inRow),
+      last = new Set(inRow.slice(-remembered));
     let ids: Set<string> | undefined;
-    const isIn = (change: Change) =>
-      names.has(change.id) || change.ids.some((id) => (ids ??= idsIn(workspace)).has(id));
+    const isThere = (change: Change) => change.ids.some((id) => (ids ??= idsIn(workspace)).has(id)),
+      isIn = (change: Change) => names.has(change.id) || isThere(change);
     written = written.filter(({ until }) => until > clock.now());
     // A device with an older copy saved over these, so they go again.
-    const proven = provenBy(names, workspace),
-      undone = written.filter(({ change }) => !proven.has(change.id) && !isIn(change)).map(({ change }) => change);
-    // One from before a restart can have gone without what waits here, so it proves nothing about that.
-    const here = provenBy(names, workspace, true),
-      arrived = pending.filter((change) => here.has(change.id) || isIn(change));
-    written = written.filter(({ change }) => !undone.includes(change));
+    const undone = written.filter(({ change }) => !isIn(change)).map(({ change }) => change),
+      arrived = pending.filter(isIn);
+    // Version 1.10.1 leaves the older names out when it saves. One that is only named there is in the
+    // row now, and is not looked for any longer: made again later, it could replace something newer.
+    written = written.filter(({ change }) => last.has(change.id) || isThere(change));
     undone.forEach(remember);
     settled = settled.filter((id) => !undone.some((change) => change.id === id));
     pending = [...undone, ...pending.filter((change) => !arrived.includes(change))];
@@ -494,6 +494,7 @@ export function createSync({
     noteTaken(workspace);
     base = workspace;
     done = inRow;
+    doneAt = at;
     rowExists = row !== null;
     if (lost.length) {
       // One can be in the row all the same, when the app closed right after it was written.
@@ -518,11 +519,13 @@ export function createSync({
       names = namesWith(batch.map((change) => change.id));
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
-      const sent = { ...next, savedChanges: names };
-      for (const { id } of batch) if (!tried.has(id)) tried.set(id, true);
+      const at = clock.now(),
+        sent = { ...next, savedChanges: listOf(names, at) };
+      for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
+      doneAt = at;
       rowExists = true;
       const until = clock.now() + watched;
       written = batch.some(({ step }) => step.type === "replace")
@@ -656,9 +659,9 @@ export function createSync({
     const { change, next } = firstTime(before, step, source);
     check(next);
     const names = namesWith([change.id]),
-      sent = { ...next, savedChanges: names };
+      at = clock.now(),
+      sent = { ...next, savedChanges: listOf(names, at) };
     let arrived = false;
-    tried.set(change.id, true);
     try {
       if (!(await server.write(sent, found.row))) return null;
       arrived = true;
@@ -679,6 +682,7 @@ export function createSync({
     noteTaken(next);
     base = next;
     done = names;
+    doneAt = at;
     rowExists = true;
     // What was saved in the meantime goes on top.
     rebuild(next);
@@ -696,7 +700,7 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
-      for (const { id } of kept.changes) if (!tried.has(id)) tried.set(id, false);
+      for (const { id } of kept.changes) tried.add(id);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
