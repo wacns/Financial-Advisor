@@ -2012,9 +2012,8 @@ test("many changes of one device do not make another one repeat its own", async 
           await idle();
         }
         await lookAgain(first, second);
-        // An older version cuts the names. When the first device never saw the list that was cut, it
-        // cannot tell, and goes wrong as it does with only older versions.
-        if (last === "an older version" && count >= 198 && !looks) continue;
+        // An older version still names only 200, and then the first device makes its own again.
+        if (last === "an older version" && count >= 198) continue;
         assert.equal(goalOf(cloud.saved()), 22, about);
         assert.equal(goalOf(first.shown()), 22, about);
         assert.ok(called(cloud.saved(), "Tea").length === (last === "nobody" ? 0 : 1), about);
@@ -2099,19 +2098,30 @@ test("a change comes again when an older copy was saved over it, also when a lat
     assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1], `${more}`);
   }
 });
-test("a change comes again when an older version saved over it and names nothing that is known here", async () => {
-  const cloud = fakeServer(),
-    phone = device(cloud.server);
-  await phone.open();
-  const older = structuredClone(cloud.row);
-  phone.save(...goalIs("11"));
-  phone.save("transaction", coffee("Tea", "1"));
-  await idle();
-  cloud.row = { ...Object(older), savedChanges: Array.from({ length: 200 }, (_, i) => `theirs ${i}`) };
-  await lookAgain(phone);
-  assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1]);
+test("a change comes again when an older copy was saved over it, whatever that copy names", async () => {
+  const names = (from: number, count: number) => Array.from({ length: count }, (_, i) => `earlier ${from + i}`);
+  for (const [about, first, copy] of [
+    ["nothing that is known here", names(0, 199), Array.from({ length: 200 }, (_, i) => `theirs ${i}`)],
+    ["first one that was made again since", names(0, 200), names(0, 200)],
+    ["first one that was made again since, on this version", [names(0, 800), ...names(800, 200)], [names(0, 800), ...names(800, 200)]],
+  ] as const) {
+    const cloud = fakeServer({ ...start(), savedChanges: first }),
+      phone = device(cloud.server);
+    await phone.open();
+    const older = { ...cloud.saved(), savedChanges: copy };
+    phone.save(...goalIs("11"));
+    phone.save("transaction", coffee("Tea", "1"));
+    await idle();
+    // The first name went out of the list, so the device it came from made that change again.
+    const now = namesIn(cloud).filter((name) => name !== "earlier 0");
+    cloud.row = { ...cloud.saved(), savedChanges: [...now.slice(-199), "earlier 0"] };
+    await phone.sync.refresh();
+    cloud.row = older;
+    await lookAgain(phone);
+    assert.deepEqual([goalOf(cloud.saved()), called(cloud.saved(), "Tea").length], [11, 1], about);
+  }
 });
-test("an undone delete is one of the last names again with each save, however many came after it", async () => {
+test("an undone delete is back among the last names with the next save, however many came after it", async () => {
   for (const last of ["another device", "the phone, opened again", "an older version"]) {
     const cloud = fakeServer(),
       { phone: storage, keep } = weakStorage(),
