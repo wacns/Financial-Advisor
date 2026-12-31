@@ -122,6 +122,38 @@ test("a delete that was taken back is not sent after the session ended on a stor
     assert.deepEqual(phone.told.filter(({ type }) => type === "lost" || type === "dropped"), []);
   }
 });
+test("a delete that was taken back is over once something else is saved, however the session ends", async () => {
+  for (const ends of ["by itself", "signed out"]) {
+    const phone = app(),
+      before = phone.launch(),
+      { opened } = await before.signIn("sam");
+    opened.sync.save(coffee());
+    await idle();
+    phone.trouble.offline = true;
+    opened.sync.save(coffee("Tea"));
+    const seen = () => must(opened.sync.snapshot().workspace, "workspace"),
+      was = seen(),
+      coffeeId = must(was.transactions.find(({ name }) => name === "Coffee"), "coffee").id,
+      deleted = opened.sync.save(entryStep("deleteTransaction", {}, coffeeId));
+    await idle();
+    phone.trouble.storage = true;
+    opened.sync.save(undoStep(deleted, was, seen()));
+    await idle();
+    phone.trouble.offline = false;
+    await opened.sync.wake();
+    await idle();
+    assert.equal(before.workspaces.unsaved(), 0, ends);
+    // The storage fails once more when the session ends, and works from then on.
+    if (ends === "by itself") before.workspaces.rest();
+    else await before.workspaces.leave();
+    await idle();
+    phone.trouble.storage = false;
+    await phone.launch().signIn("sam");
+    await idle();
+    const saved = names(phone.rows.get("sam"));
+    assert.ok(saved.includes("Coffee") && saved.includes("Tea"), ends);
+  }
+});
 test("someone else who signs in gets their own workspace, and none of the changes before", async () => {
   for (const encrypted of [true, false]) {
     const phone = app(encrypted),

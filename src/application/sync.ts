@@ -191,6 +191,8 @@ export function createSync({
   const unkept = new Set<string>();
   // Whether something is still on the device that it has to delete.
   let undeleted = false,
+    // The deletes that were let go of, as long as the device can still have them.
+    undoneDeletes: string[] = [],
     removals = 0,
     cancelDeleting = () => {};
   let keptUntilNow: Promise<unknown> = Promise.resolve();
@@ -234,7 +236,9 @@ export function createSync({
     keeping.remove(ids).then(
       () => {
         // A later one can still fail.
-        if (removal === removals) undeleted = false;
+        if (removal !== removals) return;
+        undeleted = false;
+        undoneDeletes = [];
       },
       () => {
         undeleted = true;
@@ -323,6 +327,7 @@ export function createSync({
    */
   function letGo(deleted: Change) {
     pending = pending.filter((change) => change !== deleted);
+    if (keeping) undoneDeletes.push(deleted.id);
     forget([deleted]);
     // The delete made an answer that was on its way out of date, so that one is asked for again.
     looking = true;
@@ -330,6 +335,12 @@ export function createSync({
     if (base) rebuild(base);
     if (!pending.length && !lost.length) allSaved();
   }
+  /**
+   * What a saved workspace names once it has these changes too. An undone delete is named as well: if
+   * the app closes before the device could delete it, the next start knows that it is over.
+   */
+  const namesWith = (ids: string[]) =>
+    [...done, ...undoneDeletes.filter((id) => !done.includes(id)), ...ids].slice(-remembered);
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
     let next = from;
@@ -480,7 +491,7 @@ export function createSync({
     if (!pending.length || !shown) return;
     const batch = [...pending],
       next = shown,
-      names = [...done, ...batch.map((change) => change.id)].slice(-remembered);
+      names = namesWith(batch.map((change) => change.id));
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
@@ -620,7 +631,7 @@ export function createSync({
     if (seen && !sameData(before, seen)) return null;
     const { change, next } = firstTime(before, step, source);
     check(next);
-    const names = [...done, change.id].slice(-remembered),
+    const names = namesWith([change.id]),
       sent = { ...next, savedChanges: names };
     let arrived = false;
     try {

@@ -1332,14 +1332,14 @@ test("it is said that everything is saved, also when the look after an undo fail
 /** The secure storage of a phone, of which some calls fail. */
 function weakStorage() {
   const items = new Map<string, string>(),
-    phone = { calls: 0, fails: (_call: number): boolean => false };
+    phone = { calls: 0, fails: (_call: number, _reads: boolean): boolean => false };
   let chunks = 0;
-  const step = async () => {
-    if (phone.fails(++phone.calls)) throw Error("Keystore operation failed");
+  const step = async (reads = false) => {
+    if (phone.fails(++phone.calls, reads)) throw Error("Keystore operation failed");
   };
   const secure = createSecureStorage(
     {
-      getItemAsync: async (key) => step().then(() => items.get(key) ?? null),
+      getItemAsync: async (key) => step(true).then(() => items.get(key) ?? null),
       setItemAsync: async (key, value) => step().then(() => void items.set(key, value)),
       deleteItemAsync: async (key) => step().then(() => void items.delete(key)),
     },
@@ -1413,6 +1413,69 @@ test("what the phone could not delete goes as soon as it can, also without a con
   await second.open();
   assert.equal(goalOf(cloud.saved()), 2500);
   assert.deepEqual(second.reports, []);
+});
+test("what the phone could not delete is over once something else is saved, also when the app closes", async () => {
+  for (const about of ["waiting before the delete", "saved after the undo", "a fresh start"]) {
+    const cloud = fakeServer(),
+      { phone: storage, keep } = weakStorage(),
+      first = device(cloud.server, { keep: keep() });
+    await first.open();
+    cloud.offline = true;
+    if (about.startsWith("waiting")) first.save("transaction", coffee());
+    const undo = removeGoal(first);
+    await idle();
+    // It can be read, but not changed.
+    storage.fails = (_call, reads) => !reads;
+    undo();
+    await idle();
+    if (about.startsWith("saved")) first.save("transaction", coffee());
+    await idle();
+    cloud.offline = false;
+    await first.sync.wake();
+    await idle();
+    if (about.endsWith("start")) await first.sync.now(entryStep("newStart", {}), 15_000);
+    assert.equal(first.sync.snapshot().unsaved, 0, about);
+    assert.equal(cloud.writes, 1, about);
+    const left = goalOf(cloud.saved());
+    assert.notEqual(left, null, about);
+    // It works again, but the app closes before the next try.
+    storage.fails = () => false;
+    const second = device(cloud.server, { keep: keep() });
+    await second.open();
+    await second.time.pass(60_000);
+    assert.equal(goalOf(cloud.saved()), left, about);
+    assert.equal(goalOf(second.shown()), left, about);
+    assert.equal(cloud.writes, 1, about);
+    assert.deepEqual(second.reports, [], about);
+  }
+});
+test("an undone delete is named once, and only while the phone can still have it", async () => {
+  const cloud = fakeServer(),
+    { phone: storage, keep } = weakStorage(),
+    phone = device(cloud.server, { keep: keep() }),
+    named = (): unknown[] => [Reflect.get(Object(cloud.row), "savedChanges")].flat();
+  await phone.open();
+  cloud.offline = true;
+  const undo = removeGoal(phone);
+  await idle();
+  storage.fails = (_call, reads) => !reads;
+  undo();
+  await idle();
+  cloud.offline = false;
+  await phone.sync.wake();
+  for (const name of ["Coffee", "Tea"]) {
+    phone.save("transaction", coffee(name));
+    await idle();
+  }
+  // The two changes, and the delete.
+  assert.deepEqual([named().length, new Set(named()).size], [3, 3]);
+  storage.fails = () => false;
+  await phone.time.pass(120_000);
+  cloud.row = { ...cloud.saved(), savedChanges: [] };
+  phone.save("transaction", coffee("Bread"));
+  await idle();
+  assert.equal(phone.sync.undeleted(), false);
+  assert.equal(named().length, 1);
 });
 test("what the phone could not delete is tried again when the server answers and when the session ends", async () => {
   for (const ends of [false, true]) {
