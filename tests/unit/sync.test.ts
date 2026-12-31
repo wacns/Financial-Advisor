@@ -8,6 +8,7 @@ import { applyEntry } from "../../src/application/workspace.ts";
 import type { EntryInput } from "../../src/application/workspace.ts";
 import { entryStep, idsIn, planStep, sameData, undoStep, wholeStep } from "../../src/application/sync-changes.ts";
 import { keepChanges } from "../../src/application/sync-keep.ts";
+import { createSecureStorage } from "../../src/platform/secure-storage.ts";
 import { NotReached, Refused, createSync } from "../../src/application/sync.ts";
 import { reportNotice, unsavedText } from "../../src/application/sync-notices.ts";
 import type { Clock, Keep, Report, Server, Snapshot } from "../../src/application/sync.ts";
@@ -1327,6 +1328,197 @@ test("it is said that everything is saved, also when the look after an undo fail
   assert.deepEqual(phone.reports.map(({ type }) => type), ["waiting", "saved"]);
   assert.deepEqual([phone.sync.snapshot().unsaved, phone.sync.snapshot().behind], [0, false]);
   cloud.server.read = read;
+});
+/** The secure storage of a phone, of which some calls fail. */
+function weakStorage() {
+  const items = new Map<string, string>(),
+    phone = { calls: 0, fails: (_call: number): boolean => false };
+  let chunks = 0;
+  const step = async () => {
+    if (phone.fails(++phone.calls)) throw Error("Keystore operation failed");
+  };
+  const secure = createSecureStorage(
+    {
+      getItemAsync: async (key) => step().then(() => items.get(key) ?? null),
+      setItemAsync: async (key, value) => step().then(() => void items.set(key, value)),
+      deleteItemAsync: async (key) => step().then(() => void items.delete(key)),
+    },
+    () => `chunk-${++chunks}`,
+  );
+  const store = { get: secure.getItem, set: secure.setItem, remove: secure.removeItem };
+  return { items, phone, store, keep: (owner = "sam") => keepChanges(store, owner) };
+}
+test("a delete that is taken back stays taken back when the phone's storage fails for a moment", async () => {
+  for (const under of [false, true]) {
+    let call = 1;
+    for (; ; call++) {
+      const cloud = fakeServer(),
+        { items, phone: storage, keep } = weakStorage(),
+        first = device(cloud.server, { keep: keep() });
+      await first.open();
+      // The delete waits for a connection, or for the answer to its first question.
+      const { read } = cloud.server;
+      let answer = () => {};
+      if (under)
+        cloud.server.read = async () => {
+          await new Promise<void>((done) => (answer = done));
+          return read();
+        };
+      else cloud.offline = true;
+      const undo = removeGoal(first);
+      await idle();
+      const from = storage.calls + call;
+      let failed = false;
+      storage.fails = (now) => now === from && (failed = true);
+      undo();
+      // The answer can come before it is known that the storage failed.
+      if (under) answer();
+      await idle();
+      cloud.server.read = read;
+      cloud.offline = false;
+      await first.time.pass(60_000);
+      if (!failed) break;
+      const about = `call ${call}, ${under ? "under way" : "offline"}`;
+      assert.equal(first.sync.snapshot().unsaved, 0, about);
+      const second = device(cloud.server, { keep: keep() });
+      await second.open();
+      await second.time.pass(60_000);
+      assert.equal(goalOf(cloud.saved()), 2500, about);
+      assert.equal(goalOf(second.shown()), 2500, about);
+      assert.deepEqual(second.reports, [], about);
+      assert.deepEqual([...items.keys()].filter((key) => !key.includes("chunk")), [], about);
+    }
+    assert.ok(call > 5);
+  }
+});
+test("what the phone could not delete goes as soon as it can, also without a connection", async () => {
+  const cloud = fakeServer(),
+    { items, phone: storage, keep } = weakStorage(),
+    first = device(cloud.server, { keep: keep() });
+  await first.open();
+  cloud.offline = true;
+  const undo = removeGoal(first);
+  await idle();
+  storage.fails = () => true;
+  undo();
+  await idle();
+  await first.time.pass(5000);
+  assert.equal(first.sync.undeleted(), true);
+  storage.fails = () => false;
+  await first.time.pass(60_000);
+  assert.deepEqual([items.size, first.sync.undeleted()], [0, false]);
+  // The app closes before it ever connects.
+  cloud.offline = false;
+  const second = device(cloud.server, { keep: keep() });
+  await second.open();
+  assert.equal(goalOf(cloud.saved()), 2500);
+  assert.deepEqual(second.reports, []);
+});
+test("what the phone could not delete is tried again when the server answers and when the session ends", async () => {
+  for (const ends of [false, true]) {
+    const cloud = fakeServer(),
+      { items, phone: storage, keep } = weakStorage(),
+      first = device(cloud.server, { keep: keep() });
+    await first.open();
+    cloud.offline = true;
+    const undo = removeGoal(first);
+    await idle();
+    storage.fails = () => true;
+    undo();
+    await idle();
+    // The next tries by itself are far apart by now.
+    for (let i = 0; i < 40; i++) await first.time.pass(5000);
+    storage.fails = () => false;
+    cloud.offline = false;
+    if (ends) first.sync.rest();
+    else await first.sync.wake();
+    await idle();
+    assert.equal(items.size, 0);
+    const second = device(cloud.server, { keep: keep() });
+    await second.open();
+    assert.equal(goalOf(cloud.saved()), 2500);
+  }
+});
+test("a change that is wanted again is not deleted by an earlier try", async () => {
+  const cloud = fakeServer(),
+    { phone: storage, keep } = weakStorage(),
+    first = device(cloud.server, { keep: keep() });
+  await first.open();
+  const older = structuredClone(cloud.row);
+  storage.fails = () => true;
+  first.save("transaction", coffee());
+  await idle();
+  assert.equal(called(cloud.saved(), "Coffee").length, 1);
+  // Another device saves over it, so it waits again, on a storage that works.
+  storage.fails = () => false;
+  cloud.other("fund", { saved: "2600" }, "emergency", older);
+  cloud.server.write = () => Promise.reject(Error("Failed to fetch"));
+  await first.sync.refresh();
+  await idle();
+  await first.time.pass(1500);
+  await first.time.pass(60_000);
+  assert.equal(first.sync.snapshot().unsaved, 1);
+  const { server } = fakeServer(cloud.row),
+    second = device(server, { keep: keep() });
+  await second.open();
+  assert.equal(called(second.shown(), "Coffee").length, 1);
+  assert.deepEqual(second.reports, []);
+});
+test("a removal that is done does not hide that the next one is still under way", async () => {
+  const cloud = fakeServer(),
+    kept = weakStorage().keep(),
+    answers: { done: () => void; fail: () => void }[] = [],
+    phone = device(cloud.server, {
+      keep: {
+        ...kept,
+        remove: () =>
+          new Promise<void>((done, fail) => answers.push({ done, fail: () => fail(Error("Keystore operation failed")) })),
+      },
+    });
+  await phone.open();
+  cloud.offline = true;
+  for (const id of ["emergency", "home"]) {
+    const undo = removeGoal(phone, id);
+    await idle();
+    undo();
+    await idle();
+  }
+  assert.equal(answers.length, 2);
+  answers[0]?.done();
+  await idle();
+  assert.equal(phone.sync.undeleted(), true);
+  answers[1]?.fail();
+  await idle();
+  assert.equal(phone.sync.undeleted(), true);
+  await phone.time.pass(1);
+  answers[2]?.done();
+  await idle();
+  assert.equal(phone.sync.undeleted(), false);
+});
+test("nothing is tried on the storage any more after the session ended or the person left", async () => {
+  for (const leave of [false, true]) {
+    const cloud = fakeServer(),
+      { phone: storage, keep } = weakStorage(),
+      first = device(cloud.server, { keep: keep() });
+    await first.open();
+    cloud.offline = true;
+    const undo = removeGoal(first);
+    await idle();
+    storage.fails = () => true;
+    undo();
+    await idle();
+    if (leave) await first.sync.close().catch(() => {});
+    else first.sync.rest();
+    await idle();
+    storage.fails = () => false;
+    // The next person keeps their changes in the same place.
+    const next = keep("ewa"),
+      { calls } = storage;
+    await first.time.pass(120_000);
+    assert.equal(storage.calls, calls);
+    assert.deepEqual(first.time.pauses(), []);
+    assert.deepEqual((await next.load()).changes, []);
+  }
 });
 test("what another device saved is on screen when it was read between the delete and its undo", async () => {
   for (const more of [false, true]) {

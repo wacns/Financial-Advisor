@@ -126,10 +126,11 @@ export function createWorkspaces({
     forgetCopy,
     /** The session ended by itself. Returns how many changes wait for the person to sign in again. */
     rest(): number {
-      const unsaved = unsavedIn(person);
+      const unsaved = unsavedIn(person),
+        undeleted = person?.sync.undeleted();
       person?.sync.rest();
       void forgetCopy();
-      if (!unsaved) person = null;
+      if (!unsaved && !undeleted) person = null;
       return unsaved;
     },
     /** The person signed out. */

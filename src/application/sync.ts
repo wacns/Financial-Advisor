@@ -44,6 +44,7 @@ export interface Keep {
   add(change: Change): Promise<boolean>;
   /** The server has these. They stay until they are removed, to be shown but not sent. */
   settle(ids: string[]): Promise<void>;
+  /** Also deletes what an earlier removal could not. */
   remove(ids: string[]): Promise<void>;
   clear(): Promise<void>;
 }
@@ -188,6 +189,10 @@ export function createSync({
     // Transactions that a fresh start took from the screen.
     taken = new Set<string>();
   const unkept = new Set<string>();
+  // Whether something is still on the device that it has to delete.
+  let undeleted = false,
+    removals = 0,
+    cancelDeleting = () => {};
   let keptUntilNow: Promise<unknown> = Promise.resolve();
   const sync = (): SyncState =>
       unreached ? "waiting" : !pending.length ? "saved" : running ? "saving" : "waiting",
@@ -216,8 +221,29 @@ export function createSync({
   const forget = (changes: Change[]) => {
     if (!changes.length) return;
     for (const { id } of changes) unkept.delete(id);
-    keeping?.remove(changes.map((change) => change.id)).catch(() => {});
+    deleteKept(changes.map((change) => change.id));
   };
+  /**
+   * What stays on the device is sent at the next start. So when the device cannot delete it, this goes
+   * on until it can, while this person is signed in: the next one uses the same storage.
+   */
+  function deleteKept(ids: string[], pause = 0) {
+    if (!keeping) return;
+    const removal = ++removals;
+    undeleted = true;
+    keeping.remove(ids).then(
+      () => {
+        // A later one can still fail.
+        if (removal === removals) undeleted = false;
+      },
+      () => {
+        undeleted = true;
+        if (closed || resting) return;
+        cancelDeleting();
+        cancelDeleting = clock.later(pause, () => deleteKept([], Math.min(longestPause, pause * 2 || 1000)));
+      },
+    );
+  }
   /**
    * The server has these. They stay on the device until the copy has them too: without them, a start
    * without a connection would not show them, and the person would enter them again.
@@ -381,15 +407,17 @@ export function createSync({
     confirmed = true;
     looking = unreached = false;
     cancelPatience();
+    if (undeleted && !resting) deleteKept([]);
   }
   /** The session is over, so of what is on the device only the unsaved changes stay. */
   function pauseAll() {
     resting = true;
     cancelPause();
     cancelPatience();
+    cancelDeleting();
     copied = null;
     const ids = [...settled.splice(0), ...accepted.splice(0).map(({ id }) => id)];
-    if (ids.length) keeping?.remove(ids).catch(() => {});
+    if (ids.length || undeleted) deleteKept(ids);
     void copy?.clear().catch(() => {});
   }
   /** Closes the workspace. What is pending waits for the person, also on the device. */
@@ -760,11 +788,14 @@ export function createSync({
     },
     /** Stops trying, and keeps what is pending for when the same person signs in again. */
     rest: pauseAll,
+    /** Whether something is on the device that would be sent at the next start, and must not be. */
+    undeleted: () => undeleted,
     /** Ends it. What is pending is given up, also on the device. */
     async close() {
       closed = true;
       cancelPause();
       cancelPatience();
+      cancelDeleting();
       pending = [];
       written = [];
       base = shown = copied = unknown = null;

@@ -115,3 +115,33 @@ test("whenever the app is closed while a change is removed, nothing is left with
       assert.deepEqual(about, [], `after ${left} writes`);
     }
 });
+test("what could not be deleted goes with the next removal, or when all of it is cleared", async () => {
+  for (const clear of [false, true])
+    for (let call = 0; call < 6; call++) {
+      const items = new Map<string, string>(),
+        tea = change("Tea"),
+        cake = change("Cake");
+      let left = Infinity;
+      const step = async () => {
+          if (left-- === 0) throw Error("Keystore operation failed");
+        },
+        kept = keepChanges(
+          {
+            get: async (key) => step().then(() => items.get(key) ?? null),
+            set: async (key, value) => step().then(() => void items.set(key, value)),
+            remove: async (key) => step().then(() => void items.delete(key)),
+          },
+          "sam",
+        );
+      await kept.load();
+      await kept.add(tea);
+      left = call;
+      await kept.remove([tea.id]).catch(() => {});
+      left = Infinity;
+      // It is not named again by what is kept after it.
+      await kept.add(cake);
+      assert.deepEqual([...items.values()].filter((text) => text.includes(tea.id) && text.includes("changes")), []);
+      await (clear ? kept.clear() : kept.remove([cake.id]));
+      assert.deepEqual([...items.keys()], [], `after ${call} calls`);
+    }
+});
