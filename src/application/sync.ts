@@ -161,6 +161,10 @@ export function createSync({
     closed = false,
     resting = false,
     running: Promise<void> | null = null,
+    // The changes that were sent, or can have been before a restart. They can still arrive.
+    tried = new Set<string>(),
+    // Whether the server is still to be asked for its row, although nothing waits to be written.
+    looking = false,
     // Counts saves and writes, to tell an answer that is out of date.
     turn = 0,
     failures = 0,
@@ -269,7 +273,8 @@ export function createSync({
   /** Says that changes wait, once it is known whether they would survive a restart. */
   async function reportWaiting() {
     await keptUntilNow;
-    if (!closed && !resting && pending.length)
+    // Keeping them can take longer than saving them.
+    if (!closed && !resting && behind && pending.length)
       report({ type: "waiting", kept: !!keeping && !unkept.size });
   }
 
@@ -278,6 +283,26 @@ export function createSync({
     behind = true;
     say = false;
     void reportWaiting();
+  }
+  /** Nothing waits any more, which is said when it was said that something did. */
+  function allSaved() {
+    if (behind && !closed) report({ type: "saved" });
+    behind = false;
+    say = true;
+  }
+  /**
+   * Lets go of a delete that was taken back before it was ever sent. Sending both would put an old
+   * copy over what another device saved since. And on a phone the undo can be too large to keep, so
+   * the delete would go alone after a restart.
+   */
+  function letGo(deleted: Change) {
+    pending = pending.filter((change) => change !== deleted);
+    forget([deleted]);
+    // The delete made an answer that was on its way out of date, so that one is asked for again.
+    looking = true;
+    // The server can have answered since the delete, with a newer record than the undo holds.
+    if (base) rebuild(base);
+    if (!pending.length && !lost.length) allSaved();
   }
   /** Puts the pending changes on top of the base, and says which no longer fit there. */
   function rebuild(from: Workspace): void {
@@ -354,7 +379,7 @@ export function createSync({
   /** The server answered, so what is on screen is no longer only the copy. */
   function confirm() {
     confirmed = true;
-    unreached = false;
+    looking = unreached = false;
     cancelPatience();
   }
   /** The session is over, so of what is on the device only the unsaved changes stay. */
@@ -431,6 +456,7 @@ export function createSync({
     let kept = row;
     if (!base || row === null || !sameData(next, base)) {
       const sent = { ...next, savedChanges: names };
+      for (const { id } of batch) tried.add(id);
       if (!(await server.write(sent, row)) || closed) return;
       kept = sent;
       done = names;
@@ -447,11 +473,12 @@ export function createSync({
   }
   /** Writes until nothing is pending. False when it stopped before that. */
   async function writeAll(): Promise<boolean> {
-    while ((pending.length || !confirmed) && !closed) {
+    while ((pending.length || !confirmed || looking) && !closed) {
       hurry = false;
       try {
         await writeOnce();
         failures = 0;
+        if (confirmed && !pending.length) allSaved();
       } catch (error) {
         if (closed || resting) return false;
         if (!confirmed) {
@@ -462,6 +489,8 @@ export function createSync({
           unreached = true;
         }
         if (error instanceof Refused) {
+          // Nothing waits for this one, so it is as silent as any other look at the server.
+          if (confirmed && !pending.length) return false;
           report({ type: pending.length ? "refused" : "unread", problem: error.message });
           behind = true;
           return false;
@@ -476,13 +505,11 @@ export function createSync({
         return false;
       }
     }
-    if (behind && !closed) report({ type: "saved" });
-    behind = false;
-    say = true;
     return true;
   }
   function run(): Promise<void> {
-    if (closed || resting || !shown || (!pending.length && confirmed)) return running ?? Promise.resolve();
+    if (closed || resting || !shown || (!pending.length && confirmed && !looking))
+      return running ?? Promise.resolve();
     if (running) return running;
     cancelPause();
     turn++;
@@ -499,7 +526,7 @@ export function createSync({
   /** Brings in what another device saved. Pending changes read the row themselves. */
   async function refresh() {
     if (closed || resting || !shown) return;
-    if (pending.length || !confirmed) return run();
+    if (pending.length || !confirmed || looking) return run();
     const before = ++turn;
     try {
       const row = await server.read();
@@ -605,6 +632,7 @@ export function createSync({
       keeping = keep;
       pending.forEach(remember);
       pending = [...kept.changes, ...pending];
+      for (const { id } of kept.changes) tried.add(id);
       lost = kept.lost;
       accepted = kept.settled;
       return true;
@@ -647,7 +675,7 @@ export function createSync({
       resting = false;
       await takeKept();
       if (closed) return;
-      if (shown && pending.length) return void run();
+      if (shown && (pending.length || looking)) return void run();
       const before = ++turn;
       try {
         const row = await server.read();
@@ -672,12 +700,16 @@ export function createSync({
       check(next);
       // Nothing from before a restore is left in it.
       if (step.type === "replace") forget(pending.splice(0));
-      pending.push(change);
+      const last = pending.at(-1);
       shown = next;
       turn++;
       say = true;
-      remember(change);
-      if (unreached) sayNow();
+      if (last && step.type === "undo" && step.of === last.id && !tried.has(last.id)) letGo(last);
+      else {
+        pending.push(change);
+        remember(change);
+      }
+      if (unreached && pending.length) sayNow();
       if (running) announce();
       else void run();
       return change;

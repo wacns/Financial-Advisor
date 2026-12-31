@@ -401,6 +401,43 @@ test("an undo of clearing everything is waited for when signing out, and named w
   expect(server.workspace.accounts).toHaveLength(accounts.length);
 });
 
+for (const alsoWaits of [false, true])
+  test(`a delete that is undone without a connection keeps what another device saved${alsoWaits ? ", with another change waiting" : ""}`, async ({ page }) => {
+    const server = await cloud(page, { read: 50, write: 50 });
+    await go(page, "Transactions");
+    await add(page, "Karak", "1.5");
+    await expect.poll(() => server.writes).toBe(1);
+    await expect(page.getByText("Transaction saved.")).toHaveCount(0, { timeout: 15_000 });
+    const before = balance(server.workspace);
+    server.offline = true;
+    if (alsoWaits) await add(page, "Bread", "0.5");
+    await choose(page, "Karak", "Delete");
+    await expect(row(page, "Karak")).toHaveCount(0);
+    const waits = page.getByText(/Not on the server yet/);
+    await expect(waits).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(row(page, "Karak")).toHaveCount(1);
+    // The delete never left, so only the other change still waits.
+    if (alsoWaits) await expect(waits).toBeVisible();
+    else {
+      await expect(page.getByRole("status")).toHaveText("Restored.");
+      await expect(waits).toHaveCount(0);
+    }
+    // Meanwhile another device gives it another name.
+    must(named(server.workspace, "Karak")[0], "Karak").name = "Karak and cake";
+    server.offline = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(row(page, "Karak and cake")).toHaveCount(1);
+    if (alsoWaits) await expect(page.getByText("All your changes are saved.")).toBeVisible();
+    await expect(waits).toHaveCount(0);
+    expect(server.writes).toBe(alsoWaits ? 2 : 1);
+    expect(named(server.workspace, "Karak and cake")).toHaveLength(1);
+    expect(named(server.workspace, "Bread")).toHaveLength(alsoWaits ? 1 : 0);
+    expect(balance(server.workspace)).toBe(before - (alsoWaits ? 0.5 : 0));
+    await page.reload();
+    await expect(row(page, "Karak and cake")).toHaveCount(1);
+  });
+
 test("what an undo leaves no room for is still told after it", async ({ page }) => {
   const server = await cloud(page, { read: 50, write: 50 });
   server.workspace.tags = [{ id: "trip", name: "Trip", color: "#23566d" }];

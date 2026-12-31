@@ -1,7 +1,7 @@
 // A phone that is started again: what it shows from its own copy, and what the server makes of it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entryStep, planStep } from "../../src/application/sync-changes.ts";
+import { entryStep, planStep, undoStep } from "../../src/application/sync-changes.ts";
 import type { Step } from "../../src/application/sync-changes.ts";
 import { createCopies } from "../../src/application/sync-copy.ts";
 import { createWorkspaces } from "../../src/application/sync-workspaces.ts";
@@ -260,6 +260,32 @@ test("unsaved changes are on top of the copy, and each arrives once", async () =
   assert.equal(bank(saved()), before - 2);
   assert.deepEqual(last.opened.sync.snapshot().workspace, saved());
   assert.equal(last.opened.sync.snapshot().sync, "saved");
+});
+test("a delete that was taken back before the server answered leaves the copy as it was", async () => {
+  const { used, launch, trouble, saved, kept, other, count } = world(),
+    app = await used([add("Coffee")]),
+    id = must(saved().transactions.find(({ name }) => name === "Coffee"), "Coffee").id;
+  trouble.offline = true;
+  count.writes = 0;
+  const { opened } = await app.open(),
+    before = must(opened.sync.snapshot().workspace, "workspace"),
+    gone = opened.sync.save(entryStep("deleteTransaction", {}, id));
+  await idle();
+  opened.sync.save(undoStep(gone, before, must(opened.sync.snapshot().workspace, "workspace")));
+  await idle();
+  assert.equal(opened.sync.snapshot().unsaved, 0);
+  assert.deepEqual([...kept.keys()].filter((key) => key.includes("unsaved")), []);
+  const again = launch(),
+    second = await again.open();
+  assert.ok(second.atOnce.includes("Coffee"));
+  await idle();
+  trouble.offline = false;
+  other("editTransaction", expense("Coffee", "9"), id);
+  await again.time.pass(60_000);
+  assert.equal(saved().transactions.find((t) => t.id === id)?.amount, 9);
+  assert.deepEqual(second.opened.sync.snapshot().workspace, saved());
+  assert.equal(count.writes, 0);
+  assert.deepEqual(again.told, []);
 });
 test("a change that arrived just before the app was closed is seen without a connection, and stays once", async () => {
   const { used, launch, trouble, saved, count } = world(),
